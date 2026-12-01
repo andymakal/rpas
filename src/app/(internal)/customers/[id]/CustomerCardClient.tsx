@@ -1336,13 +1336,13 @@ export function CustomerCardClient({
       <div className="max-w-5xl mx-auto space-y-5">
 
         {/* Back */}
-        <Link
-          href="/referrals"
+        <button
+          onClick={() => router.back()}
           className="inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-slate-200 transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
           Back
-        </Link>
+        </button>
 
         {/* Customer header — CRM contact card */}
         <div className="bg-slate-900 border border-slate-800 rounded-xl">
