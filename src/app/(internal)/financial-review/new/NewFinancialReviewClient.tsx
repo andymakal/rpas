@@ -129,9 +129,9 @@ export function NewFinancialReviewClient({ initialCustomer }: { initialCustomer?
   return (
     <div className="p-8 max-w-2xl mx-auto">
       <div className="mb-6 flex items-center gap-3">
-        <Link href="/financial-review" className="text-slate-400 hover:text-slate-200 transition-colors">
+        <button onClick={() => router.back()} className="text-slate-400 hover:text-slate-200 transition-colors">
           <ArrowLeft className="w-5 h-5" />
-        </Link>
+        </button>
         <div>
           <h1 className="text-white text-2xl font-semibold">New Financial Review</h1>
           <p className="text-slate-400 text-sm mt-0.5">Upload a carrier statement to extract contract data</p>
@@ -287,12 +287,12 @@ export function NewFinancialReviewClient({ initialCustomer }: { initialCustomer?
             {loading && <Loader2 className="w-4 h-4 animate-spin" />}
             {parsing ? 'Analyzing PDF...' : saving ? 'Saving...' : 'Analyze & Create Review'}
           </button>
-          <Link
-            href="/financial-review"
+          <button
+            onClick={() => router.back()}
             className="px-4 py-2.5 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors"
           >
             Cancel
-          </Link>
+          </button>
         </div>
       </div>
     </div>

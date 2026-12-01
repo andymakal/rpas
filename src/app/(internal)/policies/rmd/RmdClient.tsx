@@ -67,10 +67,10 @@ export function RmdClient({ rows }: { rows: RmdRow[] }) {
       {/* Header */}
       <div>
         <div className="flex items-center gap-2 mb-1">
-          <Link href="/policies" className="flex items-center gap-1 text-xs text-slate-500 hover:text-slate-300 transition-colors">
+          <button onClick={() => router.back()} className="flex items-center gap-1 text-xs text-slate-500 hover:text-slate-300 transition-colors">
             <ArrowLeft className="w-3.5 h-3.5" />
-            Policies
-          </Link>
+            Back
+          </button>
         </div>
         <h1 className="text-white text-2xl font-semibold">RMD Call List</h1>
         <p className="text-slate-400 text-sm mt-0.5">

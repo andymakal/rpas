@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useCallback } from 'react'
+import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { X, ArrowLeft, Loader2, Check, AlertCircle, MailPlus } from 'lucide-react'
 import { CustomerSearch } from '@/components/CustomerSearch'
@@ -50,6 +51,7 @@ export function ServicingAgentChangeClient({
   initialContracts: SacContract[]
 }) {
   // ── Customer selection ─────────────────────────────────────────────────
+  const router = useRouter()
   const [customer, setCustomer]     = useState<SacCustomer | null>(initialCustomer)
   const [contracts, setContracts]   = useState<SacContract[]>(initialContracts)
   const [loadingContracts, setLoadingContracts] = useState(false)
@@ -176,9 +178,9 @@ export function ServicingAgentChangeClient({
   return (
     <div className="p-8 max-w-2xl mx-auto">
       <div className="mb-6 flex items-center gap-3">
-        <Link href="/customers" className="text-slate-400 hover:text-slate-200 transition-colors">
+        <button onClick={() => router.back()} className="text-slate-400 hover:text-slate-200 transition-colors">
           <ArrowLeft className="w-5 h-5" />
-        </Link>
+        </button>
         <div>
           <h1 className="text-white text-2xl font-semibold">Servicing Agent Change</h1>
           <p className="text-slate-400 text-sm mt-0.5">

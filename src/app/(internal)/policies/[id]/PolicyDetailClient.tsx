@@ -893,13 +893,13 @@ export function PolicyDetailClient({
       <div className="max-w-6xl mx-auto space-y-5">
 
         {/* Back link */}
-        <Link
-          href="/policies"
+        <button
+          onClick={() => router.back()}
           className="inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-slate-200 transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
-          Policies
-        </Link>
+          Back
+        </button>
 
         {/* Header */}
         <div className="flex flex-wrap items-start justify-between gap-4">

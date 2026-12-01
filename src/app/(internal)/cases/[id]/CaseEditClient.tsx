@@ -844,12 +844,12 @@ export default function CaseEditClient({
       {/* Header */}
       <div className="mb-6">
         <div className="flex items-center justify-between mb-4">
-          <Link
-            href="/cases"
+          <button
+            onClick={() => router.back()}
             className="inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-slate-200 transition-colors"
           >
-            <ArrowLeft className="w-4 h-4" /> Back to Cases
-          </Link>
+            <ArrowLeft className="w-4 h-4" /> Back
+          </button>
           <div className="flex items-center gap-3">
             {total > 0 && (
               <div className="flex items-center gap-1">

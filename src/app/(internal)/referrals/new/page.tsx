@@ -313,9 +313,9 @@ export default function NewReferralPage() {
     <div className="p-8">
       <div className="max-w-2xl mx-auto">
         <div className="mb-6">
-          <Link href="/referrals" className="inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-slate-200 mb-4">
-            <ArrowLeft className="w-4 h-4" /> Back to Referrals
-          </Link>
+          <button onClick={() => router.back()} className="inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-slate-200 mb-4">
+            <ArrowLeft className="w-4 h-4" /> Back
+          </button>
           <h1 className="text-white text-2xl font-semibold">Log a Referral</h1>
           <p className="text-slate-400 text-sm mt-1">Record a new referral or self-generated lead</p>
         </div>
@@ -753,9 +753,9 @@ export default function NewReferralPage() {
           )}
 
           <div className="flex items-center justify-between pt-1">
-            <Link href="/referrals" className="text-sm text-slate-400 hover:text-slate-200 transition-colors">
+            <button onClick={() => router.back()} className="text-sm text-slate-400 hover:text-slate-200 transition-colors">
               Cancel
-            </Link>
+            </button>
             <Button type="submit" disabled={submitting} className="text-white px-6 font-medium" style={{ backgroundColor: '#1F3864' }}>
               {submitting ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : 'Log Referral'}
             </Button>

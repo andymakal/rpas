@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, ExternalLink, Save, Loader2, Printer, CheckCircle, Trash2, Plus, FileText, Link2 } from 'lucide-react'
 import type { FinancialReviewDetail, RpasPolicy, HouseholdMember, ParsedContract, UploadedDocument, ContractFlag } from './page'
@@ -217,6 +218,7 @@ export function FinancialReviewClient({
   policies:         RpasPolicy[]
   householdMembers: HouseholdMember[]
 }) {
+  const router = useRouter()
   const [notes,    setNotes]    = useState(review.recommendation_notes ?? '')
   const [status,   setStatus]   = useState(review.status)
   const [contracts, setContracts] = useState(review.contracts)
@@ -322,9 +324,9 @@ export function FinancialReviewClient({
           {/* Header */}
           <div className="mb-6 flex items-start justify-between gap-4">
             <div className="flex items-center gap-3">
-              <Link href="/financial-review" className="text-slate-400 hover:text-slate-200 transition-colors">
+              <button onClick={() => router.back()} className="text-slate-400 hover:text-slate-200 transition-colors">
                 <ArrowLeft className="w-5 h-5" />
-              </Link>
+              </button>
               <div>
                 <div className="flex items-center gap-3">
                   <h1 className="text-white text-2xl font-semibold">
