@@ -57,6 +57,21 @@ function dobToIso(val: string): string {
   return val
 }
 
+/** Calculate age from YYYY-MM-DD. Returns { years, months } or null. */
+function ageFromIso(iso: string | null): { years: number; months: number } | null {
+  if (!iso) return null
+  const [y, m, d] = iso.split('-').map(Number)
+  if (!y || !m || !d) return null
+  const birth = new Date(y, m - 1, d)
+  if (isNaN(birth.getTime())) return null
+  const today = new Date()
+  let years = today.getFullYear() - birth.getFullYear()
+  let months = today.getMonth() - birth.getMonth()
+  if (today.getDate() < birth.getDate()) months--
+  if (months < 0) { years--; months += 12 }
+  return { years, months }
+}
+
 /** Display DOB as MM/xx/YYYY — never expose the day */
 function maskDob(iso: string | null): string {
   if (!iso) return '—'
@@ -1542,6 +1557,12 @@ export function CustomerCardClient({
                       {customer.date_of_birth && (
                         <span>DOB: <span className="text-slate-300 font-mono">{maskDob(customer.date_of_birth)}</span></span>
                       )}
+                      {(() => {
+                        const a = ageFromIso(customer.date_of_birth ?? null)
+                        if (!a) return null
+                        const label = a.months > 0 ? `${a.years}y ${a.months}m` : `${a.years}`
+                        return <span>Age: <span className="text-slate-300">{label}</span></span>
+                      })()}
                       {customer.gender && (
                         <span>Gender: <span className="text-slate-300">{customer.gender.charAt(0).toUpperCase() + customer.gender.slice(1)}</span></span>
                       )}
