@@ -2484,6 +2484,155 @@ export function ReferralEditClient({
             </div>
           </div>
 
+          {/* 3 — Quote Info */}
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-medium text-slate-400 uppercase tracking-wide">Quote Info</h2>
+              <button onClick={() => { setEditingQuoteInfo(o => !o); setContactMsg(null) }}
+                className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-300 transition-colors">
+                <Pencil className="w-3 h-3" /> Edit
+              </button>
+            </div>
+
+            {editingQuoteInfo ? (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <EditField label="Date of Birth" value={cDob} onChange={v => setCDob(formatDobInput(v))} placeholder="MM/DD/YYYY" />
+                  <div>
+                    <label className="block text-xs text-slate-500 mb-1">Gender</label>
+                    <select value={cGender} onChange={e => setCGender(e.target.value)}
+                      className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500">
+                      <option value="">Select</option>
+                      <option value="male">Male</option>
+                      <option value="female">Female</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs text-slate-500 mb-1">Marital Status</label>
+                    <select value={cMarital} onChange={e => setCMarital(e.target.value)}
+                      className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500">
+                      <option value="">Select</option>
+                      <option value="single">Single</option>
+                      <option value="married">Married</option>
+                      <option value="divorced">Divorced</option>
+                      <option value="widowed">Widowed</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-500 mb-1">Tobacco / Nicotine</label>
+                    <select value={cTobacco} onChange={e => setCTobacco(e.target.value)}
+                      className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500">
+                      <option value="">Select</option>
+                      <option value="none">None</option>
+                      <option value="cigarettes">Cigarettes</option>
+                      <option value="cigars">Cigars</option>
+                      <option value="vaping">Vaping / E-Cig</option>
+                      <option value="chewing">Chewing / Dip</option>
+                      <option value="nicotine_replacement">Nicotine Replacement</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <EditField label="Height (ft)" value={cHeightFt} onChange={setCHeightFt} type="number" placeholder="5" />
+                  <EditField label="Height (in)" value={cHeightIn} onChange={setCHeightIn} type="number" placeholder="10" />
+                  <EditField label="Weight (lbs)" value={cWeight}  onChange={setCWeight}   type="number" placeholder="175" />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">Health Notes</label>
+                  <textarea value={cHealthNotes} onChange={e => setCHealthNotes(e.target.value)} rows={3}
+                    placeholder="Medications, conditions, surgeries, anything relevant to underwriting…"
+                    className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 placeholder-slate-600 resize-none" />
+                </div>
+                {contactMsg && (
+                  <p className={`text-xs ${contactMsg.ok ? 'text-emerald-400' : 'text-red-400'}`}>{contactMsg.text}</p>
+                )}
+                <div className="flex items-center gap-2 pt-1">
+                  <button onClick={handleSaveContact} disabled={contactSaving}
+                    className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                    style={{ backgroundColor: '#1F3864' }}>
+                    <Check className="w-3.5 h-3.5" /> {contactSaving ? 'Saving…' : 'Save'}
+                  </button>
+                  <button onClick={() => { setEditingQuoteInfo(false); setContactMsg(null) }}
+                    className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-200">
+                    <X className="w-3.5 h-3.5" /> Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                  <QuoteRow label="DOB"     value={cDob    ? fmt(dobToIso(cDob)) : '—'} />
+                  <QuoteRow label="Gender"  value={cGender  ? cGender.charAt(0).toUpperCase()  + cGender.slice(1)  : '—'} />
+                  <QuoteRow label="Marital" value={cMarital ? cMarital.charAt(0).toUpperCase() + cMarital.slice(1) : '—'} />
+                  <QuoteRow label="Tobacco" value={cTobacco ? (TOBACCO_LABELS[cTobacco] ?? cTobacco) : '—'} />
+                  <QuoteRow label="Height"  value={(cHeightFt || cHeightIn) ? `${cHeightFt || '?'}′ ${cHeightIn || '0'}″` : '—'} />
+                  <QuoteRow label="Weight"  value={cWeight ? `${cWeight} lbs` : '—'} />
+                </div>
+                {cHealthNotes ? (
+                  <div className="pt-1 border-t border-slate-800">
+                    <p className="text-xs text-slate-500 mb-1">Health Notes</p>
+                    <p className="text-sm text-slate-300 whitespace-pre-wrap leading-relaxed">{cHealthNotes}</p>
+                  </div>
+                ) : (
+                  <button onClick={() => setEditingQuoteInfo(true)}
+                    className="text-xs text-slate-600 hover:text-slate-400 italic transition-colors">
+                    No health notes yet — add them
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+
+          {/* Quote Follow-Up — quoted */}
+          {referral.internal_status === 'quoted' && (() => {
+            const todayStr = new Date().toISOString().slice(0, 10)
+            const followUpDue = !!(referral.follow_up_date && referral.follow_up_date <= todayStr)
+            const daysOverdue = referral.follow_up_date
+              ? Math.floor((new Date(todayStr).getTime() - new Date(referral.follow_up_date).getTime()) / 86_400_000)
+              : 0
+            return (
+              <div className={`rounded-xl border p-5 space-y-3 ${followUpDue ? 'border-amber-700/60 bg-amber-950/30' : 'border-blue-800/40 bg-blue-950/20'}`}>
+                <div className="flex items-center gap-2">
+                  <Mail className={`w-4 h-4 ${followUpDue ? 'text-amber-400' : 'text-blue-400'}`} />
+                  <h2 className={`text-sm font-semibold ${followUpDue ? 'text-amber-300' : 'text-blue-300'}`}>Send Quote Follow-Up</h2>
+                  {followUpDue && (
+                    <span className="ml-auto text-xs font-medium text-amber-400">
+                      {daysOverdue === 0 ? 'Due today' : `${daysOverdue}d overdue`}
+                    </span>
+                  )}
+                </div>
+                <p className={`text-xs leading-relaxed ${followUpDue ? 'text-amber-300/80' : 'text-slate-400'}`}>
+                  {followUpDue
+                    ? `Time to check back in with ${cFirstName}${daysOverdue > 0 ? ` — it's been ${daysOverdue} day${daysOverdue !== 1 ? 's' : ''} since the quote` : ''}.`
+                    : `Check in with ${cFirstName} after the quote.`
+                  }
+                </p>
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">Your name</label>
+                  <input value={emailSenderName} onChange={e => setEmailSenderName(e.target.value)}
+                    placeholder="Dulce"
+                    className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 placeholder-slate-600" />
+                </div>
+                <a href={buildMailto(
+                    referral.customers?.email,
+                    TEMPLATES.quote_followup.subject,
+                    interpolate(TEMPLATES.quote_followup.body, {
+                      first_name:  cFirstName,
+                      sender_name: emailSenderName || '{sender_name}',
+                    })
+                  )}
+                  className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${referral.customers?.email ? followUpDue ? 'text-white bg-amber-700 hover:bg-amber-600' : 'text-white bg-blue-700 hover:bg-blue-600' : 'text-slate-500 bg-slate-800 cursor-not-allowed pointer-events-none'}`}
+                onClick={() => logEmailTouch(referral.id)}>
+                  <Mail className="w-3.5 h-3.5" />
+                  {referral.customers?.email ? 'Open in Outlook' : 'No client email on file'}
+                </a>
+              </div>
+            )
+          })()}
+
           {/* 2 — Application Bridge */}
           {referral.stage_translations?.tier === 1 && (
             <div className={`rounded-xl border p-5 space-y-3 ${canSubmitApp ? 'border-emerald-800/40 bg-emerald-950/20' : 'border-slate-700/40 bg-slate-800/20'}`}>
@@ -2695,154 +2844,6 @@ export function ReferralEditClient({
             )
           })()}
 
-          {/* Quote Follow-Up — quoted */}
-          {referral.internal_status === 'quoted' && (() => {
-            const todayStr = new Date().toISOString().slice(0, 10)
-            const followUpDue = !!(referral.follow_up_date && referral.follow_up_date <= todayStr)
-            const daysOverdue = referral.follow_up_date
-              ? Math.floor((new Date(todayStr).getTime() - new Date(referral.follow_up_date).getTime()) / 86_400_000)
-              : 0
-            return (
-              <div className={`rounded-xl border p-5 space-y-3 ${followUpDue ? 'border-amber-700/60 bg-amber-950/30' : 'border-blue-800/40 bg-blue-950/20'}`}>
-                <div className="flex items-center gap-2">
-                  <Mail className={`w-4 h-4 ${followUpDue ? 'text-amber-400' : 'text-blue-400'}`} />
-                  <h2 className={`text-sm font-semibold ${followUpDue ? 'text-amber-300' : 'text-blue-300'}`}>Send Quote Follow-Up</h2>
-                  {followUpDue && (
-                    <span className="ml-auto text-xs font-medium text-amber-400">
-                      {daysOverdue === 0 ? 'Due today' : `${daysOverdue}d overdue`}
-                    </span>
-                  )}
-                </div>
-                <p className={`text-xs leading-relaxed ${followUpDue ? 'text-amber-300/80' : 'text-slate-400'}`}>
-                  {followUpDue
-                    ? `Time to check back in with ${cFirstName}${daysOverdue > 0 ? ` — it's been ${daysOverdue} day${daysOverdue !== 1 ? 's' : ''} since the quote` : ''}.`
-                    : `Check in with ${cFirstName} after the quote.`
-                  }
-                </p>
-                <div>
-                  <label className="block text-xs text-slate-500 mb-1">Your name</label>
-                  <input value={emailSenderName} onChange={e => setEmailSenderName(e.target.value)}
-                    placeholder="Dulce"
-                    className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 placeholder-slate-600" />
-                </div>
-                <a href={buildMailto(
-                    referral.customers?.email,
-                    TEMPLATES.quote_followup.subject,
-                    interpolate(TEMPLATES.quote_followup.body, {
-                      first_name:  cFirstName,
-                      sender_name: emailSenderName || '{sender_name}',
-                    })
-                  )}
-                  className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${referral.customers?.email ? followUpDue ? 'text-white bg-amber-700 hover:bg-amber-600' : 'text-white bg-blue-700 hover:bg-blue-600' : 'text-slate-500 bg-slate-800 cursor-not-allowed pointer-events-none'}`}
-                onClick={() => logEmailTouch(referral.id)}>
-                  <Mail className="w-3.5 h-3.5" />
-                  {referral.customers?.email ? 'Open in Outlook' : 'No client email on file'}
-                </a>
-              </div>
-            )
-          })()}
-
-          {/* 3 — Quote Info */}
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xs font-medium text-slate-400 uppercase tracking-wide">Quote Info</h2>
-              <button onClick={() => { setEditingQuoteInfo(o => !o); setContactMsg(null) }}
-                className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-300 transition-colors">
-                <Pencil className="w-3 h-3" /> Edit
-              </button>
-            </div>
-
-            {editingQuoteInfo ? (
-              <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-2">
-                  <EditField label="Date of Birth" value={cDob} onChange={v => setCDob(formatDobInput(v))} placeholder="MM/DD/YYYY" />
-                  <div>
-                    <label className="block text-xs text-slate-500 mb-1">Gender</label>
-                    <select value={cGender} onChange={e => setCGender(e.target.value)}
-                      className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500">
-                      <option value="">Select</option>
-                      <option value="male">Male</option>
-                      <option value="female">Female</option>
-                      <option value="other">Other</option>
-                    </select>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-xs text-slate-500 mb-1">Marital Status</label>
-                    <select value={cMarital} onChange={e => setCMarital(e.target.value)}
-                      className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500">
-                      <option value="">Select</option>
-                      <option value="single">Single</option>
-                      <option value="married">Married</option>
-                      <option value="divorced">Divorced</option>
-                      <option value="widowed">Widowed</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs text-slate-500 mb-1">Tobacco / Nicotine</label>
-                    <select value={cTobacco} onChange={e => setCTobacco(e.target.value)}
-                      className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500">
-                      <option value="">Select</option>
-                      <option value="none">None</option>
-                      <option value="cigarettes">Cigarettes</option>
-                      <option value="cigars">Cigars</option>
-                      <option value="vaping">Vaping / E-Cig</option>
-                      <option value="chewing">Chewing / Dip</option>
-                      <option value="nicotine_replacement">Nicotine Replacement</option>
-                    </select>
-                  </div>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <EditField label="Height (ft)" value={cHeightFt} onChange={setCHeightFt} type="number" placeholder="5" />
-                  <EditField label="Height (in)" value={cHeightIn} onChange={setCHeightIn} type="number" placeholder="10" />
-                  <EditField label="Weight (lbs)" value={cWeight}  onChange={setCWeight}   type="number" placeholder="175" />
-                </div>
-                <div>
-                  <label className="block text-xs text-slate-500 mb-1">Health Notes</label>
-                  <textarea value={cHealthNotes} onChange={e => setCHealthNotes(e.target.value)} rows={3}
-                    placeholder="Medications, conditions, surgeries, anything relevant to underwriting…"
-                    className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 placeholder-slate-600 resize-none" />
-                </div>
-                {contactMsg && (
-                  <p className={`text-xs ${contactMsg.ok ? 'text-emerald-400' : 'text-red-400'}`}>{contactMsg.text}</p>
-                )}
-                <div className="flex items-center gap-2 pt-1">
-                  <button onClick={handleSaveContact} disabled={contactSaving}
-                    className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
-                    style={{ backgroundColor: '#1F3864' }}>
-                    <Check className="w-3.5 h-3.5" /> {contactSaving ? 'Saving…' : 'Save'}
-                  </button>
-                  <button onClick={() => { setEditingQuoteInfo(false); setContactMsg(null) }}
-                    className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-200">
-                    <X className="w-3.5 h-3.5" /> Cancel
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <>
-                <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-                  <QuoteRow label="DOB"     value={cDob    ? fmt(dobToIso(cDob)) : '—'} />
-                  <QuoteRow label="Gender"  value={cGender  ? cGender.charAt(0).toUpperCase()  + cGender.slice(1)  : '—'} />
-                  <QuoteRow label="Marital" value={cMarital ? cMarital.charAt(0).toUpperCase() + cMarital.slice(1) : '—'} />
-                  <QuoteRow label="Tobacco" value={cTobacco ? (TOBACCO_LABELS[cTobacco] ?? cTobacco) : '—'} />
-                  <QuoteRow label="Height"  value={(cHeightFt || cHeightIn) ? `${cHeightFt || '?'}′ ${cHeightIn || '0'}″` : '—'} />
-                  <QuoteRow label="Weight"  value={cWeight ? `${cWeight} lbs` : '—'} />
-                </div>
-                {cHealthNotes ? (
-                  <div className="pt-1 border-t border-slate-800">
-                    <p className="text-xs text-slate-500 mb-1">Health Notes</p>
-                    <p className="text-sm text-slate-300 whitespace-pre-wrap leading-relaxed">{cHealthNotes}</p>
-                  </div>
-                ) : (
-                  <button onClick={() => setEditingQuoteInfo(true)}
-                    className="text-xs text-slate-600 hover:text-slate-400 italic transition-colors">
-                    No health notes yet — add them
-                  </button>
-                )}
-              </>
-            )}
-          </div>
 
           {/* 3b — Missed appointment CTA (only when appointment_set) */}
           {showMissedAppt && (
