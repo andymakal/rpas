@@ -41,7 +41,7 @@ test('non-Everlake carriers are not eligible', () => {
     'Corebridge Financial',
     'Equitable',
     'Prudential',
-    'Nfs Brokerage',
+    'NFS Brokerage',
   ]) {
     assert.equal(isEverlakeCarrier(c), false, `${c} should not be Everlake-eligible`)
   }

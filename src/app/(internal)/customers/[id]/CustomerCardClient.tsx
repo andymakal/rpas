@@ -478,7 +478,7 @@ const CARRIERS = [
   'Allstate Life', 'American Funds', 'American General', 'Banner Life', 'Corebridge Financial',
   'Equitable', 'Everlake Assurance', 'Everlake Life', 'Foresters Financial',
   'Franklin Templeton', 'Gerber Life', 'Invesco', 'John Hancock',
-  'Lincoln Benefit Life', 'Lincoln Financial', 'Nationwide',
+  'Lincoln Benefit Life', 'Lincoln Financial', 'Nationwide', 'NFS',
   'Pacific Life', 'PIMCO', 'Protective Life', 'Prudential', 'Sammons Financial',
   'Venerable', 'Voya Financial', 'Other',
 ]
