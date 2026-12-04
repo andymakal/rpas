@@ -186,9 +186,19 @@ export async function POST(req: NextRequest) {
       .is('process_date', null)
   }
 
+  // Deduplicate records within this batch before inserting — prevents concurrent
+  // clicks from each racing past the delete step and inserting duplicate rows.
+  const seenKeys = new Set<string>()
+  const dedupedRecords = records.filter(r => {
+    const key = `${r.agency_id}|${r.policy_number ?? ''}|${r.process_date ?? ''}|${r.policy_count}`
+    if (seenKeys.has(key)) return false
+    seenKeys.add(key)
+    return true
+  })
+
   const CHUNK = 200
-  for (let i = 0; i < records.length; i += CHUNK) {
-    const { error } = await supabase.from('gdc_records').insert(records.slice(i, i + CHUNK))
+  for (let i = 0; i < dedupedRecords.length; i += CHUNK) {
+    const { error } = await supabase.from('gdc_records').insert(dedupedRecords.slice(i, i + CHUNK))
     if (error) {
       console.error('gdc_records insert error:', error)
       return NextResponse.json({ error: 'Failed to insert GDC records' }, { status: 500 })
