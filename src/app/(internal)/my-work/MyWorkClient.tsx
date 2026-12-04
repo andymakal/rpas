@@ -54,8 +54,8 @@ import { useRouter } from 'next/navigation'
 import { useRealtimeRefresh } from '@/lib/realtime/useRealtimeRefresh'
 import {
   Sparkles, ArrowRight, Phone, Mail, Users, CheckCircle2, Lock,
-  ListChecks, ChevronRight, ChevronDown, SlidersHorizontal,
-  CalendarClock, Briefcase, Hourglass, Compass, PlayCircle, Clock, AlertTriangle,
+  ChevronDown, SlidersHorizontal,
+  CalendarClock, Hourglass, Compass, PlayCircle, Clock,
 } from 'lucide-react'
 import {
   Select,
@@ -85,7 +85,6 @@ import {
   type WorkMode,
 } from '@/lib/my-work/guidance'
 import type { ActivityGroup, MyWorkAppointment, MyWorkState, PriorityBand } from '@/lib/my-work/types'
-import type { QuoteFollowUp } from './page'
 import {
   ALL,
   applyWorkFilters,
@@ -95,6 +94,7 @@ import {
 import {
   deriveMyWorkDirection,
   type MyWorkDirection,
+  type PlanStep,
 } from '@/lib/my-work/direction'
 import {
   rankAssistantItems,
@@ -163,7 +163,6 @@ export function MyWorkClient({
   initialProjectId = null,
   assistantVerdicts,
   nowIso,
-  quoteFollowUps = [],
 }: {
   state: MyWorkState
   /** Project pre-selected from a "Work Project" deep link (?project_id=…). */
@@ -174,8 +173,6 @@ export function MyWorkClient({
   /** The server's current instant, so the first render matches the server's and
    * hydration is stable. The clock then ticks on the client. */
   nowIso: string
-  /** Cases with quoted/quote_no_contact status whose follow_up_date is today or earlier. */
-  quoteFollowUps?: QuoteFollowUp[]
 }) {
   // The Assistant depends on the time of day (call hours). Start from the
   // server's instant (stable hydration), then tick so it flips at 9 am and 6 pm
@@ -329,7 +326,10 @@ export function MyWorkClient({
               share on a large screen. */}
           <div className="grid gap-6 lg:grid-cols-12 xl:gap-8">
             <div className="lg:col-span-3">
-              <PrioritiesColumn state={filteredState} quoteFollowUps={quoteFollowUps} />
+              <PrioritiesColumn
+              state={filteredState}
+              quotes={state.activities.find((a) => a.workFunction === 'quote_follow_up') ?? null}
+            />
             </div>
             <div className="lg:col-span-5">
               <AssistantColumn
@@ -463,7 +463,7 @@ function WorkFilters({
           </button>
         )}
 
-        {!mentorOpen && <MentorCapButton onOpen={() => setMentorOpen(true)} />}
+        {!mentorOpen && <MentorCapButton size="text-sm" onOpen={() => setMentorOpen(true)} />}
       </div>
 
       {mentorOpen && (
@@ -491,7 +491,20 @@ function WorkFilters({
 // what the employee has narrowed to.
 // ─────────────────────────────────────────────────────────────────────────────
 
-function PrioritiesColumn({ state, quoteFollowUps = [] }: { state: MyWorkState; quoteFollowUps?: QuoteFollowUp[] }) {
+function PrioritiesColumn({
+  state,
+  quotes,
+}: {
+  state: MyWorkState
+  /** The Quote Follow-Up activity from the UNFILTERED state: a standing
+   * priority, so the Project / Work type filters never hide it. */
+  quotes: ActivityGroup | null
+}) {
+  // The quotes this person can work: their own and the unassigned ones, plus
+  // teammates' quotes for support staff (routed to help with anyone's).
+  const quoteCount = quotes
+    ? quotes.ownedCount + quotes.availableCount + (quotes.routedAs === 'support' ? quotes.claimedByOthersCount : 0)
+    : 0
   // Genuine commitments the system DOES record today: date-only promised
   // callbacks that have come due. Keyed off dueCount, NOT off the band: a due
   // callback on a focus-elevated activity is classified by ZEN into the `focus`
@@ -524,38 +537,9 @@ function PrioritiesColumn({ state, quoteFollowUps = [] }: { state: MyWorkState; 
           for the kinds of commitment Right Path does not capture yet. */}
       <CommitmentsSummary dueTotal={dueTotal} items={commitmentActivities} />
 
-      {/* Quote follow-ups due today or earlier. */}
-      {quoteFollowUps.length > 0 && (
-        <div className={cn('rounded-xl border p-3', TONE.attention.card)}>
-          <p className={cn('flex items-center gap-2 text-sm font-semibold leading-tight tracking-tight', TONE.attention.label)}>
-            <AlertTriangle className="size-4" aria-hidden />
-            Quote Follow-ups Due
-            <span className={cn('ml-auto rounded-full px-2 py-0.5 text-xs font-bold', TONE.attention.badge)}>
-              {quoteFollowUps.length}
-            </span>
-          </p>
-          <ul className="mt-2 space-y-1.5">
-            {quoteFollowUps.map((qf) => {
-              const name = qf.customers
-                ? `${qf.customers.first_name} ${qf.customers.last_name}`
-                : 'Unknown'
-              const agency = qf.agencies?.display_name ?? qf.agencies?.name ?? null
-              const label = qf.stage_translations?.agency_label ?? qf.internal_status
-              return (
-                <li key={qf.id}>
-                  <Link
-                    href={`/cases/${qf.id}`}
-                    className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs hover:bg-black/5 transition-colors"
-                  >
-                    <span className="font-medium text-ink truncate">{name}</span>
-                    <span className="shrink-0 text-ink-supporting">{agency ?? label}</span>
-                  </Link>
-                </li>
-              )
-            })}
-          </ul>
-        </div>
-      )}
+      {/* Quote follow-up: a standing top priority for everyone, directly under
+          promised callbacks. A quote we gave is a commitment to follow up. */}
+      {quotes && quoteCount > 0 && <QuoteFollowUpCard activity={quotes} count={quoteCount} />}
 
       {/* Focus-elevated work, when management has directed attention at work the
           employee can actually do. */}
@@ -579,7 +563,7 @@ function PrioritiesColumn({ state, quoteFollowUps = [] }: { state: MyWorkState; 
       {/* When nothing in this column needs attention, say so plainly without
           implying the system has established there is no OTHER work. Ordinary
           available work being present is NOT a reason to flag attention. */}
-      {dueTotal === 0 && focusActivities.length === 0 && state.appointments.length === 0 && quoteFollowUps.length === 0 && (
+      {dueTotal === 0 && quoteCount === 0 && focusActivities.length === 0 && state.appointments.length === 0 && (
         <div className="rounded-xl border border-surface-border bg-surface-card p-3">
           <p className="flex items-center gap-2 text-sm text-ink-secondary">
             <CheckCircle2 className="size-4 shrink-0 text-status-confirmed" aria-hidden />
@@ -601,6 +585,21 @@ function PrioritiesColumn({ state, quoteFollowUps = [] }: { state: MyWorkState; 
   )
 }
 
+/** Quote follow-up in Priorities & Commitments, with the same three groups the
+ * Quote Follow-Up screen has: yours, assigned to a teammate, and unassigned. */
+function QuoteFollowUpCard({ activity, count }: { activity: ActivityGroup; count: number }) {
+  const steer = `${activity.ownedCount} yours · ${activity.claimedByOthersCount} assigned · ${activity.availableCount} unassigned`
+  return (
+    <PriorityCard
+      tone="attention"
+      icon={Phone}
+      label="Follow up on quotes"
+      count={count}
+      steer={steer}
+      route={primaryRoute(activity) ?? '/quote-follow-up'}
+    />
+  )
+}
 /** Today's Focus — the live management-direction panel. Earns the focus tone
  * only when a focus is actually set; otherwise a quiet neutral card stating the
  * ordinary ordering is in effect. Real focusNotes only; never invented. */
@@ -662,8 +661,11 @@ function CommitmentsSummary({
 }) {
   const active = dueTotal > 0
   const t = TONE.critical
+  // The whole card opens the due callbacks (no separate Open link to hunt for).
+  const route = active ? items.map((a) => primaryRoute(a)).find((r): r is string => !!r) ?? null : null
   return (
-    <div
+    <CardLink
+      href={route}
       className={cn(
         'rounded-xl border p-3',
         active ? t.card : 'border-surface-border bg-surface-card',
@@ -696,14 +698,6 @@ function CommitmentsSummary({
                   — {a.dueCount} due
                 </span>
               </span>
-              {primaryRoute(a) && (
-                <Link
-                  href={primaryRoute(a) as string}
-                  className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-brand-hover hover:underline"
-                >
-                  Open <ArrowRight className="size-3.5" aria-hidden />
-                </Link>
-              )}
             </li>
           ))}
         </ul>
@@ -719,7 +713,33 @@ function CommitmentsSummary({
           callback but not yet shown as a priority here.
         </ComingSoon>
       </div>
-    </div>
+    </CardLink>
+  )
+}
+
+/** A priority card that is itself the link to its work: the whole card is the
+ * click target, so there is no separate Open control. Renders a plain div when
+ * there is nowhere to go. */
+function CardLink({
+  href,
+  className,
+  children,
+}: {
+  href: string | null
+  className: string
+  children: React.ReactNode
+}) {
+  if (!href) return <div className={className}>{children}</div>
+  return (
+    <Link
+      href={href}
+      className={cn(
+        'block cursor-pointer transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-ring',
+        className,
+      )}
+    >
+      {children}
+    </Link>
   )
 }
 
@@ -761,9 +781,8 @@ function AppointmentsCard({ appointments }: { appointments: MyWorkAppointment[] 
   )
 }
 
-/** A compact priority card: the whole card carries the tone. Optional mentoring
- * is the inline graduation-cap: click the cap to expand coaching beneath the
- * item, close to restore the cap. */
+/** A compact priority card: the whole card carries the tone and, when there is
+ * work to open, the whole card is the link (no separate Open control). */
 function PriorityCard({
   tone,
   icon: Icon,
@@ -771,7 +790,6 @@ function PriorityCard({
   count,
   steer,
   route,
-  mentoring,
 }: {
   tone: AttentionTone
   icon: typeof Phone
@@ -779,12 +797,10 @@ function PriorityCard({
   count: number
   steer: string
   route: string | null
-  mentoring?: React.ReactNode
 }) {
   const t = TONE[tone]
-  const { open: mentorOpen, setOpen: setMentorOpen } = useMentorDisclosure()
   return (
-    <div className={cn('rounded-xl border p-3', t.card)}>
+    <CardLink href={route} className={cn('rounded-xl border p-3', t.card)}>
       <div className="flex items-start gap-3">
         <span
           className={cn('mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg', t.badge)}
@@ -798,28 +814,13 @@ function PriorityCard({
             <span className={cn('rounded-full px-2.5 py-0.5 text-sm font-bold tabular-nums', t.chip)}>
               {count}
             </span>
-            {mentoring && !mentorOpen && (
-              <MentorCapButton onOpen={() => setMentorOpen(true)} />
-            )}
-            {route && (
-              <Link
-                href={route}
-                className="ml-auto inline-flex shrink-0 items-center gap-1 text-sm font-medium text-brand-hover hover:underline"
-              >
-                Open <ArrowRight className="size-3.5" aria-hidden />
-              </Link>
-            )}
           </div>
           <p className="mt-0.5 text-sm leading-snug text-ink-secondary">{steer}</p>
-          {mentoring && mentorOpen && (
-            <MentorCapPanel className="mt-2" onClose={() => setMentorOpen(false)}>{mentoring}</MentorCapPanel>
-          )}
         </div>
       </div>
-    </div>
+    </CardLink>
   )
 }
-
 // ─────────────────────────────────────────────────────────────────────────────
 // COLUMN 2 — Assistant Recommendations. The PRIMARY working area: "what should I
 // work on now, and why?" Everybody has an assistant. It presents the single
@@ -906,13 +907,6 @@ function AssistantColumn({
           </p>
         </div>
       )}
-
-      {/* The standing responsibilities accompaniment — real capability routing
-          (primary/support), the employee's durable remit including activities
-          that are quiet right now. Folded in here (not a separate Practice
-          Direction column) so "what the agency routes to you" sits beside "what
-          to do next". */}
-      <ResponsibilitiesNote responsibilities={state.responsibilities} />
     </section>
   )
 }
@@ -965,7 +959,7 @@ function RecommendationCard({
             <PlayCircle className="size-4" aria-hidden /> {step.actionLabel}
           </Link>
         )}
-        {!mentorOpen && <MentorCapButton onOpen={() => setMentorOpen(true)} />}
+        {!mentorOpen && <MentorCapButton size="text-sm" onOpen={() => setMentorOpen(true)} />}
       </div>
 
       {mentorOpen && (
@@ -988,49 +982,7 @@ function RecommendationCard({
           ({alternative.step.count} waiting).
         </p>
       )}
-
-      <p className="mt-2.5 text-xs text-ink-supporting">
-        A recommendation, not a requirement. Pick anything from Available Work
-        whenever it makes more sense.
-      </p>
     </article>
-  )
-}
-
-/** The standing responsibilities accompaniment: real capability routing
- * (primary/support), the employee's durable remit. Compact; sits with the
- * Assistant rather than in its own column. Includes activities that are quiet
- * right now. No invented content. */
-function ResponsibilitiesNote({
-  responsibilities,
-}: {
-  responsibilities: MyWorkState['responsibilities']
-}) {
-  return (
-    <div className="rounded-xl border border-surface-border bg-surface-card p-3">
-      <p className="flex items-center gap-2 text-sm font-semibold leading-tight tracking-tight text-ink">
-        <Briefcase className="size-4 shrink-0 text-ink-supporting" aria-hidden /> Your
-        responsibilities
-      </p>
-      {responsibilities.length > 0 ? (
-        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-          {responsibilities.map((r) => (
-            <li key={r.workFunction} className="text-sm leading-snug">
-              <span className="font-medium text-ink">{r.label}</span>
-              <span className="text-ink-supporting">
-                {' '}
-                — {r.routedAs === 'primary' ? 'Primary' : 'Support'}
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mt-1 text-sm leading-snug text-ink-secondary">
-          No activities are routed to you yet. An administrator can assign them on
-          the Team page.
-        </p>
-      )}
-    </div>
   )
 }
 
@@ -1054,7 +1006,6 @@ function AvailableWorkColumn({
   direction: MyWorkDirection
   state: MyWorkState
 }) {
-  const [showAll, setShowAll] = useState(false)
   const classes = useMemo(() => groupPlanByClass(direction.workingPlan), [direction.workingPlan])
 
   // Which classes are open. Held here (not inside each card) so one control can
@@ -1107,22 +1058,6 @@ function AvailableWorkColumn({
         </div>
       )}
 
-      {/* The complete per-activity inventory, on demand — same band-grouped
-          cards as before, preserving every source link, count, claim-state
-          breakdown, and per-item guidance. */}
-      <div className="pt-1">
-        <button
-          type="button"
-          onClick={() => setShowAll((v) => !v)}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-hover hover:underline"
-        >
-          <ListChecks className="size-4" aria-hidden />
-          {showAll ? 'Hide full work list' : 'See all available work'}
-          <ChevronRight className={cn('size-4 transition-transform', showAll && 'rotate-90')} aria-hidden />
-        </button>
-      </div>
-
-      {showAll && <FullInventory state={state} />}
     </section>
   )
 }
@@ -1156,7 +1091,6 @@ function WorkClassCard({
         />
         <span className="min-w-0 flex-1">
           <span className="block text-base font-semibold leading-tight text-ink">{group.label}</span>
-          <span className="mt-0.5 block text-xs leading-snug text-ink-supporting">{group.purpose}</span>
         </span>
         <span className="shrink-0 rounded-full bg-surface-muted px-2.5 py-0.5 text-sm font-bold tabular-nums text-ink">
           {group.totalCount}
@@ -1165,33 +1099,42 @@ function WorkClassCard({
 
       {open && (
         <ul className="space-y-1 border-t border-surface-border px-3 py-2">
-          {group.steps.map((step) => {
-            const headline = step.count
-            return (
-              <li key={step.key}>
-                {step.route ? (
-                  <Link
-                    href={step.route}
-                    className="flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-sm hover:bg-brand-wash"
-                  >
-                    <span className="flex min-w-0 items-center gap-2 text-brand-hover">
-                      <span className="truncate font-medium">{step.title}</span>
-                      <ArrowRight className="size-3.5 shrink-0" aria-hidden />
-                    </span>
-                    <span className="shrink-0 font-semibold tabular-nums text-ink">{headline}</span>
-                  </Link>
-                ) : (
-                  <span className="flex items-center justify-between gap-3 px-2 py-2 text-sm">
-                    <span className="truncate font-medium text-ink">{step.title}</span>
-                    <span className="shrink-0 font-semibold tabular-nums text-ink">{headline}</span>
-                  </span>
-                )}
-              </li>
-            )
-          })}
+          {group.steps.map((step) => (
+            <WorkClassStepRow key={step.key} step={step} />
+          ))}
         </ul>
       )}
     </article>
+  )
+}
+
+/** One activity row inside an open work class: the link to the work, the count,
+ * and a mentoring cap. The mentoring text is the step's own `reason`, the SAME
+ * text the Assistant's cards show for that step, so the two never drift. */
+function WorkClassStepRow({ step }: { step: PlanStep }) {
+  const { open: mentorOpen, setOpen: setMentorOpen } = useMentorDisclosure()
+  return (
+    <li>
+      <div className="flex items-center justify-between gap-3 px-2 py-2 text-sm">
+        <span className="flex min-w-0 items-center gap-2">
+          {step.route ? (
+            <Link
+              href={step.route}
+              className="min-w-0 truncate font-medium text-brand-hover hover:underline"
+            >
+              {step.title}
+            </Link>
+          ) : (
+            <span className="truncate font-medium text-ink">{step.title}</span>
+          )}
+          {!mentorOpen && <MentorCapButton size="text-sm" onOpen={() => setMentorOpen(true)} />}
+        </span>
+        <span className="shrink-0 font-semibold tabular-nums text-ink">{step.count}</span>
+      </div>
+      {mentorOpen && (
+        <MentorCapPanel className="mb-1" onClose={() => setMentorOpen(false)}>{step.reason}</MentorCapPanel>
+      )}
+    </li>
   )
 }
 
@@ -1231,14 +1174,10 @@ function WorkStepCard({ item }: { item: AssistantItem }) {
           )}
           {/* Mentoring: the description lives here; default follows the global
               Mentoring toggle. */}
-          {!mentorOpen && <MentorCapButton onOpen={() => setMentorOpen(true)} />}
+          {!mentorOpen && <MentorCapButton size="text-xl" onOpen={() => setMentorOpen(true)} />}
         </div>
         <span className="shrink-0 text-xl font-semibold leading-none tabular-nums text-ink">{headline}</span>
       </div>
-
-      {/* Why it is here, in one line. Operational information stays OUTSIDE
-          mentoring, so this note is always visible. */}
-      {item.note && <p className="mt-1 text-xs text-ink-supporting">{item.note}</p>}
 
       {/* The explanatory description, available only when requested. */}
       {mentorOpen && (

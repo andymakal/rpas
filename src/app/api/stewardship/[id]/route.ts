@@ -6,6 +6,7 @@ import { handoffToInitialAnalysis } from '@/lib/stewardship/analysis-handoff'
 import { getActorTimeZone } from '@/lib/time/actor-timezone-server'
 import { getAttemptHistory, readUnusableChannelsByCustomer } from '@/lib/stewardship/attempt-history'
 import { buildCustomerHistory, type HistoryTouchRow } from '@/lib/stewardship/customer-history'
+import { loadCustomerTouchRows } from '@/lib/stewardship/customer-touch-rows'
 import { resolveNextCallDate } from '@/lib/stewardship/call-cadence'
 import { resolveContactOptions } from '@/lib/stewardship/contact-options'
 import { type EmailAvailability } from '@/lib/email-availability'
@@ -265,11 +266,9 @@ export async function GET(
   // does not influence cadence, eligibility, or any workflow decision (those
   // come from getAttemptHistory above). Unlike the cadence read it is NOT scoped
   // to the current run, so the worker sees the customer's whole contact history.
-  const { data: historyRows } = await supabase
-    .from('case_touches')
-    .select('id, touch_type, notes, touched_at, touched_by')
-    .eq('customer_id', customerId)
-    .order('touched_at', { ascending: false })
+  // Customer-level touches plus touches on the customer's cases (referrals,
+  // quotes), so the card shows the whole relationship.
+  const historyRows = await loadCustomerTouchRows(supabase, customerId)
   // Project enrollments ("Added to Project") come from the deduped membership
   // records and interleave chronologically with the contact history. One
   // history, not a separate store.
@@ -1414,7 +1413,7 @@ export async function PATCH(
 
     // Re-read the request policies' live statuses to decide completion. Outreach
     // is finished only when every request policy — term and permanent alike — is
-    // confirmed. (The 1035 review advances to operations prep independently once
+    // confirmed. (The 1035 review goes to determination independently once
     // the permanent policies are confirmed; it does not wait on term policies.)
     const { data: statusRows, error: statusErr } = await supabase
       .from('service_policies')
@@ -1505,10 +1504,10 @@ export async function PATCH(
         console.error('stewardship carrier-confirm delete error:', delErr)
         return Response.json({ error: delErr.message }, { status: 500 })
       }
-      // Carry the customer and the Operations Preparation project (when the
+      // Carry the customer and the review project (when the
       // customer belongs to an active review-preparation project) so the
-      // servicing-access screen can OPEN Operations Preparation for this customer
-      // immediately after the final servicing confirmation. operations_prep is a
+      // servicing-access screen can OPEN the customer's determination
+      // immediately after the final servicing confirmation. Determination is a
       // DERIVED stage (service_policies.sa_status now all confirmed), so the
       // customer is already in that stage on the project's review surface; the
       // response just tells the UI where to go. Null project means no project
@@ -1517,7 +1516,7 @@ export async function PATCH(
         data: null,
         completed_outreach: true,
         customer_id: customerId,
-        operations_prep_project_id: handoff.reviewProjectId ?? null,
+        review_project_id: handoff.reviewProjectId ?? null,
       })
     }
 

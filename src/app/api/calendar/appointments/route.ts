@@ -22,6 +22,7 @@ import { buildAppointmentIcs, icsFilename } from '@/lib/calendar/ics'
  *     date:         'YYYY-MM-DD',     // customer-local date
  *     clock:        'HH:MM',          // customer-local exact time
  *     duration_minutes?: number,      // default 30
+ *     producer_id?: string,           // who the appointment is WITH; defaults to the caller
  *     source_type?: string,           // e.g. 'stewardship_outreach'
  *     source_id?:   string,           // the outreach row id
  *     title?:       string,
@@ -58,6 +59,7 @@ export async function POST(request: NextRequest) {
     date?: string
     clock?: string
     duration_minutes?: number
+    producer_id?: string
     source_type?: string
     source_id?: string
     title?: string
@@ -78,6 +80,25 @@ export async function POST(request: NextRequest) {
   if (!/^\d{2}:\d{2}$/.test(clock)) return Response.json({ error: 'A valid exact time is required' }, { status: 400 })
 
   const supabase = createAdminClient()
+
+  // The appointment is normally the caller's own. A caller may set it for a
+  // teammate (e.g. booking a producer's appointment from a follow-up call); the
+  // teammate must be an active producer, and the double-booking guard runs
+  // against THEIR calendar.
+  let ownerId = producer.id
+  const requestedOwner = body.producer_id?.trim()
+  if (requestedOwner && requestedOwner !== producer.id) {
+    const { data: other, error: otherErr } = await supabase
+      .from('producers')
+      .select('id, is_active')
+      .eq('id', requestedOwner)
+      .maybeSingle()
+    if (otherErr) return Response.json({ error: otherErr.message }, { status: 500 })
+    if (!other || other.is_active === false) {
+      return Response.json({ error: 'That team member cannot take appointments.' }, { status: 400 })
+    }
+    ownerId = other.id as string
+  }
 
   // Read the customer for the stated zone (from state) and the invite display.
   const { data: customer, error: custErr } = await supabase
@@ -108,7 +129,7 @@ export async function POST(request: NextRequest) {
 
   // Create with the kind-aware double-booking guard.
   const result = await createGuardedAppointment(supabase, {
-    producerId: producer.id,
+    producerId: ownerId,
     startsAt,
     endsAt,
     statedTimeZone,

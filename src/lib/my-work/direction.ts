@@ -561,7 +561,7 @@ export function buildWorkingPlan(actionable: ActivityGroup[]): PlanStep[] {
           key: 'verify_servicing_agent',
           title: 'Verify servicing agent',
           reason:
-            'Before anything else, confirm whether we are the servicing agent on each policy by looking it up in the Everlake portal. Until a policy has a definite answer, no capture or review work on it can proceed.',
+            'Check each policy in the Everlake portal to confirm whether we are the servicing agent. Do not begin policy capture or review until servicing status is verified.',
           count: actionableCountOf(a),
           actionLabel: 'Start verifying',
           route: primaryRouteFor(a),
@@ -584,7 +584,7 @@ export function buildWorkingPlan(actionable: ActivityGroup[]): PlanStep[] {
           key: 'research',
           title: 'Find missing contact information',
           reason:
-            'These customers are missing a usable email or phone — some have none at all, some are missing one. Finding a working contact method keeps them reachable and prepares them for outreach.',
+            'Find missing or unusable contact information, including email addresses, phone numbers, and mailing addresses, to prepare customers for outreach.',
           // The headline is only the customers NOT YET researched. Those already
           // researched without success are retry work (a separate, lowest-priority
           // Assistant step) and must not inflate the Available Work figure.
@@ -619,7 +619,7 @@ export function buildWorkingPlan(actionable: ActivityGroup[]): PlanStep[] {
             key: 'outreach:intro',
             title: 'Send introductory emails',
             reason:
-              'A first email (carrying the authorization form) is efficient initial outreach before calling, for customers not yet contacted.',
+              'Send an introductory email with the authorization form to customers who have not yet been contacted.',
             count: intro.count,
             actionLabel: 'Send introductory emails',
             route: intro.route,
@@ -631,7 +631,7 @@ export function buildWorkingPlan(actionable: ActivityGroup[]): PlanStep[] {
             key: 'outreach:calls-due',
             title: 'Make the calls that are due',
             reason:
-              'These customers are owed a call: a first call, a cadence retry whose business day has arrived, or a promised callback that has come due.',
+              'Call customers who are due for initial contact, a follow-up attempt, or a promised callback.',
             count: callsDue.count,
             actionLabel: 'Open Calls Due',
             // Due calls are emphasized only when there actually are some; an
@@ -647,11 +647,11 @@ export function buildWorkingPlan(actionable: ActivityGroup[]): PlanStep[] {
         if (unableToCall) {
           steps.push({
             key: 'outreach:unable-to-call',
-            title: "People we can't call",
+            title: 'Find missing phone numbers',
             reason:
-              'These customers are in outreach but have no phone number on file. Research a phone to drop them back into calling; if none can be found, reach them by email or postal mail.',
+              'Find a working phone number for customers we cannot currently call. If none is available, use email or postal mail to reach them.',
             count: unableToCall.count,
-            actionLabel: "Open People We Can't Call",
+            actionLabel: 'Open Find Missing Phone Numbers',
             route: unableToCall.route,
             emphasis,
           })
@@ -672,7 +672,7 @@ export function buildWorkingPlan(actionable: ActivityGroup[]): PlanStep[] {
             key: 'outreach:customer-interaction',
             title: 'Work active customer conversations',
             reason:
-              'These customers have responded and are in an active conversation, but the signed authorization has not come back yet. Record incoming responses, outgoing replies, conversation notes, and follow-up commitments; the signed form moves them on to Servicing Access.',
+              'Manage ongoing customer conversations, record responses and follow-up commitments, and obtain the signed authorization form to proceed to Servicing Access.',
             count: customerInteraction.count,
             actionLabel: 'Open Customer Interaction',
             route: customerInteraction.route,
@@ -694,7 +694,7 @@ export function buildWorkingPlan(actionable: ActivityGroup[]): PlanStep[] {
             key: 'outreach:servicing-access',
             title: 'Process servicing access',
             reason:
-              'A signed servicing-agent authorization is in hand: save the form, send it to the carrier, follow up, and record confirmation, which opens Operations Preparation. Open it any time a signed authorization arrives.',
+              'A signed servicing-agent authorization is in hand: save the form, send it to the carrier, follow up, and record confirmation, which sends the customer on to determination. Open it any time a signed authorization arrives.',
             count: servicingAccess.count,
             actionLabel: 'Open Servicing Access',
             route: servicingAccess.route,
@@ -722,14 +722,25 @@ export function buildWorkingPlan(actionable: ActivityGroup[]): PlanStep[] {
         }
         break
       }
+      case 'quote_follow_up':
+        // Quote follow-up is NOT a working-plan step. It is a standing priority
+        // shown in Priorities & Commitments, directly under promised callbacks
+        // (MyWorkClient QuoteFollowUpCard), so it is kept out of the Assistant
+        // and Available Work.
+        break
       case 'operations_prep': {
+        // Operations preparation as a 1035 stage is retired. The activity now
+        // carries only failed Initial Analysis handoffs that need a retry, so it
+        // appears only when there is such work and is otherwise absent from the
+        // plan (no standing zero row).
+        if (actionableCountOf(a) <= 0) break
         steps.push({
           key: 'operations_prep',
-          title: 'Advance operations preparation',
+          title: 'Retry failed review handoffs',
           reason:
-            'This work is ready to move forward now, independently of ongoing outreach.',
+            'An Initial Analysis handoff failed after servicing access was confirmed. Retry it so the customer’s review is created.',
           count: actionableCountOf(a),
-          actionLabel: 'Open operations preparation',
+          actionLabel: 'Open failed handoffs',
           route: primaryRouteFor(a),
           emphasis,
         })

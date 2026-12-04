@@ -2,7 +2,7 @@
 
 /**
  * Servicing Access — the continuous direct-workflow client for the stage
- * between Outreach and Operations Preparation.
+ * between Outreach and Determination.
  *
  * It applies the established direct-working-screen pattern (Send Introductory
  * Emails / Call Reachable Customers) to the servicing-access population: the
@@ -26,9 +26,9 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Loader2, FileCheck2, CheckCircle2, ArrowLeft, RefreshCw, Search } from 'lucide-react'
+import { Loader2, FileCheck2, Search, RefreshCw } from 'lucide-react'
+import { WorkCompleteState } from '@/components/workflow'
 import {
   MentorCapButton, MentorCapPanel, useMentorDisclosure,
 } from '@/lib/mentoring/MentorUi'
@@ -152,14 +152,14 @@ export function ServicingAccessClient({
     void load()
   }, [openId, remaining, load, release, reserveNext])
 
-  // The final servicing confirmation completed the request: open Operations
-  // Preparation for THIS customer immediately. operations_prep is a derived
-  // stage (the permanent policies are now all confirmed), so the customer is
-  // already in that stage on the project's review surface; we navigate there,
-  // focusing the customer. When no review-preparation project owns the customer
-  // (a non-project onboarding), there is no Operations Preparation surface to
-  // open, so we fall back to advancing to the next servicing-access customer.
-  const handleComplete = useCallback((info: { customerId: string | null; operationsPrepProjectId: string | null }) => {
+  // The final servicing confirmation completed the request: go straight to\r
+  // DETERMINATION for THIS customer. The determination stage is derived (the\r
+  // permanent policies are now all confirmed), so the customer is already in it on\r
+  // the project's review surface; we navigate there, focusing the customer. When\r
+  // no review project owns the customer (a non-project onboarding), there is no\r
+  // determination surface to open, so we advance to the next servicing-access\r
+  // customer.
+  const handleComplete = useCallback((info: { customerId: string | null; reviewProjectId: string | null }) => {
     // The just-completed customer has left the servicing-access population; drop
     // our reservation and mark them handled for the session tally.
     if (openId) {
@@ -167,14 +167,14 @@ export function ServicingAccessClient({
       setHandled(prev => { const next = new Set(prev); next.add(handledId); return next })
     }
     void release()
-    if (info.operationsPrepProjectId) {
+    if (info.reviewProjectId) {
       const url = info.customerId
-        ? `/projects/${info.operationsPrepProjectId}/review?customer_id=${encodeURIComponent(info.customerId)}`
-        : `/projects/${info.operationsPrepProjectId}/review`
+        ? `/projects/${info.reviewProjectId}/review?customer_id=${encodeURIComponent(info.customerId)}`
+        : `/projects/${info.reviewProjectId}/review`
       router.push(url)
       return
     }
-    // No project owns Operations Preparation for this customer: continue working.
+    // No project owns a determination for this customer: continue working.
     advanceToNext()
   }, [openId, release, router, advanceToNext])
 
@@ -277,9 +277,9 @@ export function ServicingAccessClient({
           // A recorded step that removes the customer from the servicing-access
           // population advances the sequence to the next eligible customer.
           onAdvanceToNext={advanceToNext}
-          // The FINAL servicing confirmation completes the request: open
-          // Operations Preparation for this customer immediately (or advance when
-          // no project owns prep). This is the dedicated completion path.
+          // The FINAL servicing confirmation completes the request: open the\r
+          // customer's determination immediately (or advance when no project\r
+          // owns one). This is the dedicated completion path.
           onComplete={handleComplete}
           // A non-advancing terminal path just refreshes the population; it must
           // never advance or leave the screen on its own.
@@ -298,6 +298,7 @@ export function ServicingAccessClient({
         <p className="text-base font-semibold text-ink">About servicing access</p>
         {!mentorOpen && (
           <MentorCapButton
+            size="text-base"
             onOpen={() => setMentorOpen(true)}
             label="Show mentoring on servicing access"
           />
@@ -305,50 +306,28 @@ export function ServicingAccessClient({
       </div>
       {mentorOpen && (
         <MentorCapPanel onClose={() => setMentorOpen(false)}>
-          Servicing access is the step between outreach and operations preparation. When a signed
+          Servicing access is the step between outreach and determination. When a signed
           servicing-agent authorization comes back, open the customer, save the signed form to their
           documents, then prepare the carrier email asking the carrier to process it. Attach the form,
           send it, and confirm Email Sent — that starts the seven-day carrier follow-up. Record each
           carrier confirmation as it arrives, or sooner if the carrier confirms early. Once every policy
-          is confirmed, the customer moves into Operations Preparation automatically. Everything is saved
+          is confirmed, the customer goes straight to determination. Everything is saved
           once and recorded in the customer&apos;s history.
         </MentorCapPanel>
       )}
 
-      <div className="flex flex-col items-center gap-4 rounded-2xl border border-surface-border bg-surface-card p-10 text-center">
-        <CheckCircle2 className="size-12 text-status-confirmed-strong" aria-hidden />
-        <div className="space-y-1">
-          <p className="text-xl font-semibold text-ink">
-            {handledCount > 0 ? 'Servicing access complete' : 'No servicing access work right now'}
-          </p>
-          <p className="text-lg text-ink-secondary">
-            {handledCount > 0
-              ? `You handled ${handledCount} ${handledCount === 1 ? 'customer' : 'customers'} this session. There is no more servicing access work waiting.`
-              : 'No signed authorizations are waiting to be processed. When one arrives, find the customer above to start, or check back as forms come in.'}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          <Link
-            href="/my-work"
-            className="inline-flex items-center gap-2 rounded-xl bg-brand px-5 py-3 text-lg font-semibold text-white transition-colors hover:bg-brand-hover"
-          >
-            <ArrowLeft className="size-5" aria-hidden /> Back to My Work
-          </Link>
-          <button
-            type="button"
-            onClick={() => {
-              setHandled(new Set()); directOpenedRef.current = false
-              setLoading(true); void load()
-            }}
-            className="inline-flex items-center gap-2 rounded-xl border border-surface-border-strong px-5 py-3 text-lg font-medium text-ink-secondary transition-colors hover:bg-surface-muted"
-          >
-            <RefreshCw className="size-5" aria-hidden /> Check again
-          </button>
-        </div>
-        <p className="inline-flex items-center gap-1.5 text-sm text-ink-supporting">
-          <FileCheck2 className="size-4" aria-hidden /> Servicing Access
-        </p>
-      </div>
+      <WorkCompleteState
+        done={handledCount > 0}
+        title={handledCount > 0 ? 'Servicing access complete' : 'No servicing access work right now'}
+        body={
+          handledCount > 0
+            ? `You handled ${handledCount} ${handledCount === 1 ? 'customer' : 'customers'} this session. There is no more servicing access work waiting.`
+            : 'No signed authorizations are waiting to be processed. When one arrives, find the customer above to start, or check back as forms come in.'
+        }
+        onCheckAgain={() => { setHandled(new Set()); directOpenedRef.current = false; setLoading(true); void load() }}
+        footerIcon={FileCheck2}
+        footerLabel="Servicing Access"
+      />
     </section>
   )
 }

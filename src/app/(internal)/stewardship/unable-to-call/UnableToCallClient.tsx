@@ -20,8 +20,8 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import Link from 'next/link'
-import { Loader2, CheckCircle2, ArrowLeft, RefreshCw, PhoneOff } from 'lucide-react'
+import { Loader2, PhoneOff, RefreshCw } from 'lucide-react'
+import { WorkCompleteState } from '@/components/workflow'
 import { MentorCapButton, MentorCapPanel, useMentorDisclosure } from '@/lib/mentoring/MentorUi'
 import { useWorkReservation } from '@/lib/reservations/useWorkReservation'
 import { reserveNextDirectCandidate } from '@/lib/reservations/reserveNextDirectCandidate'
@@ -212,51 +212,30 @@ export function UnableToCallClient({
   return (
     <section className="space-y-5">
       <div className="flex items-center gap-3">
-        <p className="text-base font-semibold text-ink">About People We Can&apos;t Call</p>
+        <p className="text-base font-semibold text-ink">About Find Missing Phone Numbers</p>
         {!mentorOpen && (
-          <MentorCapButton onOpen={() => setMentorOpen(true)} label="Show mentoring on people we can't call" />
+          <MentorCapButton size="text-base" onOpen={() => setMentorOpen(true)} label="Show mentoring on finding missing phone numbers" />
         )}
       </div>
       {mentorOpen && (
         <MentorCapPanel onClose={() => setMentorOpen(false)}>
-          These customers have no phone on file, so we cannot call them. First try to find a number
-          using Gateway and the other lookup sources. If you find one, add it on the Customer Contact
-          card and the screen hands you straight into the call. If none can be found, send the
-          authorization by email and postal mail together — the form rides every email — and move on.
+          Find a working phone number for customers we cannot currently call. If none is available,
+          use email or postal mail to reach them.
         </MentorCapPanel>
       )}
 
-      <div className="flex flex-col items-center gap-4 rounded-2xl border border-surface-border bg-surface-card p-10 text-center">
-        <CheckCircle2 className="size-12 text-status-confirmed-strong" aria-hidden />
-        <div className="space-y-1">
-          <p className="text-xl font-semibold text-ink">
-            {handledCount > 0 ? 'All handled' : 'Nobody is unreachable by phone right now'}
-          </p>
-          <p className="text-lg text-ink-secondary">
-            {handledCount > 0
-              ? `You handled ${handledCount} ${handledCount === 1 ? 'customer' : 'customers'} this session.`
-              : 'Everyone in outreach has a phone on file, or is being worked elsewhere.'}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          <Link
-            href="/my-work"
-            className="inline-flex items-center gap-2 rounded-xl bg-brand px-5 py-3 text-lg font-semibold text-white transition-colors hover:bg-brand-hover"
-          >
-            <ArrowLeft className="size-5" aria-hidden /> Back to My Work
-          </Link>
-          <button
-            type="button"
-            onClick={() => { setHandled(new Set()); directOpenedRef.current = false; setLoading(true); void load() }}
-            className="inline-flex items-center gap-2 rounded-xl border border-surface-border-strong px-5 py-3 text-lg font-medium text-ink-secondary transition-colors hover:bg-surface-muted"
-          >
-            <RefreshCw className="size-5" aria-hidden /> Check again
-          </button>
-        </div>
-        <p className="inline-flex items-center gap-1.5 text-sm text-ink-supporting">
-          <PhoneOff className="size-4" aria-hidden /> People We Can&apos;t Call
-        </p>
-      </div>
+      <WorkCompleteState
+        done={handledCount > 0}
+        title={handledCount > 0 ? 'All handled' : 'Nobody is unreachable by phone right now'}
+        body={
+          handledCount > 0
+            ? `You handled ${handledCount} ${handledCount === 1 ? 'customer' : 'customers'} this session.`
+            : 'Everyone in outreach has a phone on file, or is being worked elsewhere.'
+        }
+        onCheckAgain={() => { setHandled(new Set()); directOpenedRef.current = false; setLoading(true); void load() }}
+        footerIcon={PhoneOff}
+        footerLabel="Find Missing Phone Numbers"
+      />
     </section>
   )
 }

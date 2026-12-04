@@ -38,6 +38,7 @@ export type QualificationKey =
  */
 export type WorkFunctionKey =
   | 'verify_servicing_agent'
+  | 'quote_follow_up'
   | 'outreach'
   | 'research'
   | 'operations_prep'

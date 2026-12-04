@@ -196,18 +196,43 @@ export function useMentorDisclosure(): { open: boolean; setOpen: (v: boolean) =>
   return { open, setOpen }
 }
 
+/** Cap sizes, each matched to the text it sits beside: the icon is about 1.25x
+ * the text height, in a button that meets the 24px minimum target size. 'md' is
+ * the original large cap. 'text-display' is for the 33px customer name. */
+export type MentorCapSize =
+  | 'md' | 'text-sm' | 'text-base' | 'text-lg' | 'text-xl' | 'text-2xl' | 'text-display'
+const CAP_SIZES: Record<MentorCapSize, { box: string; icon: string }> = {
+  md:             { box: 'size-10',     icon: 'size-8' },
+  'text-sm':      { box: 'size-6',      icon: 'size-[18px]' },
+  'text-base':    { box: 'size-6',      icon: 'size-5' },
+  'text-lg':      { box: 'size-7',      icon: 'size-[22px]' },
+  'text-xl':      { box: 'size-7',      icon: 'size-6' },
+  'text-2xl':     { box: 'size-9',      icon: 'size-[30px]' },
+  'text-display': { box: 'size-[46px]', icon: 'size-[41px]' },
+}
+
 /** The inline cap button (collapsed state): a large purple graduation-cap on the
  * item's line. Clicking it expands the coaching beneath the item. */
-export function MentorCapButton({ onOpen, label = 'Show mentoring tip' }: { onOpen: () => void; label?: string }) {
+export function MentorCapButton({
+  onOpen,
+  label = 'Show mentoring tip',
+  size = 'md',
+}: {
+  onOpen: () => void
+  label?: string
+  /** Match the size to the text the cap sits beside (see MentorCapSize). */
+  size?: MentorCapSize
+}) {
+  const { box, icon } = CAP_SIZES[size]
   return (
     <button
       type="button"
       aria-label={label}
       aria-expanded={false}
       onClick={onOpen}
-      className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-purple-500 transition-colors hover:bg-purple-100 hover:text-purple-700"
+      className={`inline-flex shrink-0 items-center justify-center rounded-full text-purple-500 transition-colors hover:bg-purple-100 hover:text-purple-700 ${box}`}
     >
-      <GraduationCap className="size-8" aria-hidden />
+      <GraduationCap className={icon} aria-hidden />
     </button>
   )
 }

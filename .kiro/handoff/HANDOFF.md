@@ -7,6 +7,59 @@ that effort is complete.
 ---
 ---
 
+# HANDOFF (newest) — Quote Follow-Up + main/development reconciliation
+Added 2026-12-04. ON PREVIEW (bobdev), NOT YET IN PRODUCTION. Re-verify live
+state before relying on any of this.
+
+## Where it stands
+- Quote Follow-Up workflow built on development: My Work card (Priorities &
+  Commitments, under promised callbacks) -> /quote-follow-up three-column
+  workbench (action / information / history). Views: My quotes / Unassigned /
+  Assigned (+ Whose). Reads cases at BOTH quote stages: `quoted` and Andy's
+  `quote_no_contact`. Didn't reach = Andy's No Contact (quote_no_contact, +3
+  days); Send back to the LSP = Send to Re-Warm (lsp_contact_needed). Code:
+  `src/lib/quote-follow-up/*`, `src/app/api/quote-follow-up/*`,
+  `src/app/(internal)/quote-follow-up/*`.
+- `main` (55 commits of Andy's work) merged into development (7cd5da9). The one
+  conflict (two quote cards on My Work) resolved to OUR card; Andy's
+  "Quote Follow-ups Due" list and its my-work/page.tsx query were dropped.
+- Verified on DEV against the real routes (throwaway script, cleaned up): take,
+  stale take 409, non-team 400, no-contact, second miss, send to LSP, moved-on
+  409, starting now, history written once, touches prefixed.
+
+## Migration reconciliation (important)
+- main had migration VERSION COLLISIONS (two files, one version) at
+  20261106000001, 20261121000001, 20261122000001, 20261124000001, so Andy's files
+  were silently skipped by the ledger. Renumbered Andy's files to
+  20261203000002..09 (all idempotent). Added 20261203000010 for schema Andy
+  hand-applied to PROD with no file (cases owner cols, policy owner/insured/
+  beneficiary FKs, customers.customer_number + seq, carrier_forms + RLS,
+  quote_no_contact stage, appointment_set label, PIMCO). Definitions read from
+  live prod; the file is a no-op on prod.
+- DEV DB now matches PROD schema (987 public columns each); ledger through
+  20261203000010.
+- The CLI in this workspace is LINKED TO DEV (buoztddompdsuccfcixk). It was
+  linked to prod before.
+
+## To production (needs Bob's go)
+1. PR development -> main; merging deploys the app.
+2. PROD DB: dry-run, then apply 20261203000001..10 (idempotent; 02..10 are no-ops
+   there) with ledger rows. Prod ledger also lacks 20261130000002 and
+   20261202000001 (schema already live).
+
+## Open findings
+- Stage history is written TWICE app-wide: the DB trigger
+  case_status_history_trigger already records every status change, and the case
+  PATCH route and Andy's /api/cases/[id]/quote-follow-up also insert. Fixed only
+  in our route. Fix the others with Andy.
+- cases.annual_premium holds a MODAL premium on quotes (Andy's quote step; mode
+  not recorded). Shown as "Premium (as quoted)". Raise with Andy.
+- "Starting now" -> app_submitted also stamps submitted_at (Bob to decide).
+- Imported quotes (no 'quoted' history) lose their quote date once moved to
+  quote_no_contact; shown as not on file.
+---
+---
+
 # HANDOFF (newest) — Servicing-Agent Capture, STEP 1 (Verify) — SHIPPED TO PRODUCTION
 
 Added 2026-11-03. This effort's step 1 is COMPLETE and live in production. This
@@ -506,3 +559,342 @@ sit under the Assistant).
 - Throwaway verification scripts were deleted. The jiti pattern in
   `scripts/run-dd-tests.mjs` loads real modules; `server-only` needs aliasing to
   an empty module to run the composition outside Next.
+
+
+---
+---
+
+# HANDOFF (newest) — Outreach calls: business-day cadence + single ordered call list — SHIPPED TO PRODUCTION
+
+Added 2026-11-04. All of this is COMMITTED, on `development` AND `main` (PR #34
+merged, prod deploy Ready), and live at the preview. `development` is in sync
+with `main`. No database migrations in any of it. This is step 2's call branch
+of Servicing-Agent Capture (the one call list), plus the cadence rule and two
+small My Work fixes, done this session with Bob branch-by-branch. Re-verify live
+facts before relying on them.
+
+Verification baseline this session: `npx tsc --noEmit` clean, `npm run test:dd`
+273/273, `npm run build` clean.
+
+## What shipped (three commits, one earlier policy-card PR)
+
+1. PR #33 (earlier today): My Work Available Work research count shows ONLY
+   not-yet-researched customers (the headline excludes researched-unsuccessfully;
+   those are the separate "Retry contact research" step). Fixed in
+   `direction.ts` (`count: unresolved - unsuccessfulCount`), `work-classes.ts`
+   and `MyWorkClient.tsx` (headline = `step.count`, not `unresolvedCount`). ALSO
+   in #33: the PolicyCard / ServicingAgentStatus Legos (see the separate policy-
+   card note if one exists; the card now shows insured — defaults to "Owner" when
+   no separate insured — servicing agent Yes/No/Unknown, coverage status in
+   parentheses on the collapsed row, annual premium, rate class; rows tightened
+   to ~60% height; order insured, type, carrier, issue date, face, premium, rate,
+   cash value).
+
+2. The CADENCE (settled with Bob, now the business rule in
+   `src/lib/stewardship/call-cadence.ts`): spacing after each unsuccessful call is
+   1, 1, 2, 4 BUSINESS days, then every 6 business days. `EARLY_CALL_SPACING_DAYS`
+   was renamed `EARLY_CALL_SPACING_BUSINESS_DAYS = [1,1,2,4]` and the early stage
+   now uses `addBusinessDays` (previously calendar days), so WEEKENDS ARE SKIPPED
+   THROUGHOUT — an email or call on a Friday is next due Monday, nothing is ever
+   due on a weekend. (Bob changed the 3rd-call wait from 3 to 4 days; everything
+   else matched.) The intro email counts as the first contact and schedules the
+   first call 1 business day later. Precedence unchanged: promised callback >
+   employee override > computed cadence. No attempt cap; nonresponsive flag at 7
+   is still recommendation-only. ONLY affects calls/emails recorded from now on;
+   customers already on a hold keep their stored date.
+
+3. ONE CALL LIST. "Call Other Reachable Customers" is retired as a concept.
+   `CallPopulation` is now just `'calls-due'` (the `'available-to-call'` value is
+   gone). `callPopulationOf` (`queues.ts`): a customer is owed a call iff
+   effectiveQueue === 'ready-to-call' AND not engaged AND (not a future-dated
+   callback). Ready-to-Email is email-first (not a call yet); Waiting-for-Response
+   is the cadence hold (not callable until promoted). A FUTURE promised callback
+   is NOT on the list until its date arrives (it is a commitment). The
+   `available-to-call` route/page is now a redirect to `calls-due`; the client was
+   renamed `CallsDueClient.tsx` (component `CallsDueClient`). Removed the second
+   source/step everywhere: `composition.ts` (one `callsDue` source, derived-
+   onboarding `callsDueCount`), `direction.ts` (dropped `outreach:calls-other`),
+   `assistant.ts`, `work-classes.ts`, `my-work-assistant.json` (dropped rule r10),
+   `types.ts` (POPULATION_META, OpenPopulation), the board route's population
+   filter. My Work now shows a single "Make the calls that are due" step.
+
+4. CALL LIST ORDER (new, in the board route `GET /api/stewardship` for the
+   `calls-due` population). Pure comparator `compareCallListOrder` in `queues.ts`
+   (+ test). Order: (a) due promised callbacks first (commitment), earliest
+   first; (b) everyone else by `due_since` OLDEST first. `due_since` = the due
+   callback date, else `follow_up_due` (scheduled next-call date), else the
+   PROJECT-ENTRY date (`project_customers.added_at`) for a never-contacted
+   customer. Because project-entry is always earlier than any email+1-business-day
+   date, the NO-EMAIL never-contacted customers naturally lead the list without a
+   special rule, and once they generate their own cadence dates everyone merges
+   into one age-sorted pool. The route now selects `customer_prereviews.created_at`
+   and `project_customers.added_at`; each item carries `due_since` + `is_due_callback`.
+   The client preserves server order (no re-sort). SKIPPING is session-only
+   (`skipOrder` is component state, resets on mount): it moves a customer to the
+   back of THIS session's carousel, never changes their scheduled date or standing
+   priority. Leaving to My Work and returning restarts the list in standing order.
+
+5. BUG FIX (same commit as the order, then a follow-up commit): Skip for now did
+   nothing on the never-contacted (virtual) customers. A virtual row has id null
+   and is keyed `virtual:<customer_id>`; on open it is materialized to a real id,
+   but its local row stays virtual, so skipping by the real id matched no row and
+   the same customer re-presented (an infinite loop on the no-email tail).
+   `reserveNextDirectCandidate` now returns `{ outreachId, customerId }` (was just
+   the id); both `CallsDueClient` and `IntroductoryEmailsClient` capture the open
+   customer_id in `openCustomerIdRef` at reserve time and use it to key skip and
+   advance. IntroductoryEmails had the identical latent bug; fixed too.
+
+## Decisions Bob made this session (business rules)
+
+- Cadence spacing 1,1,2,4 then 6, ALL business days, weekends never due.
+- One call list, not two. The reason a customer is owed a call does not change
+  the workflow; only the filter that brings them in differs.
+- Future promised callbacks are commitments: off the call list until their date.
+- First-call definition settled: sending the intro email IS the first contact,
+  so almost everyone with an email already has a scheduled call date. The only
+  TRUE first calls are no-email customers (phone, no email) routed straight to
+  Ready to Call. They lead the list via their project-entry date — Bob's point:
+  do not keep re-dialing the same 50 while new names pile at the back.
+- First calls do NOT automatically lose to every retry; they compete on age
+  (oldest-owed first), which with the project-entry date puts no-email first.
+- Skipping is temporary and session-scoped; it is a "not right now," not a
+  priority or schedule change.
+
+## Open / next (NOT started)
+
+- Steps 3–5 of Servicing-Agent Capture (authorization form + wet signature,
+  carrier confirmation (already built), hand-off to 1035 review). Walk with Bob.
+- The "didn't connect" redesign (bad-number branch) is still its own in-flight
+  effort — see the Call-Workflow Redesign section above. Bob has raised the
+  bad-number-to-research point twice; handle it there.
+- Verify (My Work handoff) open follow-ups still stand: retire Operations Prep
+  (own PR), the "Next up" cap of 3, etc.
+- NOTE for whoever revisits the My Work "calls due mixes callbacks + retries"
+  follow-up (item 3 in the My Work section above): the call LIST now keeps due
+  callbacks ahead of retries in its order, but they still share the one list; if
+  Bob wants callbacks pulled out into Commitments entirely, that is a further
+  change.
+
+## Live facts (point-in-time, re-verify)
+
+- Straight DB counts this session (no per-user eligibility/claim filter, so they
+  do NOT match any one operator's My Work screen): ~10,159 non-test policies;
+  issue_date on 9,983 (176 missing, 172 of them active); coverage_status is dirty
+  (Active (Inforce)/Active/active/ACTIVE/Issued all in use — a normalization is a
+  candidate cleanup, not done). insured name on 10,110; ~997 differ from
+  client_name. A handful of bad-number customers now carry a replacement phone and
+  will surface as owed a call — worth a look.
+
+
+---
+---
+
+# HANDOFF (newest) — Stewardship module simplification: Contact Research, People We Can't Call, the Contact Search Lego — ON PREVIEW, NOT IN PRODUCTION
+
+Added 2026-11-04 (later same day as the cadence/call-list section above). Branch
+`development`, 11 commits ahead of `main`, ALL live on the shared preview
+`https://bobdev.therightpathagency.com` and NONE promoted to production yet.
+`development` is in sync with origin. No database migrations in any of it.
+Working tree clean except untracked `.kiro/settings/`, `supabase/.temp/`, and the
+spec file below. Verification baseline: `npx tsc --noEmit` clean, `npm run
+test:dd` 273/273, `npm run build` clean.
+
+The spec for this effort is `.kiro/specs/servicing-agent-capture/people-we-cant-call.md`
+(the People We Can't Call branch) — read it. The broader simplification Bob
+articulated (below) is NOT yet in a spec; capture it when the next screens are built.
+
+## Bob's module model (the frame for the remaining work)
+
+Stewardship is ONE module whose job is: take a population, get servicing-agent
+status, then work the relationship to hand-off. It should DRAIN STAGE BY STAGE to
+zero until a new population is pulled in:
+1. PREPARATION drains to zero — verify servicing agent (one-time scrub; unknown
+   must be researched, yes/not_on_file both just proceed), then find missing
+   contact info (search once, found or not it leaves the list), then introductory
+   emails.
+2. OUTREACH — make the calls that are due; People We Can't Call for the no-phone
+   ones (search for a number, else email/postal).
+3. ENGAGEMENT — work active conversations once a customer responds.
+4. HAND-OFF — process forms / move to determination.
+Goal: Preparation reaches zero and stays there until a new population comes in.
+
+## What shipped THIS effort (on preview)
+
+1. POLICY CARD (PR #33, already in production from the earlier session — listed
+   in the cadence section above; the Legos `PolicyCard` + `ServicingAgentStatus`).
+
+2. PEOPLE WE CAN'T CALL — a real working screen, the no-phone branch of Outreach.
+   - Board population `unable-to-call` added to `GET /api/stewardship` (route.ts):
+     active outreach customer, NO usable phone, not engaged, not servicing-access,
+     not refused/decided. Counted in `populationCounts`.
+   - A standing Outreach sub-step on My Work directly under "Make the calls that
+     are due" (`outreach:unable-to-call` in composition.ts `unableToCallRoute` +
+     the standing source, direction.ts plan step, work-classes.ts class map). Shows
+     even at zero.
+   - Screen: `/stewardship/unable-to-call` (page + `UnableToCallClient`, the
+     continuous reserve/advance pattern copied from CallsDueClient). Panel is
+     `UnableToCallAction` (`panels/`), driven by a new `forceUnableToCall` prop on
+     `StewardshipTask`. GATED TWO STEPS: step 1 search (the ContactSearch Lego),
+     step 2 (send authorization by email AND postal) stays HIDDEN until the worker
+     clicks "Searched — nothing new found" (hard gate so search happens first).
+   - THE FORK: a phone found and saved on the Customer Contact card makes
+     `detail.customer.phone` truthy; `StewardshipTask` computes
+     `unableToCallWithPhone` and flips the panel to the guided CALL flow right
+     there (forceCall), so the worker calls on the spot. No silent re-queue.
+   - Email/postal reuse `ServicingFormDelivery`; the send records via the standard
+     `email-sent` transition and advances.
+
+3. CONTACT SEARCH LEGO — generalized `GatewayLookup` into a reusable search Lego,
+   then SPLIT per the Lego discipline:
+   - `GatewaySearchSource` (own file) — last name + policy numbers, its cap. Shown
+     ONLY when the customer has an Allstate policy number (Bob: no policy = not a
+     Gateway customer = nothing to search; the gate lives in ContactSearch).
+   - `FastPeopleSearchSource` (own file) — full name + city/state, links to
+     fastpeoplesearch.com, its cap. Always shown; works for anyone. (Melissa and
+     Whitepages were dropped — Melissa is a data-append tool behind a login,
+     Whitepages is premium. Fast People Search found even Vertadean from name +
+     "PA" alone.)
+   - `ContactSearch` (own file) — the SUBASSEMBLY that composes the sources and
+     decides which show (Gateway gated on a policy number). A new lookup site
+     later = a new source Lego dropped in here.
+   - `contactSearchShared.tsx` — internal shared bits (copy hook, ValueRow, the
+     bare-cap SourceHeader, SourceCard); NOT exported as a component.
+   - Instructions are the BARE mentoring cap (MentorCapButton/Panel, no label) —
+     NOT MentorGuidance (the labeled purple bar). I used the wrong one first; the
+     bare cap is the app-wide pattern. Compact: tighter padding, small Copy
+     buttons via a new `WorkflowButton size="sm"`.
+   - `GatewayLookup.tsx` DELETED; all four call sites (ContactReviewClient,
+     ResearchAction, UnableToCallAction, and the contact-review task) use
+     ContactSearch now.
+
+4. CONTACT RESEARCH SIMPLIFIED (biggest behavior change, Bob's decision):
+   - It is ONE continuous carousel of the NOT-YET-RESEARCHED customers only. No
+     lists, no method filter, no "No Usable Contact Information" section, no done
+     screen (loops back to the first at the end; shows all-caught-up only when
+     genuinely empty).
+   - DROPPED the "Include previously unsuccessful research" toggle and its
+     re-pass entirely. Searched-empty ("Researched, Next") marks
+     `researched_unsuccessfully` and the customer LEAVES for good. The flag stays
+     ONLY as a quiet history fact so they never reappear as fresh work. Rationale
+     (settled with Bob): the missing detail gets another look at the natural
+     moment — when the customer surfaces for a call — so a standing re-research
+     list earns nothing. Missing contact info never blocks outreach; a customer
+     missing a method is already worked in the outreach queues in parallel.
+   - Button is "Researched, Next" / "Skip" via the shared `DoneSkipActions` Lego
+     (Bob: two-buttons-on-every-screen is a reused pattern, use the Lego). The
+     Next-History-Entry preview is the indicator of what will record
+     ("Researched, nothing found (email, phone)" / "Contact updated (phone) ·
+     still missing email" / "Contact updated (...)") — see
+     `describeContactResearchSelection` in customer-history.ts.
+
+## NEXT UP (agreed order; walk ONE screen at a time with Bob, new chat)
+
+1. BAD-NUMBER SEARCH on the call panel (Piece 2, designed, NOT built). On a
+   "number not in service" outcome in `OutreachCallPanel.tsx`, clicking bad
+   number should OPEN THE ContactSearch BOX INLINE (go find a better number)
+   rather than immediately ejecting. Found + saved -> stays callable, call it.
+   "I can't find another number" -> record the bad number, which (BACKEND ALREADY
+   DOES THIS) saves the dialed digits to history as unusable and CLEARS
+   customers.phone; with no phone the customer now automatically surfaces on
+   People We Can't Call (no separate eject-to-research needed — that is just old
+   wording; the data already lands them right). Confirmed with Bob: one state
+   (People We Can't Call) handles both the has-email and the truly-unreachable
+   cases; no distinct "no way to reach at all" treatment. This is a UI change to
+   the busiest panel (the record path) — do it carefully, verify the record
+   transition and channel gating. `OutreachCallPanel` `badNumber` state is at
+   ~line 127, the toggle ~line 564, the record grouping ~line 340.
+
+2. Confirm the stage-drains-to-zero model end to end once bad-number is done:
+   Preparation (verify -> research -> intro email) should reach zero and stay
+   there until a new population is pulled.
+
+## Still-open, smaller (deferred, not blocking)
+
+- POSTAL = TWO SEPARATE PDFs (letter on letterhead, form on plain paper). Today
+  the postal packet is the existing single combined PDF (cover + form) from
+  `src/lib/servicing-agent-form.ts` (`buildPostalCoverPage`). Splitting into two
+  PDFs is a small generator change, not yet done.
+- PRINT-AND-MAIL QUEUE for remote staff with no printer (Dulce). Decision: generate
+  the PDFs now; routing a print job to whoever does office mailing is its own
+  later branch (who is the handler, real queue vs forward). Bob not worried yet.
+- EMAIL WORDING rewrite: the authorization email body is the existing placeholder
+  (`saEmailBody` / `saFollowUpEmailBody` in stewardship/shared.tsx). Bob to rewrite;
+  do NOT invent final customer wording. Do NOT claim "we tried to call you" for a
+  no-phone customer we never called.
+- SYSTEM-WIDE PAGE PADDING: Bob floated tightening the light theme globally. I
+  tightened at the component level (ContactSearch, the sm Copy button, slimmer
+  action buttons) but did NOT touch the `WorkflowPage`/`ActionPanel` page gutters —
+  that is a broad change across every light screen; do it deliberately at the
+  token/shared-component level if Bob wants it, after he eyeballs the tightened
+  components.
+- Fast People Search state-only fallback: Bob found name + "PA" (state only, no
+  city) works. Could fall back to state-only when no city is on file. Small
+  enhancement, not done.
+
+## PROMOTION
+
+Nothing from this effort is in production. When Bob approves, promote the whole
+set (the 11 commits: People We Can't Call, the Contact Search Lego split, the
+Contact Research simplification, plus the My Work wiring) to `main` via one
+focused PR, then apply NO migrations (there are none). dev↔prod currently differ
+by these 11 commits.
+
+## Working-rule reminders
+
+- `development` shared; `main` is production (do not touch main except an
+  authorized focused PR). Deploy to preview: `vercel deploy --force --scope
+  makal-financial-services-llc` -> `vercel alias set <url>
+  bobdev.therightpathagency.com --scope makal-financial-services-llc` -> `vercel
+  inspect`. The `vercel deploy` URL capture occasionally printed a transient null
+  in PowerShell; just re-run deploy+alias and it points correctly.
+- POWERSHELL GOTCHA: the project path has `[id]` in it. `Get-Content`/`Set-Content`
+  treat `[id]` as a glob and FAIL ("does not exist ... or filtered"); use
+  `-LiteralPath`. The grep/read/edit tools are fine; this only bites raw PS file cmdlets.
+- supabase MCP: `supabase-development` (read/write) and `supabase-prod-readonly`
+  (read only). This feature is DEV-only, so verify counts against DEV, not prod.
+- Live DEV fact (re-verify): Q4 1035 Review project `205c934d-...`, 142 members;
+  13 have no phone — 12 in research-needed WITH an email (the People We Can't Call
+  population), 1 (Vertadean Butler) with no phone, no email, no address (true dead
+  end; stays in Contact Research, not on People We Can't Call).
+
+---
+---
+
+# HANDOFF - Other-specialist restriction: SHIPPED TO PRODUCTION (2 follow-ups open)
+
+2026-11-05. PR #35 merged to main (merge 26d693f); Vercel production deploy
+dpl_3j6UYntvq9U2DVfBdn59cD4nps2c Ready on www.therightpathagency.com. Prod DB
+migration `20261201000001` applied by Bob via SQL editor + ledger row (prod
+ledger 124, max 20261201000001). development merged with main (in sync).
+UPDATE 2026-11-06: four statuses now (unknown, clear, life_authorized,
+hands_off). life_authorized and hands_off both require a named specialist; only
+hands_off restricts. The specialist chip shows read-only on the customer card
+(`customers/[id]`). Shipped to dev and prod (PR #37). Prod data was populated
+by hand (68 life_authorized, 144 hands_off, 11,371 unknown; verified live).
+There is NO picker/save route for the status yet: it is set in the database
+only. Build one if staff need to edit it.
+Rule module: `src/lib/customers/other-specialist.ts`.
+
+Open follow-ups (delete this section when all are settled):
+0. Prod ledger lacks `20261202000001` (the life_authorized migration; schema is
+   already live in prod, the file is an idempotent no-op). The prod workflow
+   run failed at dry-run: the `Production` GitHub Environment has no
+   `SUPABASE_DB_URL_PRODUCTION` secret (nothing applied). A repo owner/admin
+   must add it, then re-run the workflow (target=production), or Bob records
+   the ledger row via SQL editor as before. Deploy note: one `vercel deploy`
+   returned "Not authorized" on 2026-11-06 and did not repeat (the CLI default
+   scope is already the Makal team, so no `--scope` is needed). Cause unknown;
+   if it recurs, retry once, then check `vercel whoami` / re-login.
+1. ANDY'S premium-mode migration: main now carries it as
+   `20261130000002_premium_mode_modal_factor.sql` (renamed only; content
+   unchanged). Prod has his column + values but NO ledger row and NO column
+   comment. Deliberately left for Andy (Bob's call). Until reconciled, an
+   automated prod `db push` would try to apply it (harmless: idempotent).
+2. My Projects card total excludes hands-off members (e.g. 142 -> 141) while
+   memberships stay intact. Bob to decide whether the card should show all
+   members.
+
+Not exercised on production yet: no staff work traffic since deploy (after
+hours). The same code ran against the identical schema on development.
+Production GitHub Environment still has no reviewer rule and no DB secret;
+production migrations remain a SQL-editor step.

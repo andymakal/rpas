@@ -31,6 +31,7 @@ import { buildProjectWorkflow, summarizeWorkflow } from '@/lib/projects/review-1
 import { activeProjectsWithWorkflow, onboardingCompleteForPolicies, verifyBlockedForPolicies } from '@/lib/projects/workflows'
 import { isEverlakeCarrier } from '@/lib/policies/everlake-carrier'
 import { loadHandsOffCustomerIds } from '@/lib/customers/other-specialist'
+import { countQuotes } from '@/lib/quote-follow-up/worklist'
 import { buildContactReview, summarizeContactReview } from '@/lib/projects/contact-review'
 import { deriveOnboardingPopulation } from '@/lib/stewardship/derived-onboarding'
 import {
@@ -1539,7 +1540,6 @@ export async function getMyWork(options: MyWorkOptions): Promise<MyWorkState> {
     // passes below filter against.
     const workflow = workflowAll.filter((w) => !verifyBlockedCustomerIds.has(w.customer_id))
     const summary = summarizeWorkflow(workflow)
-    const prepCount = summary.by.operations_prep
     const determineCount = summary.by.bob_evaluation
 
     // These project activities are inherently scoped to this project, so
@@ -1643,7 +1643,6 @@ export async function getMyWork(options: MyWorkOptions): Promise<MyWorkState> {
       }
     }
 
-    addProjectActivity('operations_prep', prepCount)
     addProjectActivity('determination', determineCount)
 
     // Servicing Agent Onboarding — the first-touch OUTREACH populations, derived
@@ -1933,6 +1932,51 @@ export async function getMyWork(options: MyWorkOptions): Promise<MyWorkState> {
     }
   }
 
+  // 4c. QUOTE FOLLOW-UP. Quotes that were provided and have not moved (cases at
+  // the `quoted` stage). Agency-wide and case-based, not project-scoped. The
+  // three counts mean the same thing for everyone, matching the screen's three
+  // views: ownedByMe = my quotes, availableToMe = unassigned (anyone can take
+  // one, never forced), claimedByOthers = assigned to a teammate. Support staff
+  // are routed to help with anyone's quote, so for them the assigned quotes are
+  // also eligible work. The source is
+  // STANDING (always emitted) so the step stays reachable at zero and its screen
+  // can show the all-caught-up state. Counts mirror /api/quote-follow-up.
+  {
+    const a = acc.get('quote_follow_up')
+    if (a) {
+      const counts = await countQuotes(supabase, myProducerId)
+      const agencyWide = new Set<string>()
+      const eligible = isEligibleFor(profile, 'quote_follow_up')
+      const status = activityCapabilityStatus('quote_follow_up', agencyWide)
+      const canPickUp = eligible || status === 'assist'
+      const helpsAnyone = routedAssignmentFor('quote_follow_up', agencyWide) === 'support'
+      const owned = canPickUp ? counts.mine : 0
+      const available = canPickUp ? counts.unowned : 0
+      const claimedByOthers = canPickUp ? counts.other : 0
+      const notEligible = canPickUp ? 0 : counts.total
+      a.total += counts.total
+      a.owned += owned
+      a.availableToMe += available
+      a.claimedByOthers += claimedByOthers
+      const workable = owned + available + (helpsAnyone ? claimedByOthers : 0)
+      if (eligible) {
+        a.eligible += workable
+        if (itemFocusElevated('quote_follow_up', agencyWide)) a.focusEligible += workable
+      }
+      a.sources.push({
+        kind: 'stewardship',
+        label: 'Quotes to follow up',
+        count: counts.total,
+        route: '/quote-follow-up',
+        projectId: null,
+        ownedByMe: owned,
+        availableToMe: available,
+        claimedByOthers,
+        notEligible,
+        dueToMe: 0,
+      })
+    }
+  }
   // 5. Decide each activity's priority band via ZEN. An activity is included
   // when it has work OR when it is focus-elevated for an eligible employee
   // (so a management focus on empty work still surfaces as a directed, quiet

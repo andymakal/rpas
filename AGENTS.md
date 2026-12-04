@@ -123,6 +123,14 @@ and each developer has a different default path.
 - Promote reviewed work to production with a focused pull request into `main`,
   scoped to just the change under review rather than all of `development`.
   Merging to `main` deploys. Keep `development` current with `main` afterward.
+- To answer "what is on `development` that is not in production," compare CONTENT,
+  never commit history. Run `git fetch` and then `git diff --stat origin/main
+  origin/development` (and `git diff origin/main...origin/development` for what
+  `development` added). Do NOT report `git log origin/main..origin/development`:
+  work promoted by focused PR, squash, or cherry-pick lands in `main` under
+  different hashes, so the log lists already-shipped work as unpromoted. Report
+  only files whose content actually differs, and say plainly when the difference
+  is docs or notes only.
 - Do not deploy production as a side effect of routine work: never run
   `vercel --prod` / `vercel deploy --prod` for review builds, and do not push
   work-in-progress straight to `main`.
@@ -193,6 +201,12 @@ efficient-execution).
   engine, rule JSON, and fact/candidate shape; re-home the reads on Right Path's
   own records. (These file references are a reference catalog — reuse them when a
   task's outcome calls for Daily Direction, not a backlog to build proactively.)
+  The paths above are in the IPF repository (`ipf-stewardship`), NOT in this
+  repo and NOT in `bobpfromm/ipf-v2` (a different, multi-tenant IPF codebase
+  that has no ZEN or Daily Direction). Right Path already holds ported copies:
+  `src/lib/daily-direction/engine.ts` (engine), `types.ts` (shared types),
+  `stewardship.ts` (composition from the Stewardship board), and
+  `src/rules/next-best-action.json` (rule model). Extend those; do not re-port.
 - Assistant and Mentoring are two distinct surfaces and must stay distinct: the
   Assistant is a system-state explanation of what to do next (the teal
   `AssistantNotice` / `HardCommitmentNotice` treatment, driven by the Daily

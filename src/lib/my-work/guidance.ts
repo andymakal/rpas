@@ -64,6 +64,12 @@ export const ACTIVITY_GUIDANCE: Record<WorkFunctionKey, ActivityGuidance> = {
     workMode: 'quiet',
     note: WORK_MODE_NOTE.quiet,
   },
+  quote_follow_up: {
+    whatItIs:
+      'Following up on quotes that were provided and have not moved. Call the customer: if you reach them, record whether they are still interested, ready to move forward, or not interested; if you do not, log the attempt and decide whether to send the quote back to the referring LSP. Quotes with no owner can be taken by anyone.',
+    workMode: 'calls',
+    note: WORK_MODE_NOTE.calls,
+  },
   outreach: {
     whatItIs:
       'Contacting customers to establish servicing access. Emails are quiet work you can send any time; calls are for live phone conversations.',
@@ -79,7 +85,7 @@ export const ACTIVITY_GUIDANCE: Record<WorkFunctionKey, ActivityGuidance> = {
   },
   operations_prep: {
     whatItIs:
-      'Collecting each policy’s carrier statement and reprojection and preparing the customer for evaluation, so a determination can be made.',
+      'Retrying Initial Analysis handoffs that failed, so the customer’s review gets created. Operations preparation as a 1035 stage has been retired.',
     workMode: 'quiet',
     note: WORK_MODE_NOTE.quiet,
   },

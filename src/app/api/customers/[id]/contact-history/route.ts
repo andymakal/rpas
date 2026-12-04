@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { requireInternalAdmin } from '@/lib/stewardship/auth'
 import { getActorTimeZone } from '@/lib/time/actor-timezone-server'
 import { buildCustomerHistory, type HistoryTouchRow } from '@/lib/stewardship/customer-history'
+import { loadCustomerTouchRows } from '@/lib/stewardship/customer-touch-rows'
 import { getCustomerEnrollmentEvents } from '@/lib/projects/customer-enrollments'
 import type { PolicySummary } from '@/components/workflow'
 
@@ -34,11 +35,9 @@ export async function GET(
   const actorTimeZone = await getActorTimeZone()
 
   // The whole customer contact history (not run-scoped), grouped newest-first.
-  const { data: historyRows } = await supabase
-    .from('case_touches')
-    .select('id, touch_type, notes, touched_at, touched_by')
-    .eq('customer_id', customerId)
-    .order('touched_at', { ascending: false })
+  // Customer-level touches plus touches on the customer's cases (referrals,
+  // quotes), so the card shows the whole relationship.
+  const historyRows = await loadCustomerTouchRows(supabase, customerId)
   // Project enrollments ("Added to Project") come from the deduped membership
   // records and interleave chronologically with the contact history. Reusing
   // the one history, not a separate store.
