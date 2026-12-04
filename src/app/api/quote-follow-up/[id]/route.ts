@@ -4,22 +4,30 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { requireInternalAdmin } from '@/lib/stewardship/auth'
 import { resolveProducerForUser } from '@/lib/capabilities/resolve'
 import { QUOTE_NOTE_PREFIX } from '@/lib/quote-follow-up/classify'
+import { loadQuoteTeam } from '@/lib/quote-follow-up/worklist'
 
 /**
  * POST /api/quote-follow-up/[id]   ([id] is the case id)
  *
  * The writes behind the Quote Follow-Up workflow. One route, one `action`:
  *
- *   { action: 'claim' }
- *     Take an UNOWNED quote: sets cases.producer_id to the caller, only while it
- *     is still unowned (so two people grabbing the same quote cannot both win).
+ *   { action: 'assign', producer_id, expected_owner_id }
+ *     Set who owns the quote: take it yourself (producer_id = you) or hand it to
+ *     a teammate. Guarded on the owner the screen showed (expected_owner_id, null
+ *     for unowned), so two people changing ownership at once cannot both win.
+ *     The new owner must be someone routed to Quote follow-up.
  *
- *   { action: 'reached', outcome, note?, follow_up_date?, appointment_date? }
+ *   { action: 'reached', outcome, note?, follow_up_date?, start?, appointment_date? }
  *     The call connected. Logs the call and applies the chosen outcome:
  *       interested      -> next follow-up date (required)
- *       move_forward    -> stage appointment_set + appointment_date (the
- *                          calendar appointment itself is created first by
- *                          /api/calendar/appointments, the calendar spine)
+ *       move_forward + start 'now'
+ *                       -> they are starting right now, no appointment: stage
+ *                          app_submitted (Working on application completion)
+ *       move_forward + start 'appointment'
+ *                       -> stage appointment_set + appointment_date. The calendar
+ *                          appointment itself, with whichever producer was
+ *                          picked, is created first by /api/calendar/appointments
+ *                          (the calendar spine).
  *       not_interested  -> stage not_interested
  *
  *   { action: 'not_reached', note?, send_to_lsp }
@@ -36,8 +44,11 @@ import { QUOTE_NOTE_PREFIX } from '@/lib/quote-follow-up/classify'
  * teammate already moved.
  */
 type Body = {
-  action?: 'claim' | 'reached' | 'not_reached'
+  action?: 'assign' | 'reached' | 'not_reached'
+  producer_id?: string
+  expected_owner_id?: string | null
   outcome?: 'interested' | 'move_forward' | 'not_interested'
+  start?: 'now' | 'appointment'
   note?: string
   follow_up_date?: string
   appointment_date?: string
@@ -59,11 +70,12 @@ function addDays(days: number): string {
   return d.toISOString().slice(0, 10)
 }
 
-const OUTCOME_TEXT: Record<NonNullable<Body['outcome']>, string> = {
+const OUTCOME_TEXT = {
   interested: 'still interested, next follow-up scheduled',
   move_forward: 'ready to move forward, appointment set',
+  move_forward_now: 'ready to move forward, starting the application now',
   not_interested: 'not interested',
-}
+} as const
 
 export async function POST(
   request: NextRequest,
@@ -95,7 +107,7 @@ export async function POST(
   const supabase = createAdminClient()
   const { data: current, error: fetchErr } = await supabase
     .from('cases')
-    .select('id, internal_status, producer_id, agent_id, touches')
+    .select('id, internal_status, producer_id, agent_id, touches, submitted_at')
     .eq('id', id)
     .eq('is_test', false)
     .maybeSingle()
@@ -110,24 +122,30 @@ export async function POST(
 
   const now = new Date().toISOString()
 
-  // ── Claim ────────────────────────────────────────────────────────────────
-  if (body.action === 'claim') {
-    const { data: claimed, error } = await supabase
+  // ── Assign (take it, or hand it to a teammate) ───────────────────────────
+  if (body.action === 'assign') {
+    const target = typeof body.producer_id === 'string' ? body.producer_id.trim() : ''
+    if (!target) return Response.json({ error: 'Pick who should own this quote' }, { status: 400 })
+    const team = await loadQuoteTeam(supabase)
+    if (!team.some((m) => m.id === target)) {
+      return Response.json({ error: 'That person does not work quote follow-ups.' }, { status: 400 })
+    }
+    const expected = body.expected_owner_id ?? null
+    let q = supabase
       .from('cases')
-      .update({ producer_id: producer.id, updated_at: now })
+      .update({ producer_id: target, updated_at: now })
       .eq('id', id)
       .eq('internal_status', 'quoted')
-      .is('producer_id', null)
-      .select('id')
-      .maybeSingle()
+    q = expected ? q.eq('producer_id', expected) : q.is('producer_id', null)
+    const { data: assigned, error } = await q.select('id').maybeSingle()
     if (error) return Response.json({ error: error.message }, { status: 500 })
-    if (!claimed) {
+    if (!assigned) {
       return Response.json(
-        { error: 'Someone else just took this quote. Refresh the list.' },
+        { error: 'Someone changed the owner of this quote a moment ago. Refresh the list.' },
         { status: 409 },
       )
     }
-    return Response.json({ data: { case_id: id, producer_id: producer.id } })
+    return Response.json({ data: { case_id: id, producer_id: target } })
   }
 
   // ── Reached / not reached: both log the call ─────────────────────────────
@@ -148,11 +166,18 @@ export async function POST(
     if (outcome !== 'interested' && outcome !== 'move_forward' && outcome !== 'not_interested') {
       return Response.json({ error: 'A reached outcome is required' }, { status: 400 })
     }
+    let outcomeKey: keyof typeof OUTCOME_TEXT = outcome
     if (outcome === 'interested') {
       if (!isValidDate(body.follow_up_date) || body.follow_up_date < addDays(-1)) {
         return Response.json({ error: 'Pick a next follow-up date that is not in the past' }, { status: 400 })
       }
       updates.follow_up_date = body.follow_up_date
+    } else if (outcome === 'move_forward' && body.start === 'now') {
+      // Starting right now: no appointment to set. Same stamp the case route
+      // applies the first time a case reaches app_submitted.
+      toStatus = 'app_submitted'
+      if (!current.submitted_at) updates.submitted_at = now
+      outcomeKey = 'move_forward_now'
     } else if (outcome === 'move_forward') {
       if (!isValidDate(body.appointment_date)) {
         return Response.json({ error: 'An appointment date is required' }, { status: 400 })
@@ -162,7 +187,7 @@ export async function POST(
     } else {
       toStatus = 'not_interested'
     }
-    touchLead = `${QUOTE_NOTE_PREFIX.reached}: ${OUTCOME_TEXT[outcome]}`
+    touchLead = `${QUOTE_NOTE_PREFIX.reached}: ${OUTCOME_TEXT[outcomeKey]}`
   } else {
     updates.follow_up_date = isValidDate(body.follow_up_date) ? body.follow_up_date : addDays(2)
     if (body.send_to_lsp === true) {

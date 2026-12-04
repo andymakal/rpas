@@ -43,6 +43,8 @@ export interface QuoteItem {
   phone: string | null
   email: string | null
   ownership: QuoteOwnership
+  /** The owning producer's id, or null when nobody owns it. */
+  owner_id: string | null
   /** Display name of the owning producer, when owned. */
   owner_name: string | null
   /** The referring LSP (agents row) when the case has one; null means the quote
@@ -188,6 +190,7 @@ export async function loadQuoteWorklist(
       phone: r.customers?.phone ?? null,
       email: r.customers?.email ?? null,
       ownership: ownershipOf(r.producer_id, params.producerId),
+      owner_id: r.producer_id,
       owner_name: r.producer_id ? fullName(r.producers) || null : null,
       lsp_name: lsp || null,
       has_lsp: !!r.agent_id,
@@ -209,6 +212,53 @@ export async function loadQuoteWorklist(
 
   items.sort(compareQuotesForWork)
   return { items, counts }
+}
+
+export interface QuoteTeamMember {
+  id: string
+  name: string
+  /** True for producers who quote (primary on Quote follow-up). */
+  primary: boolean
+}
+
+/**
+ * The people a quote can be assigned to, or an appointment booked with: every
+ * active producer routed to Quote follow-up (primary or support), producers who
+ * quote first. Reading the routing table keeps test and inactive accounts out
+ * without a name rule.
+ */
+export async function loadQuoteTeam(supabase: SupabaseClient): Promise<QuoteTeamMember[]> {
+  const { data: wf, error: wfErr } = await supabase
+    .from('work_functions')
+    .select('id')
+    .eq('canonical_key', 'quote_follow_up')
+    .maybeSingle()
+  if (wfErr) throw new Error(`Quote team read failed: ${wfErr.message}`)
+  if (!wf) return []
+  const { data, error } = await supabase
+    .from('producer_work_functions')
+    .select('assignment_type, producers!inner ( id, first_name, last_name, is_active )')
+    .eq('work_function_id', wf.id)
+    .is('project_id', null)
+    .in('assignment_type', ['primary', 'support'])
+  if (error) throw new Error(`Quote team read failed: ${error.message}`)
+  const out = new Map<string, QuoteTeamMember>()
+  for (const r of (data ?? []) as unknown as {
+    assignment_type: string
+    producers: { id: string; first_name: string | null; last_name: string | null; is_active: boolean | null }
+  }[]) {
+    const p = r.producers
+    if (!p || p.is_active === false) continue
+    const prev = out.get(p.id)
+    out.set(p.id, {
+      id: p.id,
+      name: fullName(p) || 'Unnamed',
+      primary: (prev?.primary ?? false) || r.assignment_type === 'primary',
+    })
+  }
+  return Array.from(out.values()).sort(
+    (a, b) => Number(b.primary) - Number(a.primary) || a.name.localeCompare(b.name),
+  )
 }
 
 /** Counts only (no touches or history reads). Used by My Work. */

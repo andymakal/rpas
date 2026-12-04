@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireInternalAdmin } from '@/lib/stewardship/auth'
 import { resolveCapabilityProfile } from '@/lib/capabilities/resolve'
-import { loadQuoteWorklist, type QuoteScope } from '@/lib/quote-follow-up/worklist'
+import { loadQuoteWorklist, loadQuoteTeam, type QuoteScope } from '@/lib/quote-follow-up/worklist'
 
 /**
  * GET /api/quote-follow-up?scope=mine|all
@@ -42,16 +42,18 @@ export async function GET(request: NextRequest) {
     requested === 'mine' || requested === 'all' ? requested : isPrimary ? 'mine' : 'all'
 
   try {
-    const worklist = await loadQuoteWorklist(createAdminClient(), {
-      producerId: profile.producerId,
-      scope,
-    })
+    const supabase = createAdminClient()
+    const [worklist, team] = await Promise.all([
+      loadQuoteWorklist(supabase, { producerId: profile.producerId, scope }),
+      loadQuoteTeam(supabase),
+    ])
     return Response.json({
       data: {
         scope,
         producer_id: profile.producerId,
         items: worklist.items,
         counts: worklist.counts,
+        team,
       },
     })
   } catch (e) {

@@ -14,7 +14,7 @@
  * on its own.
  */
 import { useMemo, useState } from 'react'
-import { CircleCheck, CircleX, HandHelping, Undo2 } from 'lucide-react'
+import { CalendarPlus, CircleCheck, CircleX, HandHelping, PlayCircle, UserRound, Undo2 } from 'lucide-react'
 import {
   ActionPanel,
   BinaryChoice,
@@ -25,12 +25,11 @@ import {
   CopyField,
   DoneSkipActions,
   HistoryNotesField,
-  OperationalTag,
   WorkflowButton,
 } from '@/components/workflow'
 import { buildHalfHourSlots } from '@/lib/calendar/callback-precision'
 import { cn } from '@/lib/utils'
-import type { QuoteItem } from '@/lib/quote-follow-up/worklist'
+import type { QuoteItem, QuoteTeamMember } from '@/lib/quote-follow-up/worklist'
 
 export type ReachedOutcome = 'interested' | 'move_forward' | 'not_interested'
 
@@ -38,15 +37,17 @@ export interface ReachedPayload {
   outcome: ReachedOutcome
   note: string
   follow_up_date?: string
-  /** Customer-clock date and time for the appointment (move_forward only). */
-  appointment?: { date: string; clock: string }
+  /** move_forward only: starting right now, or booking an appointment. */
+  start?: 'now' | 'appointment'
+  /** Customer-clock date and time, and who it is with (start 'appointment'). */
+  appointment?: { date: string; clock: string; producerId: string }
 }
 
 const TIME_SLOTS = buildHalfHourSlots()
 
 const OUTCOMES: { value: ReachedOutcome; label: string; help: string }[] = [
   { value: 'interested', label: 'Still interested', help: 'They want more time. Pick the next follow-up date.' },
-  { value: 'move_forward', label: 'Ready to move forward', help: 'Set the appointment to start the application.' },
+  { value: 'move_forward', label: 'Ready to move forward', help: 'Start the application now, or set an appointment for it.' },
   { value: 'not_interested', label: 'Not interested', help: 'They are not going ahead. The quote is closed out.' },
 ]
 
@@ -111,18 +112,23 @@ function reasonLine(item: QuoteItem): string {
 
 export function QuoteFollowUpPanel({
   item,
+  team,
+  myProducerId,
   busy,
   errorText,
-  onClaim,
+  onAssign,
   onReached,
   onNotReached,
   onSkip,
 }: {
   item: QuoteItem
+  /** Who a quote can be assigned to, or an appointment booked with. */
+  team: QuoteTeamMember[]
+  myProducerId: string
   busy: boolean
   errorText: string | null
-  /** Take an unowned quote. */
-  onClaim: () => void
+  /** Make this person the quote's owner (yourself to take it). */
+  onAssign: (producerId: string) => void
   onReached: (payload: ReachedPayload) => void
   /** Record a call that did not connect. sendToLsp true is the operator's
    * explicit decision to send the quote back to the referring LSP. */
@@ -134,6 +140,11 @@ export function QuoteFollowUpPanel({
   const [followUp, setFollowUp] = useState<string>(() => localDateIn(3))
   const [apptDate, setApptDate] = useState('')
   const [apptClock, setApptClock] = useState('')
+  const [start, setStart] = useState<'now' | 'appointment' | null>(null)
+  // Who the appointment is with: the quote's owner when there is one, else me.
+  const [apptWith, setApptWith] = useState<string>(() =>
+    item.owner_id && team.some((m) => m.id === item.owner_id) ? item.owner_id : myProducerId,
+  )
   const [note, setNote] = useState('')
 
   const phone = item.phone
@@ -148,44 +159,36 @@ export function QuoteFollowUpPanel({
     return lines
   }, [item.quote])
 
-  const apptReady = apptDate !== '' && apptClock !== ''
+  const apptReady = apptDate !== '' && apptClock !== '' && apptWith !== ''
   const reachedReady =
     outcome === 'interested'
       ? followUp !== ''
       : outcome === 'move_forward'
-        ? apptReady
+        ? start === 'now' || (start === 'appointment' && apptReady)
         : outcome === 'not_interested'
 
   function recordReached() {
     if (!outcome) return
+    const booking = outcome === 'move_forward' && start === 'appointment'
     onReached({
       outcome,
       note: note.trim(),
       follow_up_date: outcome === 'interested' ? followUp : undefined,
-      appointment: outcome === 'move_forward' ? { date: apptDate, clock: apptClock } : undefined,
+      start: outcome === 'move_forward' ? (start ?? undefined) : undefined,
+      appointment: booking ? { date: apptDate, clock: apptClock, producerId: apptWith } : undefined,
     })
   }
 
-  const ownerTag =
-    item.ownership === 'mine' ? (
-      <OperationalTag tone="reason">Your quote</OperationalTag>
-    ) : item.ownership === 'other' ? (
-      <OperationalTag tone="reason">{item.owner_name ? `${item.owner_name}'s quote` : 'Owned by a teammate'}</OperationalTag>
-    ) : (
-      <OperationalTag tone="reason">Available</OperationalTag>
-    )
-
   return (
     <ActionPanel>
+      <OwnerBar
+        item={item}
+        team={team}
+        myProducerId={myProducerId}
+        busy={busy}
+        onAssign={onAssign}
+      />
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {ownerTag}
-          {item.ownership === 'unowned' && (
-            <WorkflowButton icon={HandHelping} disabled={busy} onClick={onClaim}>
-              Take this quote
-            </WorkflowButton>
-          )}
-        </div>
         <CallMentorCap heading={`Follow up with ${item.customer_name}`}>
           This customer was given a quote and has not decided. Call to find out where they are. If you reach
           them, record whether they are still interested, ready to move forward, or not interested. If you do
@@ -246,6 +249,7 @@ export function QuoteFollowUpPanel({
         onChange={(v) => {
           setReach(v)
           setOutcome(null)
+          setStart(null)
         }}
         disabled={busy}
       />
@@ -261,7 +265,7 @@ export function QuoteFollowUpPanel({
                   selected={outcome === o.value}
                   disabled={busy}
                   className="w-full justify-center"
-                  onClick={() => setOutcome(outcome === o.value ? null : o.value)}
+                  onClick={() => { setOutcome(outcome === o.value ? null : o.value); setStart(null) }}
                 >
                   {o.label}
                 </WorkflowButton>
@@ -290,7 +294,44 @@ export function QuoteFollowUpPanel({
           )}
 
           {outcome === 'move_forward' && (
+            <BinaryChoice
+              question="When?"
+              options={[
+                { value: 'now', label: 'Starting now', icon: PlayCircle },
+                { value: 'appointment', label: 'Set an appointment', icon: CalendarPlus },
+              ]}
+              value={start}
+              onChange={setStart}
+              disabled={busy}
+            />
+          )}
+
+          {outcome === 'move_forward' && start === 'now' && (
+            <p className="text-sm text-ink-secondary">
+              No appointment needed. Recording this moves the quote to Working on application completion.
+            </p>
+          )}
+
+          {outcome === 'move_forward' && start === 'appointment' && (
             <div className="flex flex-wrap gap-4">
+              <div>
+                <label htmlFor="qfu-appt-with" className="block text-xs font-medium text-ink-secondary">
+                  With
+                </label>
+                <select
+                  id="qfu-appt-with"
+                  value={apptWith}
+                  disabled={busy}
+                  onChange={(e) => setApptWith(e.target.value)}
+                  className={cn('mt-0.5 block', fieldCls)}
+                >
+                  {team.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.id === myProducerId ? `${m.name} (me)` : m.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div>
                 <label htmlFor="qfu-appt-date" className="block text-xs font-medium text-ink-secondary">
                   Appointment date
@@ -387,5 +428,89 @@ export function QuoteFollowUpPanel({
 
       {errorText && <p className="text-sm text-status-missing-strong">{errorText}</p>}
     </ActionPanel>
+  )
+}
+
+/**
+ * Who owns this quote, stated plainly at the top of the panel, with the two ways
+ * to change it: take it yourself, or assign it to a teammate. An unowned quote is
+ * called out in amber so it is not missed. Taking or assigning is always a
+ * choice; nothing is assigned automatically.
+ */
+function OwnerBar({
+  item,
+  team,
+  myProducerId,
+  busy,
+  onAssign,
+}: {
+  item: QuoteItem
+  team: QuoteTeamMember[]
+  myProducerId: string
+  busy: boolean
+  onAssign: (producerId: string) => void
+}) {
+  const [assignTo, setAssignTo] = useState('')
+  const unowned = item.ownership === 'unowned'
+  const owner =
+    item.ownership === 'mine' ? 'You' : unowned ? 'No owner yet' : item.owner_name ?? 'A teammate'
+  const others = team.filter((m) => m.id !== item.owner_id)
+  return (
+    <div
+      className={cn(
+        'space-y-3 rounded-xl border p-4',
+        unowned ? 'border-amber-300 bg-amber-50' : 'border-surface-border bg-surface-muted/40',
+      )}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <UserRound className={cn('size-5', unowned ? 'text-amber-800' : 'text-ink-supporting')} aria-hidden />
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-supporting">Owner</p>
+            <p className={cn('text-xl font-semibold leading-tight', unowned ? 'text-amber-900' : 'text-ink')}>
+              {owner}
+            </p>
+          </div>
+        </div>
+        {item.ownership !== 'mine' && (
+          <WorkflowButton icon={HandHelping} selected disabled={busy} onClick={() => onAssign(myProducerId)}>
+            Take it
+          </WorkflowButton>
+        )}
+      </div>
+      {unowned && (
+        <p className="text-sm text-amber-900">Nobody owns this quote. Anyone can take it or assign it.</p>
+      )}
+      <div className="flex flex-wrap items-end gap-2">
+        <div>
+          <label htmlFor="qfu-assign" className="block text-xs font-medium text-ink-secondary">
+            {unowned ? 'Assign to' : 'Reassign to'}
+          </label>
+          <select
+            id="qfu-assign"
+            value={assignTo}
+            disabled={busy}
+            onChange={(e) => setAssignTo(e.target.value)}
+            className={cn('mt-0.5 block', fieldCls)}
+          >
+            <option value="">Pick a person…</option>
+            {others.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.id === myProducerId ? `${m.name} (me)` : m.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <WorkflowButton
+          disabled={busy || assignTo === ''}
+          onClick={() => {
+            onAssign(assignTo)
+            setAssignTo('')
+          }}
+        >
+          Assign
+        </WorkflowButton>
+      </div>
+    </div>
   )
 }

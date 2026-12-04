@@ -25,10 +25,16 @@ import {
   WorkflowButton,
 } from '@/components/workflow'
 import { useWorkReservation } from '@/lib/reservations/useWorkReservation'
-import type { QuoteItem, QuoteCounts, QuoteScope } from '@/lib/quote-follow-up/worklist'
+import type { QuoteItem, QuoteCounts, QuoteScope, QuoteTeamMember } from '@/lib/quote-follow-up/worklist'
 import { QuoteFollowUpPanel, type ReachedPayload } from './QuoteFollowUpPanel'
 
-type Loaded = { scope: QuoteScope; items: QuoteItem[]; counts: QuoteCounts }
+type Loaded = {
+  scope: QuoteScope
+  items: QuoteItem[]
+  counts: QuoteCounts
+  team: QuoteTeamMember[]
+  producerId: string
+}
 
 export function QuoteFollowUpClient() {
   const [data, setData] = useState<Loaded | null>(null)
@@ -63,6 +69,8 @@ export function QuoteFollowUpClient() {
         scope: json.data.scope as QuoteScope,
         items: json.data.items as QuoteItem[],
         counts: json.data.counts as QuoteCounts,
+        team: (json.data.team ?? []) as QuoteTeamMember[],
+        producerId: json.data.producer_id as string,
       }
       scopeRef.current = loaded.scope
       setData(loaded)
@@ -170,28 +178,37 @@ export function QuoteFollowUpClient() {
     if (loaded) await pickNext(orderItems(loaded.items, nextHandled, skipOrder))
   }
 
-  async function onClaim() {
+  /** Take the quote or hand it to a teammate. Stays on the quote when it is
+   * still on this list; if it left the list (assigned away from "My quotes"),
+   * move to the next one. */
+  async function onAssign(producerId: string) {
     if (!current) return
+    const caseId = current.case_id
     setBusy(true)
     setActionError(null)
     try {
-      const ok = await post(current.case_id, { action: 'claim' })
-      // Refresh so the quote shows as yours and the counts move; stay on it.
-      await fetchList(scopeRef.current)
-      if (!ok) return
+      await post(caseId, {
+        action: 'assign',
+        producer_id: producerId,
+        expected_owner_id: current.owner_id,
+      })
+      const loaded = await fetchList(scopeRef.current)
+      if (loaded && !loaded.items.some((i) => i.case_id === caseId)) {
+        await release()
+        await pickNext(orderItems(loaded.items, handled, skipOrder))
+      }
     } catch {
-      setActionError('Could not reach the server to take this quote.')
+      setActionError('Could not reach the server to change the owner.')
     } finally {
       setBusy(false)
     }
   }
-
   async function onReached(payload: ReachedPayload) {
     if (!current) return
     setBusy(true)
     setActionError(null)
     try {
-      if (payload.outcome === 'move_forward' && payload.appointment) {
+      if (payload.outcome === 'move_forward' && payload.start === 'appointment' && payload.appointment) {
         // The calendar is the spine: the appointment is a calendar block that
         // references this quote. It also carries the double-booking guard, so a
         // conflict surfaces here before the quote moves.
@@ -202,6 +219,7 @@ export function QuoteFollowUpClient() {
             customer_id: current.customer_id,
             date: payload.appointment.date,
             clock: payload.appointment.clock,
+            producer_id: payload.appointment.producerId,
             source_type: 'case',
             source_id: current.case_id,
             location: current.phone ?? undefined,
@@ -228,6 +246,7 @@ export function QuoteFollowUpClient() {
         outcome: payload.outcome,
         note: payload.note,
         follow_up_date: payload.follow_up_date,
+        start: payload.start,
         appointment_date: payload.appointment?.date,
       })
       if (!ok) return
@@ -311,9 +330,11 @@ export function QuoteFollowUpClient() {
         <QuoteFollowUpPanel
           key={current.case_id}
           item={current}
+          team={data.team}
+          myProducerId={data.producerId}
           busy={busy}
           errorText={actionError}
-          onClaim={() => void onClaim()}
+          onAssign={(pid) => void onAssign(pid)}
           onReached={(p) => void onReached(p)}
           onNotReached={(n, lsp) => void onNotReached(n, lsp)}
           onSkip={() => void onSkip()}
