@@ -31,6 +31,7 @@ import { buildProjectWorkflow, summarizeWorkflow } from '@/lib/projects/review-1
 import { activeProjectsWithWorkflow, onboardingCompleteForPolicies, verifyBlockedForPolicies } from '@/lib/projects/workflows'
 import { isEverlakeCarrier } from '@/lib/policies/everlake-carrier'
 import { loadHandsOffCustomerIds } from '@/lib/customers/other-specialist'
+import { countQuotes } from '@/lib/quote-follow-up/worklist'
 import { buildContactReview, summarizeContactReview } from '@/lib/projects/contact-review'
 import { deriveOnboardingPopulation } from '@/lib/stewardship/derived-onboarding'
 import {
@@ -1931,6 +1932,49 @@ export async function getMyWork(options: MyWorkOptions): Promise<MyWorkState> {
     }
   }
 
+  // 4c. QUOTE FOLLOW-UP. Quotes that were provided and have not moved (cases at
+  // the `quoted` stage). Agency-wide and case-based, not project-scoped. The
+  // employee's own quotes are OWNED work; quotes nobody owns are AVAILABLE (a
+  // quote can be taken, never forced). Support staff are routed to help with
+  // anyone's quote, so for them another producer's quote is available too; for
+  // everyone else it is someone else's work (claimed by others). The source is
+  // STANDING (always emitted) so the step stays reachable at zero and its screen
+  // can show the all-caught-up state. Counts mirror /api/quote-follow-up.
+  {
+    const a = acc.get('quote_follow_up')
+    if (a) {
+      const counts = await countQuotes(supabase, myProducerId)
+      const agencyWide = new Set<string>()
+      const eligible = isEligibleFor(profile, 'quote_follow_up')
+      const status = activityCapabilityStatus('quote_follow_up', agencyWide)
+      const canPickUp = eligible || status === 'assist'
+      const helpsAnyone = routedAssignmentFor('quote_follow_up', agencyWide) === 'support'
+      const owned = canPickUp ? counts.mine : 0
+      const available = canPickUp ? counts.unowned + (helpsAnyone ? counts.other : 0) : 0
+      const claimedByOthers = canPickUp && !helpsAnyone ? counts.other : 0
+      const notEligible = canPickUp ? 0 : counts.total
+      a.total += counts.total
+      a.owned += owned
+      a.availableToMe += available
+      a.claimedByOthers += claimedByOthers
+      if (eligible) {
+        a.eligible += owned + available
+        if (itemFocusElevated('quote_follow_up', agencyWide)) a.focusEligible += owned + available
+      }
+      a.sources.push({
+        kind: 'stewardship',
+        label: 'Quotes to follow up',
+        count: counts.total,
+        route: '/quote-follow-up',
+        projectId: null,
+        ownedByMe: owned,
+        availableToMe: available,
+        claimedByOthers,
+        notEligible,
+        dueToMe: 0,
+      })
+    }
+  }
   // 5. Decide each activity's priority band via ZEN. An activity is included
   // when it has work OR when it is focus-elevated for an eligible employee
   // (so a management focus on empty work still surfaces as a directed, quiet
