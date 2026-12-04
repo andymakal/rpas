@@ -12,9 +12,8 @@ import { loadQuoteWorklist, loadQuoteTeam, type QuoteScope } from '@/lib/quote-f
  * shaped for the workflow screen (customer contact, quote details, the contact
  * read, and recent contact log). Read-only.
  *
- * `scope` is optional. When omitted the server picks the caller's natural view:
- * people for whom Quote Follow-Up is a PRIMARY responsibility start on their own
- * quotes ('mine'); everyone else (support) starts on 'all'. The response always
+ * `scope` is optional. When omitted, everyone starts on their own quotes ('mine')
+ * unless they have none, in which case they start on 'all'. The response always
  * carries the counts for all three groupings and the scope it actually used, so
  * the screen can offer both views.
  */
@@ -35,18 +34,21 @@ export async function GET(request: NextRequest) {
   }
 
   const requested = request.nextUrl.searchParams.get('scope')
-  const isPrimary = profile.eligibilities.some(
-    (e) => e.workFunction === 'quote_follow_up' && e.assignment === 'primary',
-  )
-  const scope: QuoteScope =
-    requested === 'mine' || requested === 'all' ? requested : isPrimary ? 'mine' : 'all'
+  const explicit: QuoteScope | null = requested === 'mine' || requested === 'all' ? requested : null
 
   try {
     const supabase = createAdminClient()
-    const [worklist, team] = await Promise.all([
+    let scope: QuoteScope = explicit ?? 'mine'
+    const [first, team] = await Promise.all([
       loadQuoteWorklist(supabase, { producerId: profile.producerId, scope }),
       loadQuoteTeam(supabase),
     ])
+    let worklist = first
+    // Default view: my quotes, falling back to all quotes when I have none.
+    if (!explicit && worklist.counts.mine === 0) {
+      scope = 'all'
+      worklist = await loadQuoteWorklist(supabase, { producerId: profile.producerId, scope })
+    }
     return Response.json({
       data: {
         scope,
