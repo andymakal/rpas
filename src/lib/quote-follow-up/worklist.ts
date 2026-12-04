@@ -26,6 +26,7 @@ import {
   type QuoteContactKind,
   type QuoteOwnership,
 } from './classify'
+import { ageSinceQuote, insuranceAge, type AgeSinceQuote } from './insurance-age'
 
 export type QuoteScope = 'mine' | 'unassigned' | 'assigned'
 
@@ -38,6 +39,32 @@ export interface QuoteTouchRow {
   notes: string | null
   touched_at: string
   touched_by: string | null
+}
+
+/** The facts our quoting software needs to re-run a quote. Ages only: the full
+ * date of birth is shown (and corrected) on the Customer Contact Card. */
+export interface RequoteFacts {
+  /** Rated age (nearest birthday) then and now; null without an exact DOB. */
+  age: AgeSinceQuote | null
+  /** True when the DOB on file is partial (month/year or year only). */
+  dob_partial: boolean
+  gender: string | null
+  tobacco: string | null
+  height: string | null
+  weight_lbs: number | null
+  state: string | null
+  health_notes: string | null
+}
+
+/** Another person on the same quote (spouse, child...). */
+export interface QuoteHouseholdMember {
+  name: string
+  age: number | null
+  gender: string | null
+  tobacco: string | null
+  carrier: string | null
+  product_type: string | null
+  face_amount: number | null
 }
 
 export interface QuoteItem {
@@ -54,7 +81,12 @@ export interface QuoteItem {
   /** The referring LSP (agents row) when the case has one; null means the quote
    * was not referred, so there is nowhere to send it back to. */
   lsp_name: string | null
+  lsp_email: string | null
   has_lsp: boolean
+  /** The partner agency that referred the customer. */
+  agency_name: string | null
+  requote: RequoteFacts
+  household: QuoteHouseholdMember[]
   quoted_at: string | null
   follow_up_date: string | null
   quote: {
@@ -104,9 +136,46 @@ type CaseRow = {
   quoted_product_type: string | null
   face_amount: number | string | null
   annual_premium: number | string | null
-  customers: { first_name: string | null; last_name: string | null; phone: string | null; email: string | null } | null
+  customers: {
+    first_name: string | null
+    last_name: string | null
+    phone: string | null
+    email: string | null
+    date_of_birth: string | null
+    date_of_birth_approx: string | null
+    gender: string | null
+    tobacco_use: string | null
+    height_ft: number | null
+    height_in: number | null
+    weight_lbs: number | null
+    state: string | null
+    health_notes: string | null
+  } | null
   producers: { first_name: string | null; last_name: string | null } | null
-  agents: { first_name: string | null; last_name: string | null } | null
+  agents: { first_name: string | null; last_name: string | null; email: string | null } | null
+  agencies: { name: string | null; display_name: string | null } | null
+}
+
+type HouseholdRow = {
+  case_id: string
+  first_name: string | null
+  last_name: string | null
+  date_of_birth: string | null
+  gender: string | null
+  tobacco_use: string | null
+  quoted_carrier: string | null
+  quoted_product_type: string | null
+  face_amount: number | string | null
+}
+
+function todayIso(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function heightText(ft: number | null, inch: number | null): string | null {
+  if (ft == null && inch == null) return null
+  return `${ft ?? 0}' ${inch ?? 0}"`
 }
 
 const CHUNK = 100
@@ -134,9 +203,11 @@ export async function loadQuoteWorklist(
     .select(
       `id, customer_id, producer_id, agent_id, status_entered_at, follow_up_date, touches,
        quoted_carrier, quoted_product_type, face_amount, annual_premium,
-       customers!customer_id ( first_name, last_name, phone, email ),
+       customers!customer_id ( first_name, last_name, phone, email, date_of_birth, date_of_birth_approx,
+         gender, tobacco_use, height_ft, height_in, weight_lbs, state, health_notes ),
        producers!producer_id ( first_name, last_name ),
-       agents!agent_id ( first_name, last_name )`,
+       agents!agent_id ( first_name, last_name, email ),
+       agencies!agency_id ( name, display_name )`,
     )
     .eq('is_test', false)
     .eq('internal_status', 'quoted')
@@ -174,10 +245,11 @@ export async function loadQuoteWorklist(
 
   // Contact log and stage history, read only for the cases in scope.
   const touchesByCase = new Map<string, QuoteTouchRow[]>()
+  const householdByCase = new Map<string, HouseholdRow[]>()
   const enteredFrom = new Map<string, string>()
   for (let i = 0; i < ids.length; i += CHUNK) {
     const chunk = ids.slice(i, i + CHUNK)
-    const [touchRes, histRes] = await Promise.all([
+    const [touchRes, histRes, hhRes] = await Promise.all([
       supabase
         .from('case_touches')
         .select('case_id, touch_type, notes, touched_at, touched_by')
@@ -189,9 +261,19 @@ export async function loadQuoteWorklist(
         .in('case_id', chunk)
         .eq('to_status', 'quoted')
         .order('changed_at', { ascending: false }),
+      supabase
+        .from('case_household_members')
+        .select('case_id, first_name, last_name, date_of_birth, gender, tobacco_use, quoted_carrier, quoted_product_type, face_amount')
+        .in('case_id', chunk),
     ])
     if (touchRes.error) throw new Error(`Quote touches read failed: ${touchRes.error.message}`)
     if (histRes.error) throw new Error(`Quote history read failed: ${histRes.error.message}`)
+    if (hhRes.error) throw new Error(`Quote household read failed: ${hhRes.error.message}`)
+    for (const h of (hhRes.data ?? []) as HouseholdRow[]) {
+      const list = householdByCase.get(h.case_id) ?? []
+      list.push(h)
+      householdByCase.set(h.case_id, list)
+    }
     for (const t of (touchRes.data ?? []) as (QuoteTouchRow & { case_id: string })[]) {
       const list = touchesByCase.get(t.case_id) ?? []
       list.push({ touch_type: t.touch_type, notes: t.notes, touched_at: t.touched_at, touched_by: t.touched_by })
@@ -203,7 +285,9 @@ export async function loadQuoteWorklist(
     }
   }
 
+  const today = todayIso()
   const items: QuoteItem[] = scoped.map((r) => {
+    const c = r.customers
     const touches = touchesByCase.get(r.id) ?? []
     const read = classifyQuoteContact(touches, enteredFrom.get(r.id) ?? null)
     const lsp = fullName(r.agents)
@@ -217,7 +301,28 @@ export async function loadQuoteWorklist(
       owner_id: r.producer_id,
       owner_name: r.producer_id ? fullName(r.producers) || null : null,
       lsp_name: lsp || null,
+      lsp_email: r.agents?.email ?? null,
       has_lsp: !!r.agent_id,
+      agency_name: r.agencies?.display_name || r.agencies?.name || null,
+      requote: {
+        age: ageSinceQuote(c?.date_of_birth, r.status_entered_at, today),
+        dob_partial: !c?.date_of_birth && !!c?.date_of_birth_approx,
+        gender: c?.gender ?? null,
+        tobacco: c?.tobacco_use ?? null,
+        height: heightText(c?.height_ft ?? null, c?.height_in ?? null),
+        weight_lbs: c?.weight_lbs ?? null,
+        state: c?.state ?? null,
+        health_notes: c?.health_notes ?? null,
+      },
+      household: (householdByCase.get(r.id) ?? []).map((h) => ({
+        name: fullName(h) || 'Household member',
+        age: insuranceAge(h.date_of_birth, today),
+        gender: h.gender,
+        tobacco: h.tobacco_use,
+        carrier: h.quoted_carrier,
+        product_type: h.quoted_product_type,
+        face_amount: num(h.face_amount),
+      })),
       quoted_at: r.status_entered_at,
       follow_up_date: r.follow_up_date,
       quote: {

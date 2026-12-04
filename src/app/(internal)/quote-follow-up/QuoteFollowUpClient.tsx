@@ -20,7 +20,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ClipboardList } from 'lucide-react'
-import { StatusPanel, WorkCompleteState, WorkflowButton } from '@/components/workflow'
+import { StatusPanel, TaskShell, WorkCompleteState, WorkflowButton } from '@/components/workflow'
 import { cn } from '@/lib/utils'
 import { useWorkReservation } from '@/lib/reservations/useWorkReservation'
 import type {
@@ -30,7 +30,10 @@ import type {
   QuoteScope,
   QuoteTeamMember,
 } from '@/lib/quote-follow-up/worklist'
-import { QuoteFollowUpPanel, type ReachedPayload } from './QuoteFollowUpPanel'
+import type { NextHistoryEntryPreview } from '@/lib/stewardship/customer-history'
+import { QuoteFollowUpPanel, type QuoteCallSelection, type ReachedPayload } from './QuoteFollowUpPanel'
+import { QuoteInfoColumn } from './QuoteInfoColumn'
+import { QuoteHistoryColumn } from './QuoteHistoryColumn'
 
 type View = { scope: QuoteScope; ownerId: string | null }
 
@@ -57,6 +60,11 @@ export function QuoteFollowUpClient() {
   // True when quotes remain but a teammate holds every one of them right now.
   const [allHeld, setAllHeld] = useState(false)
   const viewRef = useRef<View | null>(null)
+  // The history note (edited in the history column, saved with the call), the
+  // panel's live choice, and the contact card's pending edit preview.
+  const [note, setNote] = useState('')
+  const [selection, setSelection] = useState<QuoteCallSelection | null>(null)
+  const [contactPreview, setContactPreview] = useState<NextHistoryEntryPreview | null>(null)
 
   const { reserveNext, release } = useWorkReservation({
     activity: 'quote_follow_up',
@@ -165,6 +173,13 @@ export function QuoteFollowUpClient() {
     () => data?.items.find((i) => i.case_id === currentId) ?? null,
     [data, currentId],
   )
+
+  // A new quote starts with a clean note and no choice.
+  useEffect(() => {
+    setNote('')
+    setSelection(null)
+    setContactPreview(null)
+  }, [currentId])
 
   async function post(caseId: string, body: Record<string, unknown>): Promise<boolean> {
     const res = await fetch(`/api/quote-follow-up/${caseId}`, {
@@ -341,28 +356,50 @@ export function QuoteFollowUpClient() {
           : 'No assigned quotes left to follow up.'
 
   return (
-    <div className="max-w-2xl space-y-4">
-      <QuoteViewBar
-        view={view}
-        counts={counts}
-        owners={owners}
-        busy={busy}
-        onChange={(v) => void switchView(v)}
-      />
+    <div className="space-y-4">
+      <div className="max-w-2xl">
+        <QuoteViewBar
+          view={view}
+          counts={counts}
+          owners={owners}
+          busy={busy}
+          onChange={(v) => void switchView(v)}
+        />
+      </div>
       {loadError && <p className="text-sm text-status-missing-strong">{loadError}</p>}
 
       {current ? (
-        <QuoteFollowUpPanel
-          key={current.case_id}
-          item={current}
-          team={data.team}
-          myProducerId={data.producerId}
-          busy={busy}
-          errorText={actionError}
-          onAssign={(pid) => void onAssign(pid)}
-          onReached={(p) => void onReached(p)}
-          onNotReached={(n, lsp) => void onNotReached(n, lsp)}
-          onSkip={() => void onSkip()}
+        <TaskShell
+          header={null}
+          columns="even"
+          action={
+            <QuoteFollowUpPanel
+              key={current.case_id}
+              item={current}
+              team={data.team}
+              myProducerId={data.producerId}
+              busy={busy}
+              errorText={actionError}
+              note={note}
+              onSelectionChange={setSelection}
+              onAssign={(pid) => void onAssign(pid)}
+              onReached={(p) => void onReached(p)}
+              onNotReached={(n, lsp) => void onNotReached(n, lsp)}
+              onSkip={() => void onSkip()}
+            />
+          }
+          context={<QuoteInfoColumn key={current.case_id} item={current} onContactPreviewChange={setContactPreview} />}
+          history={
+            <QuoteHistoryColumn
+              key={current.case_id}
+              item={current}
+              selection={selection}
+              contactPreview={contactPreview}
+              note={note}
+              onNoteChange={setNote}
+              busy={busy}
+            />
+          }
         />
       ) : allHeld ? (
         <WorkCompleteState

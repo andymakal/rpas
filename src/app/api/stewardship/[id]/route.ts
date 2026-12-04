@@ -6,6 +6,7 @@ import { handoffToInitialAnalysis } from '@/lib/stewardship/analysis-handoff'
 import { getActorTimeZone } from '@/lib/time/actor-timezone-server'
 import { getAttemptHistory, readUnusableChannelsByCustomer } from '@/lib/stewardship/attempt-history'
 import { buildCustomerHistory, type HistoryTouchRow } from '@/lib/stewardship/customer-history'
+import { loadCustomerTouchRows } from '@/lib/stewardship/customer-touch-rows'
 import { resolveNextCallDate } from '@/lib/stewardship/call-cadence'
 import { resolveContactOptions } from '@/lib/stewardship/contact-options'
 import { type EmailAvailability } from '@/lib/email-availability'
@@ -265,11 +266,9 @@ export async function GET(
   // does not influence cadence, eligibility, or any workflow decision (those
   // come from getAttemptHistory above). Unlike the cadence read it is NOT scoped
   // to the current run, so the worker sees the customer's whole contact history.
-  const { data: historyRows } = await supabase
-    .from('case_touches')
-    .select('id, touch_type, notes, touched_at, touched_by')
-    .eq('customer_id', customerId)
-    .order('touched_at', { ascending: false })
+  // Customer-level touches plus touches on the customer's cases (referrals,
+  // quotes), so the card shows the whole relationship.
+  const historyRows = await loadCustomerTouchRows(supabase, customerId)
   // Project enrollments ("Added to Project") come from the deduped membership
   // records and interleave chronologically with the contact history. One
   // history, not a separate store.

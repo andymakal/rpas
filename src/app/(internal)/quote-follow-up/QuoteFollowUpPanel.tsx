@@ -1,19 +1,20 @@
 'use client'
 /**
- * QuoteFollowUpPanel: the one-quote working panel for the Quote Follow-Up
- * workbench. Composition of existing Legos; it holds only the operator's pending
- * choice and hands finished intents to the host (QuoteFollowUpClient), which owns
- * fetching, saving, and advancing.
+ * QuoteFollowUpPanel: the ACTION column of the Quote Follow-Up workbench.
  *
- * Shape (top to bottom): who the quote is for and who owns it, the contact (call,
- * email), the quote and what we know about contact so far, then the call outcome.
- * Reached and Didn't reach are the same two-way choice the other call workbenches
- * use. What follows "Reached" is specific to quotes (still interested, ready to
- * move forward, not interested). "Didn't reach" logs the attempt, and sending the
- * quote back to the LSP is a separate, explicit button: the system never does it
- * on its own.
+ * The workbench follows the call-workbench layout: action on the left, the
+ * information the call needs in the center (QuoteInfoColumn), and on the right
+ * what this call will write to history plus the customer's history. This panel
+ * holds only what the operator DOES: who owns the quote, the call, whether they
+ * were reached, what the customer decided, and Done / Skip. It reports the live
+ * selection up so the host can preview the history entry, and it reads the
+ * history note from the host (the note field lives in the history column).
+ *
+ * "Reached" and "Didn't reach" are the same two-way choice the other call
+ * workbenches use. What follows "Reached" is specific to quotes. Sending a quote
+ * back to the LSP is a separate, explicit button: the system never does it.
  */
-import { useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CalendarPlus, CircleCheck, CircleX, HandHelping, PlayCircle, UserRound, Undo2 } from 'lucide-react'
 import {
   ActionPanel,
@@ -22,14 +23,13 @@ import {
   CallContextCard,
   CallMentorCap,
   ContextLabel,
-  CopyField,
   DoneSkipActions,
-  HistoryNotesField,
   WorkflowButton,
 } from '@/components/workflow'
 import { buildHalfHourSlots } from '@/lib/calendar/callback-precision'
 import { cn } from '@/lib/utils'
 import type { QuoteItem, QuoteTeamMember } from '@/lib/quote-follow-up/worklist'
+import { daysAgo, localDateIn, shortDate } from './format'
 
 export type ReachedOutcome = 'interested' | 'move_forward' | 'not_interested'
 
@@ -43,6 +43,17 @@ export interface ReachedPayload {
   appointment?: { date: string; clock: string; producerId: string }
 }
 
+/** The live choice on the panel, reported up for the history preview. */
+export interface QuoteCallSelection {
+  reach: 'reached' | 'not-reached'
+  outcome: ReachedOutcome | null
+  start: 'now' | 'appointment' | null
+  followUp: string | null
+  apptDate: string | null
+  apptClock: string | null
+  apptWithName: string | null
+}
+
 const TIME_SLOTS = buildHalfHourSlots()
 
 const OUTCOMES: { value: ReachedOutcome; label: string; help: string }[] = [
@@ -53,46 +64,6 @@ const OUTCOMES: { value: ReachedOutcome; label: string; help: string }[] = [
 
 const fieldCls =
   'rounded-lg border border-surface-border-strong px-2.5 py-1.5 text-base text-ink focus:border-brand-ring focus:outline-none focus:ring-2 focus:ring-brand-wash'
-
-function localDateIn(days: number): string {
-  const d = new Date()
-  d.setDate(d.getDate() + days)
-  const mm = String(d.getMonth() + 1).padStart(2, '0')
-  const dd = String(d.getDate()).padStart(2, '0')
-  return `${d.getFullYear()}-${mm}-${dd}`
-}
-
-/** 'YYYY-MM-DD' to "Oct 21, 2026" without a time-zone shift. */
-function shortDate(iso: string | null): string | null {
-  if (!iso) return null
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso)
-  if (!m) return null
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-}
-
-function daysAgo(iso: string | null): number | null {
-  if (!iso) return null
-  const t = new Date(iso).getTime()
-  if (Number.isNaN(t)) return null
-  return Math.max(0, Math.floor((Date.now() - t) / 86_400_000))
-}
-
-function money(n: number | null): string | null {
-  if (n == null) return null
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(n)
-}
-
-const TOUCH_LABEL: Record<string, string> = {
-  call: 'Call',
-  voicemail: 'Voicemail',
-  text: 'Text',
-  email: 'Email',
-  missed_appointment: 'Missed appointment',
-  research: 'Research',
-  workflow: 'Workflow',
-  postal: 'Mail',
-}
 
 /** Why this quote is on the list, in one plain line. */
 function reasonLine(item: QuoteItem): string {
@@ -116,6 +87,8 @@ export function QuoteFollowUpPanel({
   myProducerId,
   busy,
   errorText,
+  note,
+  onSelectionChange,
   onAssign,
   onReached,
   onNotReached,
@@ -127,6 +100,10 @@ export function QuoteFollowUpPanel({
   myProducerId: string
   busy: boolean
   errorText: string | null
+  /** The history note (edited in the history column), saved with the call. */
+  note: string
+  /** The live choice, or null before Reached / Didn't reach is picked. */
+  onSelectionChange: (selection: QuoteCallSelection | null) => void
   /** Make this person the quote's owner (yourself to take it). */
   onAssign: (producerId: string) => void
   onReached: (payload: ReachedPayload) => void
@@ -145,19 +122,23 @@ export function QuoteFollowUpPanel({
   const [apptWith, setApptWith] = useState<string>(() =>
     item.owner_id && team.some((m) => m.id === item.owner_id) ? item.owner_id : myProducerId,
   )
-  const [note, setNote] = useState('')
 
-  const phone = item.phone
-  const detailLines = useMemo(() => {
-    const lines: { label: string; value: string }[] = []
-    if (item.quote.carrier) lines.push({ label: 'Carrier', value: item.quote.carrier })
-    if (item.quote.product_type) lines.push({ label: 'Product', value: item.quote.product_type })
-    const face = money(item.quote.face_amount)
-    if (face) lines.push({ label: 'Face amount', value: face })
-    const prem = money(item.quote.annual_premium)
-    if (prem) lines.push({ label: 'Annual premium', value: prem })
-    return lines
-  }, [item.quote])
+  // Report the live choice so the history column can preview the entry.
+  useEffect(() => {
+    if (!reach) {
+      onSelectionChange(null)
+      return
+    }
+    onSelectionChange({
+      reach,
+      outcome: reach === 'reached' ? outcome : null,
+      start: outcome === 'move_forward' ? start : null,
+      followUp: outcome === 'interested' ? followUp : null,
+      apptDate: apptDate || null,
+      apptClock: apptClock || null,
+      apptWithName: team.find((m) => m.id === apptWith)?.name ?? null,
+    })
+  }, [reach, outcome, start, followUp, apptDate, apptClock, apptWith, team, onSelectionChange])
 
   const apptReady = apptDate !== '' && apptClock !== '' && apptWith !== ''
   const reachedReady =
@@ -191,54 +172,14 @@ export function QuoteFollowUpPanel({
       <div className="space-y-3">
         <CallMentorCap heading={`Follow up with ${item.customer_name}`}>
           This customer was given a quote and has not decided. Call to find out where they are. If you reach
-          them, record whether they are still interested, ready to move forward, or not interested. If you do
-          not, log the attempt. Sending a quote back to the LSP is your call, never automatic.
+          them, record what they decided. If you do not, log the attempt. Sending a quote back to the LSP is
+          your call, never automatic. The quote details and re-quote facts are in the middle column.
         </CallMentorCap>
         <CallContextCard label="Quote follow-up" reason={reasonLine(item)} />
       </div>
 
-      {/* Contact: only what the call needs. */}
-      <div className="space-y-3 rounded-xl border border-surface-border bg-surface-muted/40 p-4">
-        <CallButton phone={phone} />
-        <CopyField label="Email" value={item.email} size="md" />
-      </div>
+      <CallButton phone={item.phone} />
 
-      {/* The quote and what we know about contact so far. */}
-      <div className="space-y-3">
-        <ContextLabel>The quote</ContextLabel>
-        {detailLines.length > 0 ? (
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-2">
-            {detailLines.map((l) => (
-              <div key={l.label}>
-                <dt className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-supporting">{l.label}</dt>
-                <dd className="text-lg font-semibold text-ink">{l.value}</dd>
-              </div>
-            ))}
-          </dl>
-        ) : (
-          <p className="text-base text-ink-secondary">No quote details were recorded on this case.</p>
-        )}
-        <div>
-          <p className="text-base font-semibold text-ink">{item.contact_label}</p>
-          <p className="text-sm text-ink-supporting">{item.contact_basis}</p>
-        </div>
-        {item.recent_touches.length > 0 && (
-          <ul className="space-y-1.5">
-            {item.recent_touches.slice(0, 3).map((t, i) => (
-              <li key={`${t.touched_at}-${i}`} className="text-sm text-ink-secondary">
-                <span className="font-semibold text-ink">
-                  {TOUCH_LABEL[t.touch_type] ?? t.touch_type}
-                </span>{' '}
-                {shortDate(t.touched_at)}
-                {t.touched_by ? `, ${t.touched_by}` : ''}
-                {t.notes ? `: ${t.notes}` : ''}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      {/* Call outcome. */}
       <BinaryChoice
         question="Did you reach them?"
         options={[
@@ -257,7 +198,7 @@ export function QuoteFollowUpPanel({
       {reach === 'reached' && (
         <div className="space-y-4">
           <div className="space-y-2">
-            <ContextLabel>What did they say?</ContextLabel>
+            <ContextLabel>What did they decide?</ContextLabel>
             <div className="grid gap-2 sm:grid-cols-3">
               {OUTCOMES.map((o) => (
                 <WorkflowButton
@@ -366,10 +307,6 @@ export function QuoteFollowUpPanel({
             </div>
           )}
 
-          {outcome && (
-            <HistoryNotesField value={note} onChange={setNote} disabled={busy} idPrefix="qfu-reached" />
-          )}
-
           <DoneSkipActions
             canComplete={reachedReady}
             busy={busy}
@@ -382,13 +319,6 @@ export function QuoteFollowUpPanel({
 
       {reach === 'not-reached' && (
         <div className="space-y-4">
-          <HistoryNotesField
-            value={note}
-            onChange={setNote}
-            disabled={busy}
-            idPrefix="qfu-not-reached"
-            placeholder="For example: left a voicemail, no answer, wrong number."
-          />
           <DoneSkipActions
             canComplete
             busy={busy}
