@@ -581,18 +581,10 @@ function PrioritiesColumn({
   )
 }
 
-/** Quote follow-up in Priorities & Commitments: the quotes this employee can act
- * on (their own plus any with no owner, or anyone's for support staff), with a
- * one-line split so a producer sees what is theirs versus available to take. */
+/** Quote follow-up in Priorities & Commitments, with the same three groups the
+ * Quote Follow-Up screen has: yours, assigned to a teammate, and unassigned. */
 function QuoteFollowUpCard({ activity, count }: { activity: ActivityGroup; count: number }) {
-  const mine = activity.ownedCount
-  const available = activity.availableCount
-  const steer =
-    mine > 0 && available > 0
-      ? `${mine} yours, ${available} available to take.`
-      : mine > 0
-        ? `${mine} of your ${mine === 1 ? 'quote is' : 'quotes are'} waiting on a follow-up.`
-        : `${available} ${available === 1 ? 'quote is' : 'quotes are'} waiting. Help with any of them.`
+  const steer = `${activity.ownedCount} yours · ${activity.claimedByOthersCount} assigned · ${activity.availableCount} unassigned`
   return (
     <PriorityCard
       tone="attention"
@@ -604,7 +596,6 @@ function QuoteFollowUpCard({ activity, count }: { activity: ActivityGroup; count
     />
   )
 }
-
 /** Today's Focus — the live management-direction panel. Earns the focus tone
  * only when a focus is actually set; otherwise a quiet neutral card stating the
  * ordinary ordering is in effect. Real focusNotes only; never invented. */

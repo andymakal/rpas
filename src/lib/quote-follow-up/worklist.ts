@@ -6,13 +6,13 @@
  * `case_touches`; the stage it came from is `case_status_history`; the customer
  * is the contact. Everything is read here and shaped for the one workflow screen.
  *
- * Scope:
- *   - 'mine' : quotes whose producer_id is the signed-in producer.
- *   - 'all'  : every quote. Each one carries its ownership (mine / unowned /
- *              other) so the screen can mark owned quotes and offer unowned ones
- *              as available to take.
- * Counts for all three are always returned, so the screen can say how much is
- * waiting without a second read.
+ * Scope (the three views on the screen):
+ *   - 'mine'       : quotes the signed-in producer owns.
+ *   - 'unassigned' : quotes nobody owns (anyone can take them).
+ *   - 'assigned'   : quotes a TEAMMATE owns, optionally narrowed to one teammate
+ *                    (ownerId), e.g. Dulce helping Tyler.
+ * Counts for every view, and per teammate, are always returned so the screen can
+ * label its buttons without a second read.
  *
  * Customers marked hands-off (already working with another active specialist)
  * are left out, the same way the other workflows leave them out.
@@ -27,7 +27,11 @@ import {
   type QuoteOwnership,
 } from './classify'
 
-export type QuoteScope = 'mine' | 'all'
+export type QuoteScope = 'mine' | 'unassigned' | 'assigned'
+
+export function isQuoteScope(v: unknown): v is QuoteScope {
+  return v === 'mine' || v === 'unassigned' || v === 'assigned'
+}
 
 export interface QuoteTouchRow {
   touch_type: string
@@ -74,9 +78,18 @@ export interface QuoteCounts {
   total: number
 }
 
+/** How many quotes each teammate (other than the caller) owns. */
+export interface QuoteOwnerCount {
+  id: string
+  name: string
+  count: number
+}
+
 export interface QuoteWorklist {
   items: QuoteItem[]
   counts: QuoteCounts
+  /** Teammates who own quotes, most quotes first. */
+  owners: QuoteOwnerCount[]
 }
 
 type CaseRow = {
@@ -112,7 +125,7 @@ function fullName(p: { first_name: string | null; last_name: string | null } | n
 /** Read the live quote worklist for one producer and scope. */
 export async function loadQuoteWorklist(
   supabase: SupabaseClient,
-  params: { producerId: string; scope: QuoteScope },
+  params: { producerId: string; scope: QuoteScope; ownerId?: string | null },
 ): Promise<QuoteWorklist> {
   // Multiple FK paths exist between cases and customers, so the customer join
   // must carry the FK hint.
@@ -137,15 +150,26 @@ export async function loadQuoteWorklist(
   const rows = allRows.filter((r) => !handsOff.has(r.customer_id as string))
 
   const counts: QuoteCounts = { mine: 0, unowned: 0, other: 0, total: rows.length }
+  const ownerMap = new Map<string, QuoteOwnerCount>()
   for (const r of rows) {
     const o = ownershipOf(r.producer_id, params.producerId)
     if (o === 'mine') counts.mine += 1
     else if (o === 'unowned') counts.unowned += 1
-    else counts.other += 1
+    else {
+      counts.other += 1
+      const id = r.producer_id as string
+      const prev = ownerMap.get(id)
+      ownerMap.set(id, { id, name: fullName(r.producers) || 'A teammate', count: (prev?.count ?? 0) + 1 })
+    }
   }
+  const owners = Array.from(ownerMap.values()).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
 
-  const scoped =
-    params.scope === 'mine' ? rows.filter((r) => r.producer_id === params.producerId) : rows
+  const scoped = rows.filter((r) => {
+    const o = ownershipOf(r.producer_id, params.producerId)
+    if (params.scope === 'mine') return o === 'mine'
+    if (params.scope === 'unassigned') return o === 'unowned'
+    return o === 'other' && (!params.ownerId || r.producer_id === params.ownerId)
+  })
   const ids = scoped.map((r) => r.id)
 
   // Contact log and stage history, read only for the cases in scope.
@@ -211,7 +235,7 @@ export async function loadQuoteWorklist(
   })
 
   items.sort(compareQuotesForWork)
-  return { items, counts }
+  return { items, counts, owners }
 }
 
 export interface QuoteTeamMember {

@@ -3,19 +3,30 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireInternalAdmin } from '@/lib/stewardship/auth'
 import { resolveCapabilityProfile } from '@/lib/capabilities/resolve'
-import { loadQuoteWorklist, loadQuoteTeam, type QuoteScope } from '@/lib/quote-follow-up/worklist'
+import {
+  isQuoteScope,
+  loadQuoteTeam,
+  loadQuoteWorklist,
+  type QuoteScope,
+} from '@/lib/quote-follow-up/worklist'
 
 /**
- * GET /api/quote-follow-up?scope=mine|all
+ * GET /api/quote-follow-up?scope=mine|unassigned|assigned&owner=<producer id>
  *
  * The live Quote Follow-Up worklist: every non-test case at the `quoted` stage,
  * shaped for the workflow screen (customer contact, quote details, the contact
  * read, and recent contact log). Read-only.
  *
- * `scope` is optional. When omitted, everyone starts on their own quotes ('mine')
- * unless they have none, in which case they start on 'all'. The response always
- * carries the counts for all three groupings and the scope it actually used, so
- * the screen can offer both views.
+ * Views:
+ *   mine        my own quotes
+ *   unassigned  quotes nobody owns
+ *   assigned    quotes a teammate owns; `owner` narrows to one teammate
+ *               (e.g. Dulce helping Tyler)
+ *
+ * `scope` is optional. When omitted, the screen opens on my quotes; if I have
+ * none, on the unassigned ones; if there are none of those either, on the
+ * assigned ones. The response carries the counts for every view, the per-teammate
+ * counts, and the view actually used.
  */
 export async function GET(request: NextRequest) {
   const auth = await requireInternalAdmin()
@@ -33,28 +44,33 @@ export async function GET(request: NextRequest) {
     )
   }
 
-  const requested = request.nextUrl.searchParams.get('scope')
-  const explicit: QuoteScope | null = requested === 'mine' || requested === 'all' ? requested : null
+  const sp = request.nextUrl.searchParams
+  const requested = sp.get('scope')
+  const explicit: QuoteScope | null = isQuoteScope(requested) ? requested : null
+  const ownerParam = sp.get('owner')?.trim() || null
 
   try {
     const supabase = createAdminClient()
     let scope: QuoteScope = explicit ?? 'mine'
+    const ownerId = scope === 'assigned' ? ownerParam : null
     const [first, team] = await Promise.all([
-      loadQuoteWorklist(supabase, { producerId: profile.producerId, scope }),
+      loadQuoteWorklist(supabase, { producerId: profile.producerId, scope, ownerId }),
       loadQuoteTeam(supabase),
     ])
     let worklist = first
-    // Default view: my quotes, falling back to all quotes when I have none.
+    // Default view: mine, then unassigned, then assigned.
     if (!explicit && worklist.counts.mine === 0) {
-      scope = 'all'
+      scope = worklist.counts.unowned > 0 ? 'unassigned' : 'assigned'
       worklist = await loadQuoteWorklist(supabase, { producerId: profile.producerId, scope })
     }
     return Response.json({
       data: {
         scope,
+        owner_id: scope === 'assigned' ? ownerId : null,
         producer_id: profile.producerId,
         items: worklist.items,
         counts: worklist.counts,
+        owners: worklist.owners,
         team,
       },
     })

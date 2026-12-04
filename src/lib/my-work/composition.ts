@@ -1934,10 +1934,11 @@ export async function getMyWork(options: MyWorkOptions): Promise<MyWorkState> {
 
   // 4c. QUOTE FOLLOW-UP. Quotes that were provided and have not moved (cases at
   // the `quoted` stage). Agency-wide and case-based, not project-scoped. The
-  // employee's own quotes are OWNED work; quotes nobody owns are AVAILABLE (a
-  // quote can be taken, never forced). Support staff are routed to help with
-  // anyone's quote, so for them another producer's quote is available too; for
-  // everyone else it is someone else's work (claimed by others). The source is
+  // three counts mean the same thing for everyone, matching the screen's three
+  // views: ownedByMe = my quotes, availableToMe = unassigned (anyone can take
+  // one, never forced), claimedByOthers = assigned to a teammate. Support staff
+  // are routed to help with anyone's quote, so for them the assigned quotes are
+  // also eligible work. The source is
   // STANDING (always emitted) so the step stays reachable at zero and its screen
   // can show the all-caught-up state. Counts mirror /api/quote-follow-up.
   {
@@ -1950,16 +1951,17 @@ export async function getMyWork(options: MyWorkOptions): Promise<MyWorkState> {
       const canPickUp = eligible || status === 'assist'
       const helpsAnyone = routedAssignmentFor('quote_follow_up', agencyWide) === 'support'
       const owned = canPickUp ? counts.mine : 0
-      const available = canPickUp ? counts.unowned + (helpsAnyone ? counts.other : 0) : 0
-      const claimedByOthers = canPickUp && !helpsAnyone ? counts.other : 0
+      const available = canPickUp ? counts.unowned : 0
+      const claimedByOthers = canPickUp ? counts.other : 0
       const notEligible = canPickUp ? 0 : counts.total
       a.total += counts.total
       a.owned += owned
       a.availableToMe += available
       a.claimedByOthers += claimedByOthers
+      const workable = owned + available + (helpsAnyone ? claimedByOthers : 0)
       if (eligible) {
-        a.eligible += owned + available
-        if (itemFocusElevated('quote_follow_up', agencyWide)) a.focusEligible += owned + available
+        a.eligible += workable
+        if (itemFocusElevated('quote_follow_up', agencyWide)) a.focusEligible += workable
       }
       a.sources.push({
         kind: 'stewardship',

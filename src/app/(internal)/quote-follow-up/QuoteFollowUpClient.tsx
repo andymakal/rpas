@@ -2,15 +2,17 @@
 /**
  * Quote Follow-Up: the HOST for the QuoteFollowUpPanel.
  *
- * Owns the data wiring only: fetch the live quote list for the chosen scope,
+ * Owns the data wiring only: fetch the live quote list for the chosen view,
  * reserve the next free quote (so two people never land on the same customer),
  * persist each outcome, and advance. The panel owns everything the operator sees
  * and chooses.
  *
- * Scope: "My quotes" is the signed-in person's own quotes. "All quotes" is every
- * quote, each marked as owned (by whom) or available. Anyone can take an
- * unowned quote, never forced: a producer who finishes their own can switch to
- * All and take what nobody has.
+ * Views (the three buttons across the top):
+ *   My quotes   my own quotes. The default.
+ *   Unassigned  quotes nobody owns. Where a producer goes when theirs are done,
+ *               and where support staff go to help without picking a person.
+ *   Assigned    quotes a teammate owns, narrowed with "Whose" to one person, e.g.
+ *               Dulce helping Tyler, or Ashley covering for Lucas.
  *
  * Coordination reuses the shared work-reservation lease (a soft, self-expiring
  * hint that changes no business record). Skip pushes a quote to the back of this
@@ -18,20 +20,25 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ClipboardList } from 'lucide-react'
-import {
-  BinaryChoice,
-  StatusPanel,
-  WorkCompleteState,
-  WorkflowButton,
-} from '@/components/workflow'
+import { StatusPanel, WorkCompleteState, WorkflowButton } from '@/components/workflow'
+import { cn } from '@/lib/utils'
 import { useWorkReservation } from '@/lib/reservations/useWorkReservation'
-import type { QuoteItem, QuoteCounts, QuoteScope, QuoteTeamMember } from '@/lib/quote-follow-up/worklist'
+import type {
+  QuoteCounts,
+  QuoteItem,
+  QuoteOwnerCount,
+  QuoteScope,
+  QuoteTeamMember,
+} from '@/lib/quote-follow-up/worklist'
 import { QuoteFollowUpPanel, type ReachedPayload } from './QuoteFollowUpPanel'
 
+type View = { scope: QuoteScope; ownerId: string | null }
+
 type Loaded = {
-  scope: QuoteScope
+  view: View
   items: QuoteItem[]
   counts: QuoteCounts
+  owners: QuoteOwnerCount[]
   team: QuoteTeamMember[]
   producerId: string
 }
@@ -49,30 +56,35 @@ export function QuoteFollowUpClient() {
   const [workedCount, setWorkedCount] = useState(0)
   // True when quotes remain but a teammate holds every one of them right now.
   const [allHeld, setAllHeld] = useState(false)
-  const scopeRef = useRef<QuoteScope | null>(null)
+  const viewRef = useRef<View | null>(null)
 
   const { reserveNext, release } = useWorkReservation({
     activity: 'quote_follow_up',
     subjectType: 'customer',
   })
 
-  const fetchList = useCallback(async (scope: QuoteScope | null): Promise<Loaded | null> => {
+  const fetchList = useCallback(async (view: View | null): Promise<Loaded | null> => {
     try {
-      const qs = scope ? `?scope=${scope}` : ''
-      const res = await fetch(`/api/quote-follow-up${qs}`, { cache: 'no-store' })
+      const qs = new URLSearchParams()
+      if (view) {
+        qs.set('scope', view.scope)
+        if (view.scope === 'assigned' && view.ownerId) qs.set('owner', view.ownerId)
+      }
+      const res = await fetch(`/api/quote-follow-up${qs.size ? `?${qs}` : ''}`, { cache: 'no-store' })
       const json = await res.json().catch(() => null)
       if (!res.ok) {
         setLoadError(json?.error ?? 'Could not load the quotes.')
         return null
       }
       const loaded: Loaded = {
-        scope: json.data.scope as QuoteScope,
+        view: { scope: json.data.scope as QuoteScope, ownerId: (json.data.owner_id as string | null) ?? null },
         items: json.data.items as QuoteItem[],
         counts: json.data.counts as QuoteCounts,
+        owners: (json.data.owners ?? []) as QuoteOwnerCount[],
         team: (json.data.team ?? []) as QuoteTeamMember[],
         producerId: json.data.producer_id as string,
       }
-      scopeRef.current = loaded.scope
+      viewRef.current = loaded.view
       setData(loaded)
       setLoadError(null)
       return loaded
@@ -121,7 +133,7 @@ export function QuoteFollowUpClient() {
     [reserveNext],
   )
 
-  // Open: load the caller's natural scope, then land on the first free quote.
+  // Open: load the default view, then land on the first free quote.
   const openedRef = useRef(false)
   useEffect(() => {
     if (openedRef.current) return
@@ -133,16 +145,17 @@ export function QuoteFollowUpClient() {
     })()
   }, [fetchList, pickNext, orderItems])
 
-  const switchScope = useCallback(
-    async (scope: QuoteScope) => {
-      if (scopeRef.current === scope) return
+  const switchView = useCallback(
+    async (view: View) => {
+      const cur = viewRef.current
+      if (cur && cur.scope === view.scope && cur.ownerId === view.ownerId) return
       setActionError(null)
       await release()
       const fresh = new Set<string>()
       setHandled(fresh)
       setSkipOrder([])
       setWorkedCount(0)
-      const loaded = await fetchList(scope)
+      const loaded = await fetchList(view)
       if (loaded) await pickNext(orderItems(loaded.items, fresh, []))
     },
     [fetchList, pickNext, orderItems, release],
@@ -174,35 +187,46 @@ export function QuoteFollowUpClient() {
     setHandled(nextHandled)
     setWorkedCount((n) => n + 1)
     await release()
-    const loaded = await fetchList(scopeRef.current)
+    const loaded = await fetchList(viewRef.current)
     if (loaded) await pickNext(orderItems(loaded.items, nextHandled, skipOrder))
   }
 
-  /** Take the quote or hand it to a teammate. Stays on the quote when it is
-   * still on this list; if it left the list (assigned away from "My quotes"),
-   * move to the next one. */
+  /**
+   * Take the quote or hand it to a teammate.
+   *   - Taking it yourself keeps you on it, even when that moves it out of the
+   *     current view (taking an unassigned quote): you took it to work it.
+   *   - Handing it to someone else stays on it if it is still in this view, and
+   *     otherwise moves on to the next quote.
+   */
   async function onAssign(producerId: string) {
-    if (!current) return
-    const caseId = current.case_id
+    if (!current || !data) return
+    const before = current
     setBusy(true)
     setActionError(null)
     try {
-      await post(caseId, {
+      const ok = await post(before.case_id, {
         action: 'assign',
         producer_id: producerId,
-        expected_owner_id: current.owner_id,
+        expected_owner_id: before.owner_id,
       })
-      const loaded = await fetchList(scopeRef.current)
-      if (loaded && !loaded.items.some((i) => i.case_id === caseId)) {
-        await release()
-        await pickNext(orderItems(loaded.items, handled, skipOrder))
+      const loaded = await fetchList(viewRef.current)
+      if (!ok || !loaded) return
+      if (loaded.items.some((i) => i.case_id === before.case_id)) return
+      if (producerId === loaded.producerId) {
+        const me = loaded.team.find((m) => m.id === producerId)
+        const mine: QuoteItem = { ...before, ownership: 'mine', owner_id: producerId, owner_name: me?.name ?? null }
+        setData({ ...loaded, items: [mine, ...loaded.items] })
+        return
       }
+      await release()
+      await pickNext(orderItems(loaded.items, handled, skipOrder))
     } catch {
       setActionError('Could not reach the server to change the owner.')
     } finally {
       setBusy(false)
     }
   }
+
   async function onReached(payload: ReachedPayload) {
     if (!current) return
     setBusy(true)
@@ -279,7 +303,7 @@ export function QuoteFollowUpClient() {
     setSkipOrder(nextSkips)
     setActionError(null)
     await release()
-    const loaded = await fetchList(scopeRef.current)
+    const loaded = await fetchList(viewRef.current)
     if (loaded) await pickNext(orderItems(loaded.items, handled, nextSkips))
   }
 
@@ -288,7 +312,7 @@ export function QuoteFollowUpClient() {
     setSkipOrder([])
     setWorkedCount(0)
     setLoading(true)
-    const loaded = await fetchList(scopeRef.current)
+    const loaded = await fetchList(viewRef.current)
     setLoading(false)
     if (loaded) await pickNext(orderItems(loaded.items, new Set(), []))
   }
@@ -305,25 +329,26 @@ export function QuoteFollowUpClient() {
   }
   if (!data) return null
 
-  const { scope, counts } = data
-  const scopeToggle = (
-    <BinaryChoice
-      options={[
-        { value: 'mine', label: `My quotes (${counts.mine})` },
-        { value: 'all', label: `All quotes (${counts.total})` },
-      ]}
-      value={scope}
-      onChange={(v) => { if (v) void switchScope(v) }}
-      disabled={busy}
-    />
-  )
-
-  const onMineAndNoneLeft = scope === 'mine'
-  const availableToTake = counts.unowned
+  const { view, counts, owners } = data
+  const whose = view.ownerId ? owners.find((o) => o.id === view.ownerId)?.name ?? 'this person' : null
+  const emptyTitle =
+    view.scope === 'mine'
+      ? 'No quotes of yours left to follow up.'
+      : view.scope === 'unassigned'
+        ? 'No unassigned quotes left.'
+        : whose
+          ? `No quotes of ${whose}'s left to follow up.`
+          : 'No assigned quotes left to follow up.'
 
   return (
     <div className="max-w-2xl space-y-4">
-      {scopeToggle}
+      <QuoteViewBar
+        view={view}
+        counts={counts}
+        owners={owners}
+        busy={busy}
+        onChange={(v) => void switchView(v)}
+      />
       {loadError && <p className="text-sm text-status-missing-strong">{loadError}</p>}
 
       {current ? (
@@ -339,44 +364,110 @@ export function QuoteFollowUpClient() {
           onNotReached={(n, lsp) => void onNotReached(n, lsp)}
           onSkip={() => void onSkip()}
         />
-      ) : !allHeld ? (
-        // Nothing left to work in this scope (empty, or all worked this session).
+      ) : allHeld ? (
+        <WorkCompleteState
+          title="Teammates are working the rest."
+          body="Every quote left in this view is open with someone else right now."
+          onCheckAgain={() => void checkAgain()}
+          footerIcon={ClipboardList}
+          footerLabel="Quote follow-up"
+        />
+      ) : (
+        // Nothing left in this view: point to the next place to help.
         <div className="space-y-3">
           <WorkCompleteState
             done={workedCount > 0}
-            title={onMineAndNoneLeft ? 'No quotes of yours left to follow up.' : 'No quotes left to follow up.'}
+            title={emptyTitle}
             body={
               workedCount > 0
                 ? `You followed up on ${workedCount} ${workedCount === 1 ? 'quote' : 'quotes'}.`
-                : onMineAndNoneLeft
-                  ? 'None of your quotes are waiting.'
-                  : 'No quotes are waiting right now.'
+                : 'Nothing is waiting in this view right now.'
             }
             onCheckAgain={() => void checkAgain()}
             footerIcon={ClipboardList}
             footerLabel="Quote follow-up"
           />
-          {onMineAndNoneLeft && availableToTake > 0 && (
-            <StatusPanel tone="empty">
-              {availableToTake} {availableToTake === 1 ? 'quote has' : 'quotes have'} no owner. You can take
-              them if you want to help.
-            </StatusPanel>
-          )}
-          {onMineAndNoneLeft && counts.total > counts.mine && (
-            <WorkflowButton className="w-full justify-center" onClick={() => void switchScope('all')}>
-              See all quotes
-            </WorkflowButton>
+          {view.scope !== 'unassigned' && counts.unowned > 0 && (
+            <>
+              <StatusPanel tone="empty">
+                {counts.unowned} {counts.unowned === 1 ? 'quote has' : 'quotes have'} no owner. You can take
+                them if you want to help.
+              </StatusPanel>
+              <WorkflowButton
+                className="w-full justify-center"
+                onClick={() => void switchView({ scope: 'unassigned', ownerId: null })}
+              >
+                See unassigned quotes
+              </WorkflowButton>
+            </>
           )}
         </div>
-      ) : allHeld ? (
-        <WorkCompleteState
-          title="Teammates are working the rest."
-          body="Every quote left on this list is open with someone else right now."
-          onCheckAgain={() => void checkAgain()}
-          footerIcon={ClipboardList}
-          footerLabel="Quote follow-up"
-        />
-      ) : null}
+      )}
+    </div>
+  )
+}
+
+/**
+ * The view selector: My quotes, Unassigned, Assigned, each with its count, and,
+ * under Assigned, "Whose" to narrow to one teammate's quotes.
+ */
+function QuoteViewBar({
+  view,
+  counts,
+  owners,
+  busy,
+  onChange,
+}: {
+  view: View
+  counts: QuoteCounts
+  owners: QuoteOwnerCount[]
+  busy: boolean
+  onChange: (v: View) => void
+}) {
+  const buttons: { scope: QuoteScope; label: string; count: number }[] = [
+    { scope: 'mine', label: 'My quotes', count: counts.mine },
+    { scope: 'unassigned', label: 'Unassigned', count: counts.unowned },
+    { scope: 'assigned', label: 'Assigned', count: counts.other },
+  ]
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-3 gap-2">
+        {buttons.map((b) => (
+          <WorkflowButton
+            key={b.scope}
+            selected={view.scope === b.scope}
+            disabled={busy}
+            className="w-full justify-center"
+            onClick={() => onChange({ scope: b.scope, ownerId: null })}
+          >
+            {b.label} ({b.count})
+          </WorkflowButton>
+        ))}
+      </div>
+      {view.scope === 'assigned' && (
+        <div className="flex items-center gap-2">
+          <label htmlFor="qfu-whose" className="text-sm font-medium text-ink-secondary">
+            Whose
+          </label>
+          <select
+            id="qfu-whose"
+            value={view.ownerId ?? ''}
+            disabled={busy}
+            onChange={(e) => onChange({ scope: 'assigned', ownerId: e.target.value || null })}
+            className={cn(
+              'rounded-lg border border-surface-border-strong px-2.5 py-1.5 text-base text-ink',
+              'focus:border-brand-ring focus:outline-none focus:ring-2 focus:ring-brand-wash',
+            )}
+          >
+            <option value="">Everyone ({counts.other})</option>
+            {owners.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name} ({o.count})
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
     </div>
   )
 }
