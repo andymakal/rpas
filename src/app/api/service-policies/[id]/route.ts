@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { NextRequest } from 'next/server'
+import { titleCaseIfAllCaps } from '@/lib/fmt'
 
 /**
  * PATCH /api/service-policies/[id]
@@ -22,20 +23,35 @@ export async function PATCH(
   }
 
   const allowed = [
-    'client_name', 'policy_number', 'carrier', 'product_type', 'product_category',
+    'client_name', 'policy_number', 'carrier', 'product_type', 'registration', 'product_category',
     'issue_date', 'term_length', 'face_amount', 'death_benefit_amount',
     'cash_value_amount', 'cash_value_as_of_date', 'cost_basis',
     'annual_premium', 'premium_mode', 'pay_period', 'rate_class', 'riders',
     'insured_first_name', 'insured_last_name', 'primary_beneficiary', 'contingent_beneficiary',
     'insured_dob', 'insured_dob_year', 'insured_dob_month', 'insured_dob_precision',
     'insured_state', 'policy_termination_date',
+    'record_type', 'account_value', 'account_value_as_of',
     'coverage_status', 'sa_status', 'sa_form_sent_at', 'notes',
     'agency_id', 'agent_id', 'customer_id',
+    'owner_is_insured', 'insured_customer_id',
+    'primary_beneficiary_customer_id', 'contingent_beneficiary_customer_id',
     'type_data',
   ]
+  const NAME_TEXT = new Set([
+    'client_name', 'insured_first_name', 'insured_last_name',
+    'primary_beneficiary', 'contingent_beneficiary',
+  ])
+
   const patch: Record<string, unknown> = {}
   for (const key of allowed) {
-    if (key in body) patch[key] = body[key]
+    if (!(key in body)) continue
+    const v = body[key]
+    if (typeof v === 'string' && NAME_TEXT.has(key)) {
+      const trimmed = v.trim()
+      patch[key] = trimmed ? titleCaseIfAllCaps(trimmed.replace(/\s+/g, ' ')) : null
+    } else {
+      patch[key] = v
+    }
   }
 
   if (Object.keys(patch).length === 0) {

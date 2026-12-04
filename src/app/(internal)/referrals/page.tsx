@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { Suspense } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
@@ -69,6 +70,7 @@ export default async function ReferralsPage() {
       'appointment_set',
       'appointment_missed',
       'quoted',
+      'quote_no_contact',
       'not_interested',
       'carrier_declined',
       'client_withdrew',
@@ -97,7 +99,9 @@ export default async function ReferralsPage() {
           </Link>
         </div>
 
-        <ReferralsClient rows={rows} />
+        <Suspense fallback={null}>
+          <ReferralsClient rows={rows} />
+        </Suspense>
       </div>
     </div>
   )

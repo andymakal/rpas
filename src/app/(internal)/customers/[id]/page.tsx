@@ -95,6 +95,10 @@ export type LinkedPolicy = {
   client_name:         string
   carrier:             string
   product_type:        string | null
+  registration:        string | null
+  record_type:         string
+  account_value:       number | null
+  account_value_as_of: string | null
   face_amount:         number | null
   annual_premium:      number | null
   premium_mode:        string | null
@@ -107,6 +111,16 @@ export type LinkedPolicy = {
   primary_beneficiary: string | null
   flag_count:          number
   agencies: { name: string; display_name: string | null } | null
+}
+
+export type InsuredOnPolicy = {
+  id:              string
+  policy_number:   string
+  carrier:         string
+  product_type:    string | null
+  face_amount:     number | null
+  coverage_status: string
+  owner: { id: string; first_name: string; last_name: string } | null
 }
 
 export type LinkedServiceRequest = {
@@ -149,10 +163,14 @@ export type CustomerNote = {
 
 export default async function CustomerCardPage({
   params,
+  searchParams,
 }: {
-  params: Promise<{ id: string }>
+  params:       Promise<{ id: string }>
+  searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
-  const { id } = await params
+  const { id }     = await params
+  const sp         = await searchParams
+  const openMerge  = sp.merge === '1'
   const supabase = createAdminClient()
 
   // Fetch customer
@@ -199,14 +217,25 @@ export default async function CustomerCardPage({
   const { data: policiesRaw, error: policiesError } = await supabase
     .from('service_policies')
     .select(`
-      id, policy_number, client_name, carrier, product_type,
+      id, policy_number, client_name, carrier, product_type, registration, record_type, account_value, account_value_as_of,
       face_amount, death_benefit_amount, annual_premium, cash_value_amount, cost_basis,
       premium_mode, pay_period, issue_date, term_length, rate_class, riders,
-      insured_first_name, insured_last_name, primary_beneficiary,
+      insured_first_name, insured_last_name, primary_beneficiary, primary_beneficiary_customer_id,
       coverage_status, sa_status, sa_form_sent_at, source_case_id,
       agencies ( name, display_name )
     `)
     .eq('customer_id', id)
+    .eq('is_test', false)
+    .order('face_amount', { ascending: false, nullsFirst: false })
+
+  // Policies this customer is the insured on (but doesn't own)
+  const { data: insuredOnRaw, error: insuredOnError } = await supabase
+    .from('service_policies')
+    .select(`
+      id, policy_number, carrier, product_type, face_amount, coverage_status, source_case_id,
+      owner:customers!customer_id ( id, first_name, last_name )
+    `)
+    .eq('insured_customer_id', id)
     .eq('is_test', false)
     .order('face_amount', { ascending: false, nullsFirst: false })
 
@@ -219,21 +248,30 @@ export default async function CustomerCardPage({
   if (policiesError) {
     throw new Error(`Customer detail failed to load (policies): ${policiesError.message}`)
   }
+  if (insuredOnError) {
+    throw new Error(`Customer detail failed to load (insured-on policies): ${insuredOnError.message}`)
+  }
 
   // Placed cases that don't have a service_policies record yet —
   // shown in the Policies section as pending entries so the user knows to add the policy number.
-  const policiedCaseIds = new Set(
-    (policiesRaw ?? [])
+  const policiedCaseIds = new Set([
+    ...(policiesRaw ?? [])
       .map(p => (p as { source_case_id?: string | null }).source_case_id)
-      .filter((x): x is string => Boolean(x))
-  )
+      .filter((x): x is string => Boolean(x)),
+    ...(insuredOnRaw ?? [])
+      .map(p => (p as { source_case_id?: string | null }).source_case_id)
+      .filter((x): x is string => Boolean(x)),
+  ])
   // Also clear the amber row when a service_policy with the same policy number already exists
   // (covers policies added manually via the Add form, which don't set source_case_id).
-  const policiedNumbers = new Set(
-    (policiesRaw ?? [])
+  const policiedNumbers = new Set([
+    ...(policiesRaw ?? [])
       .map(p => p.policy_number?.trim().toUpperCase())
-      .filter((x): x is string => Boolean(x))
-  )
+      .filter((x): x is string => Boolean(x)),
+    ...(insuredOnRaw ?? [])
+      .map(p => p.policy_number?.trim().toUpperCase())
+      .filter((x): x is string => Boolean(x)),
+  ])
   const pendingCasePolicies = ((cases ?? []) as unknown as LinkedCase[])
     .filter(c =>
       (c.internal_status === 'placed' || Boolean(c.placed_at)) &&
@@ -252,6 +290,10 @@ export default async function CustomerCardPage({
     client_name:     p.client_name,
     carrier:         p.carrier,
     product_type:    p.product_type,
+    registration:        (p as unknown as Record<string, unknown>).registration as string | null ?? null,
+    record_type:         ((p as unknown as Record<string, unknown>).record_type as string | null) ?? 'policy',
+    account_value:       (p as unknown as Record<string, unknown>).account_value as number | null ?? null,
+    account_value_as_of: (p as unknown as Record<string, unknown>).account_value_as_of as string | null ?? null,
     face_amount:         p.face_amount,
     annual_premium:      p.annual_premium,
     premium_mode:        (p as unknown as Record<string, unknown>).premium_mode as string | null ?? null,
@@ -267,6 +309,23 @@ export default async function CustomerCardPage({
       : generateFlags(p as unknown as Parameters<typeof generateFlags>[0]).length,
     agencies:        (Array.isArray(p.agencies) ? p.agencies[0] : p.agencies) as { name: string; display_name: string | null } | null,
   }))
+
+  const insuredOnPolicies: InsuredOnPolicy[] = (insuredOnRaw ?? []).map(p => {
+    const raw = p as unknown as Record<string, unknown>
+    const ownerRaw = raw.owner
+    const owner = ownerRaw && typeof ownerRaw === 'object' && !Array.isArray(ownerRaw)
+      ? ownerRaw as { id: string; first_name: string; last_name: string }
+      : Array.isArray(ownerRaw) ? (ownerRaw[0] as { id: string; first_name: string; last_name: string } | undefined) ?? null : null
+    return {
+      id:              p.id,
+      policy_number:   p.policy_number,
+      carrier:         p.carrier,
+      product_type:    p.product_type,
+      face_amount:     p.face_amount,
+      coverage_status: p.coverage_status ?? 'Active',
+      owner,
+    }
+  })
 
   const caseIds = (cases ?? []).map(c => c.id)
   let caseHistory: CaseStatusHistoryEntry[] = []
@@ -429,6 +488,7 @@ export default async function CustomerCardPage({
       customer={customer as unknown as CustomerDetail}
       cases={(cases ?? []) as unknown as LinkedCase[]}
       policies={policies}
+      insuredOnPolicies={insuredOnPolicies}
       pendingCasePolicies={pendingCasePolicies}
       serviceRequests={serviceRequests}
       policyReviews={policyReviews}
@@ -440,6 +500,7 @@ export default async function CustomerCardPage({
       onboarding={onboarding}
       researchAgainProjectId={researchAgainPid}
       rateClasses={(rateClassResult.data ?? []) as { id: string; name: string }[]}
+      openMerge={openMerge}
     />
   )
 }

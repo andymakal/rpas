@@ -500,7 +500,11 @@ function PrioritiesColumn({
    * priority, so the Project / Work type filters never hide it. */
   quotes: ActivityGroup | null
 }) {
-  const quoteCount = quotes ? quotes.ownedCount + quotes.availableCount : 0
+  // The quotes this person can work: their own and the unassigned ones, plus
+  // teammates' quotes for support staff (routed to help with anyone's).
+  const quoteCount = quotes
+    ? quotes.ownedCount + quotes.availableCount + (quotes.routedAs === 'support' ? quotes.claimedByOthersCount : 0)
+    : 0
   // Genuine commitments the system DOES record today: date-only promised
   // callbacks that have come due. Keyed off dueCount, NOT off the band: a due
   // callback on a focus-elevated activity is classified by ZEN into the `focus`

@@ -1,8 +1,8 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { Search, ChevronUp, ChevronDown, CalendarClock, AlertTriangle, Flame } from 'lucide-react'
+import { useRouter, useSearchParams, usePathname } from 'next/navigation'
+import { Search, ChevronUp, ChevronDown, CalendarClock, AlertTriangle, Flame, PhoneOff } from 'lucide-react'
 import type { CaseRow, StageTranslation } from './page'
 import { fmtDate, fmtDateShort } from '@/lib/fmt'
 import { setNavList } from '@/lib/nav-list'
@@ -82,23 +82,40 @@ function StatusBadge({ translation, internal_status }: { translation: StageTrans
 type SortKey = 'client' | 'date' | 'touches' | 'stale' | 'followup'
 
 export function ReferralsClient({ rows }: { rows: CaseRow[] }) {
-  const router = useRouter()
+  const router      = useRouter()
+  const pathname    = usePathname()
+  const sp          = useSearchParams()
+
   const [search, setSearch]             = useState('')
-  const [tab, setTab]                   = useState<'active' | 'all' | 'closed'>('active')
-  const [statusFilter, setStatusFilter] = useState('')
-  const [agencyFilter, setAgencyFilter] = useState('')
-  const [sourceFilter, setSourceFilter] = useState('')
-  const [sortKey, setSortKey]           = useState<SortKey>('date')
-  const [sortDir, setSortDir]           = useState<'desc' | 'asc'>('desc')
-  const [showStalled, setShowStalled]   = useState(false)
+  const [tab, setTab]                   = useState<'active' | 'all' | 'closed'>(
+    (sp.get('tab') as 'active' | 'all' | 'closed') ?? 'active'
+  )
+  const [statusFilter, setStatusFilter] = useState(sp.get('status') ?? '')
+  const [agencyFilter, setAgencyFilter] = useState(sp.get('agency') ?? '')
+  const [sourceFilter, setSourceFilter] = useState(sp.get('source') ?? '')
+  const [sortKey, setSortKey]           = useState<SortKey>((sp.get('sort') as SortKey) ?? 'date')
+  const [sortDir, setSortDir]           = useState<'desc' | 'asc'>((sp.get('dir') as 'desc' | 'asc') ?? 'desc')
+  const [showStalled,       setShowStalled]       = useState(sp.get('stalled') === '1')
+  const [showQuoteFollowUp, setShowQuoteFollowUp] = useState(sp.get('quotefu') === '1')
+
+  function pushParams(updates: Record<string, string>) {
+    const p = new URLSearchParams(sp.toString())
+    for (const [k, v] of Object.entries(updates)) {
+      if (v) p.set(k, v); else p.delete(k)
+    }
+    router.replace(`${pathname}?${p.toString()}`, { scroll: false })
+  }
 
   function handleSort(key: SortKey) {
     if (sortKey === key) {
-      setSortDir(d => d === 'desc' ? 'asc' : 'desc')
+      const newDir = sortDir === 'desc' ? 'asc' : 'desc'
+      setSortDir(newDir)
+      pushParams({ sort: key, dir: newDir })
     } else {
+      const newDir = key === 'client' || key === 'touches' || key === 'stale' || key === 'followup' ? 'asc' : 'desc'
       setSortKey(key)
-      // Default sort direction per key
-      setSortDir(key === 'client' || key === 'touches' || key === 'stale' || key === 'followup' ? 'asc' : 'desc')
+      setSortDir(newDir)
+      pushParams({ sort: key, dir: newDir })
     }
   }
 
@@ -165,6 +182,15 @@ export function ReferralsClient({ rows }: { rows: CaseRow[] }) {
       )
     }
 
+    if (showQuoteFollowUp) {
+      const today = new Date().toISOString().slice(0, 10)
+      list = list.filter(r =>
+        (r.internal_status === 'quoted' || r.internal_status === 'quote_no_contact') &&
+        r.follow_up_date != null &&
+        r.follow_up_date <= today
+      )
+    }
+
     list = [...list].sort((a, b) => {
       let diff = 0
       if (sortKey === 'client') {
@@ -190,7 +216,7 @@ export function ReferralsClient({ rows }: { rows: CaseRow[] }) {
     })
 
     return list
-  }, [rows, tab, statusFilter, agencyFilter, sourceFilter, search, sortKey, sortDir, showStalled])
+  }, [rows, tab, statusFilter, agencyFilter, sourceFilter, search, sortKey, sortDir, showStalled, showQuoteFollowUp])
 
   const activeCount = rows.filter(r => r.stage_translations?.is_active_case === true).length
 
@@ -200,6 +226,15 @@ export function ReferralsClient({ rows }: { rows: CaseRow[] }) {
       (r.last_contact_at === null || daysAgo(r.last_contact_at) >= 30)
     ).length
   , [rows])
+
+  const quoteFollowUpCount = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10)
+    return rows.filter(r =>
+      (r.internal_status === 'quoted' || r.internal_status === 'quote_no_contact') &&
+      r.follow_up_date != null &&
+      r.follow_up_date <= today
+    ).length
+  }, [rows])
 
   const tabs: { key: typeof tab; label: string }[] = [
     { key: 'active', label: `Active (${activeCount})` },
@@ -224,7 +259,7 @@ export function ReferralsClient({ rows }: { rows: CaseRow[] }) {
             {tabs.map(t => (
               <button
                 key={t.key}
-                onClick={() => { setTab(t.key); setStatusFilter(''); setAgencyFilter(''); setSourceFilter('') }}
+                onClick={() => { setTab(t.key); setStatusFilter(''); setAgencyFilter(''); setSourceFilter(''); pushParams({ tab: t.key, status: '', agency: '', source: '' }) }}
                 className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
                   tab === t.key
                     ? 'bg-slate-700 text-white'
@@ -239,7 +274,8 @@ export function ReferralsClient({ rows }: { rows: CaseRow[] }) {
             onClick={() => {
               const next = !showStalled
               setShowStalled(next)
-              if (next) { setSortKey('stale'); setSortDir('asc') }
+              if (next) { setSortKey('stale'); setSortDir('asc'); pushParams({ stalled: '1', sort: 'stale', dir: 'asc' }) }
+              else { pushParams({ stalled: '' }) }
             }}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors ${
               showStalled
@@ -250,13 +286,29 @@ export function ReferralsClient({ rows }: { rows: CaseRow[] }) {
             <AlertTriangle className="w-3.5 h-3.5" />
             Stalled ({stalledCount})
           </button>
+          <button
+            onClick={() => {
+              const next = !showQuoteFollowUp
+              setShowQuoteFollowUp(next)
+              if (next) { setSortKey('followup'); setSortDir('asc'); pushParams({ quotefu: '1', sort: 'followup', dir: 'asc' }) }
+              else { pushParams({ quotefu: '' }) }
+            }}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors ${
+              showQuoteFollowUp
+                ? 'bg-orange-900/50 text-orange-300 border-orange-800'
+                : 'text-slate-400 border-slate-700 hover:text-slate-200 hover:border-slate-600'
+            }`}
+          >
+            <PhoneOff className="w-3.5 h-3.5" />
+            Quote Follow-ups ({quoteFollowUpCount})
+          </button>
         </div>
 
         {/* Filters */}
         <div className="flex items-center gap-2 flex-wrap">
           <select
             value={sourceFilter}
-            onChange={e => setSourceFilter(e.target.value)}
+            onChange={e => { setSourceFilter(e.target.value); pushParams({ source: e.target.value }) }}
             className="bg-slate-800 border border-slate-700 text-slate-200 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-slate-500"
           >
             <option value="">All sources</option>
@@ -271,7 +323,7 @@ export function ReferralsClient({ rows }: { rows: CaseRow[] }) {
 
           <select
             value={agencyFilter}
-            onChange={e => setAgencyFilter(e.target.value)}
+            onChange={e => { setAgencyFilter(e.target.value); pushParams({ agency: e.target.value }) }}
             className="bg-slate-800 border border-slate-700 text-slate-200 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-slate-500"
           >
             <option value="">All agencies</option>
@@ -282,7 +334,7 @@ export function ReferralsClient({ rows }: { rows: CaseRow[] }) {
 
           <select
             value={statusFilter}
-            onChange={e => setStatusFilter(e.target.value)}
+            onChange={e => { setStatusFilter(e.target.value); pushParams({ status: e.target.value }) }}
             className="bg-slate-800 border border-slate-700 text-slate-200 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-slate-500"
           >
             <option value="">All statuses</option>
@@ -353,13 +405,19 @@ export function ReferralsClient({ rows }: { rows: CaseRow[] }) {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((r, i) => (
+              {filtered.map((r, i) => {
+                const today = new Date().toISOString().slice(0, 10)
+                const isQuoteFollowUpDue =
+                  (r.internal_status === 'quoted' || r.internal_status === 'quote_no_contact') &&
+                  r.follow_up_date != null &&
+                  r.follow_up_date <= today
+                return (
                 <tr
                   key={r.id}
                   onClick={() => { setNavList(filtered.map(x => x.id)); router.push(`/referrals/${r.id}`) }}
                   className={`cursor-pointer transition-colors hover:bg-slate-800/40 ${
                     i < filtered.length - 1 ? 'border-b border-slate-800/50' : ''
-                  }`}
+                  } ${isQuoteFollowUpDue ? 'border-l-2 border-l-orange-500' : ''}`}
                 >
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
@@ -445,7 +503,8 @@ export function ReferralsClient({ rows }: { rows: CaseRow[] }) {
                     )}
                   </td>
                 </tr>
-              ))}
+                )
+              })}
             </tbody>
           </table>
         )}

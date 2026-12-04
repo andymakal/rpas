@@ -580,6 +580,10 @@ export function ReferralEditClient({
   )
   const [quotedCarrier,      setQuotedCarrier]      = useState(referral.quoted_carrier      ?? '')
   const [quotedProductType,  setQuotedProductType]  = useState(referral.quoted_product_type ?? '')
+  const [quotedModalPremium, setQuotedModalPremium] = useState(
+    referral.annual_premium ? String(referral.annual_premium) : ''
+  )
+  const [quoteNotes,         setQuoteNotes]         = useState(referral.quote_notes ?? '')
 
   // ── Close as existing service (no new SR needed) ──────────────
   const [closingSr, setClosingSr] = useState(false)
@@ -616,9 +620,9 @@ export function ReferralEditClient({
   // ── LSP editing ────────────────────────────────────────────────
   const [editingLsp,      setEditingLsp]      = useState(false)
   const [selectedAgentId, setSelectedAgentId] = useState(referral.agent_id ?? '')
-  const [lspFirstName,    setLspFirstName]    = useState(referral.agents?.first_name ?? '')
-  const [lspLastName,     setLspLastName]     = useState(referral.agents?.last_name  ?? '')
-  const [lspEmail,        setLspEmail]        = useState(referral.agents?.email      ?? '')
+  const [lspFirstName,    setLspFirstName]    = useState(referral.agents?.first_name ?? referral.lsp_name?.split(' ')[0] ?? '')
+  const [lspLastName,     setLspLastName]     = useState(referral.agents?.last_name  ?? referral.lsp_name?.split(' ').slice(1).join(' ') ?? '')
+  const [lspEmail,        setLspEmail]        = useState(referral.agents?.email      ?? referral.lsp_email ?? '')
   const [lspSaving,       setLspSaving]       = useState(false)
   const [lspMsg,          setLspMsg]          = useState<{ ok: boolean; text: string } | null>(null)
 
@@ -635,7 +639,24 @@ export function ReferralEditClient({
   const showProducerDropdown    = PRODUCER_STATUSES.has(status)
   const showRewarmEmail         = status === 'lsp_contact_needed'
   const showApptDate            = APPT_STATUSES.has(status)
-  const showFaceAmountInput     = status === 'quoted'
+  const showFaceAmountInput     = status === 'quoted' || status === 'quote_no_contact' || status === 'lsp_contact_needed'
+
+  // Referrals → Cases gate: Quote Info (DOB, gender, tobacco) + Quote Details (carrier, product type, face amount, modal premium) must all be filled
+  const quoteInfoComplete =
+    !!referral.customers?.date_of_birth &&
+    !!referral.customers?.gender &&
+    !!referral.customers?.tobacco_use
+  const quoteDetailsComplete =
+    !!quotedCarrier.trim() &&
+    !!quotedProductType.trim() &&
+    !!quotedFaceAmount.trim() &&
+    !!quotedModalPremium.trim()
+  const canSubmitApp = quoteInfoComplete && quoteDetailsComplete
+  const submitBlockReason = !quoteInfoComplete
+    ? 'Quote Info incomplete — DOB, gender, and tobacco use are required'
+    : !quoteDetailsComplete
+    ? 'Quote Details incomplete — carrier, product type, face amount, and modal premium are required'
+    : null
 
   // Filter lost reasons by pipeline stage: triage-side cases see triage+both;
   // producer-side cases see producer+both.
@@ -660,7 +681,7 @@ export function ReferralEditClient({
     )
   )
   const [displayAgent, setDisplayAgent] = useState(
-    referral.agents ? `${referral.agents.first_name} ${referral.agents.last_name}` : null
+    referral.agents ? `${referral.agents.first_name} ${referral.agents.last_name}` : (referral.lsp_name ?? null)
   )
 
   const agencyName     = displayAgencyName
@@ -721,13 +742,18 @@ export function ReferralEditClient({
     body.lost_reason_id = (status === 'not_interested' && lostReasonId)
       ? lostReasonId
       : null
-    if (status === 'quoted') {
+    if (status === 'quoted' || status === 'quote_no_contact' || status === 'lsp_contact_needed') {
       if (quotedCarrier.trim())     body.quoted_carrier      = quotedCarrier.trim()
       if (quotedProductType.trim()) body.quoted_product_type = quotedProductType.trim()
       if (quotedFaceAmount.trim()) {
         const amt = parseFloat(quotedFaceAmount.replace(/[^0-9.]/g, ''))
         if (!isNaN(amt) && amt > 0) body.face_amount = amt
       }
+      if (quotedModalPremium.trim()) {
+        const prem = parseFloat(quotedModalPremium.replace(/[^0-9.]/g, ''))
+        if (!isNaN(prem) && prem > 0) body.annual_premium = prem
+      }
+      body.quote_notes = quoteNotes.trim() || null
     }
     try {
       const res = await fetch(`/api/cases/${referral.id}`, {
@@ -1081,13 +1107,13 @@ export function ReferralEditClient({
       {/* Header */}
       <div className="mb-6">
         <div className="flex items-center justify-between mb-4">
-          <Link
-            href={isFromTriage ? '/triage' : '/referrals'}
+          <button
+            onClick={() => router.back()}
             className="inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-slate-200 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
-            {isFromTriage ? 'Back to Triage' : 'Back to Referrals'}
-          </Link>
+            Back
+          </button>
           {total > 0 && (
             <div className="flex items-center gap-1">
               <button onClick={() => router.push(`/referrals/${prevId}`)} disabled={!prevId}
@@ -1915,11 +1941,18 @@ export function ReferralEditClient({
                 </div>
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 {displayAgent
-                  ? <p className="text-slate-200 text-sm font-medium">{displayAgent}</p>
+                  ? <>
+                      <p className="text-slate-200 text-sm font-medium">{displayAgent}</p>
+                      {!referral.agents && referral.lsp_name && (
+                        <p className="text-xs text-amber-500/80">Intake name — not yet linked to an agent record</p>
+                      )}
+                    </>
                   : <p className="text-slate-500 text-sm italic">No LSP assigned</p>}
-                {referral.agents?.email && <p className="text-xs text-slate-500">{referral.agents.email}</p>}
+                {(referral.agents?.email ?? referral.lsp_email) && (
+                  <p className="text-xs text-slate-500">{referral.agents?.email ?? referral.lsp_email}</p>
+                )}
                 {lspMsg && <p className={`text-xs ${lspMsg.ok ? 'text-emerald-400' : 'text-red-400'}`}>{lspMsg.text}</p>}
               </div>
             )}
@@ -2251,15 +2284,15 @@ export function ReferralEditClient({
               </div>
             )}
 
-            {/* Carrier / Product / Face Amount — shown when Quote Provided is selected */}
+            {/* Quote Details — shown when Quote Provided (or follow-up statuses) */}
             {showFaceAmountInput && (
               <div className="space-y-3 rounded-lg border border-slate-700/60 bg-slate-800/30 p-3">
-                <p className="text-xs font-medium text-slate-400">Quote details <span className="text-slate-600 font-normal">(all optional)</span></p>
+                <p className="text-xs font-medium text-slate-400">Quote details</p>
 
                 {/* Carrier + Product type */}
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-xs text-slate-500 mb-1">Carrier</label>
+                    <label className="block text-xs text-slate-500 mb-1">Carrier <span className="text-red-500">*</span></label>
                     <select
                       value={quotedCarrier}
                       onChange={e => setQuotedCarrier(e.target.value)}
@@ -2270,7 +2303,7 @@ export function ReferralEditClient({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs text-slate-500 mb-1">Product type</label>
+                    <label className="block text-xs text-slate-500 mb-1">Product type <span className="text-red-500">*</span></label>
                     <select
                       value={quotedProductType}
                       onChange={e => setQuotedProductType(e.target.value)}
@@ -2282,21 +2315,50 @@ export function ReferralEditClient({
                   </div>
                 </div>
 
-                {/* Face amount */}
-                <div>
-                  <label className="block text-xs text-slate-500 mb-1">Face amount</label>
-                  <div className="relative">
-                    <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500 pointer-events-none" />
-                    <input
-                      type="number"
-                      min="0"
-                      step="1000"
-                      value={quotedFaceAmount}
-                      onChange={e => setQuotedFaceAmount(e.target.value)}
-                      placeholder="e.g. 500000"
-                      className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg pl-9 pr-3 py-2 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 placeholder-slate-600"
-                    />
+                {/* Face amount + Modal premium */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs text-slate-500 mb-1">Face amount <span className="text-red-500">*</span></label>
+                    <div className="relative">
+                      <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500 pointer-events-none" />
+                      <input
+                        type="number"
+                        min="0"
+                        step="1000"
+                        value={quotedFaceAmount}
+                        onChange={e => setQuotedFaceAmount(e.target.value)}
+                        placeholder="e.g. 500000"
+                        className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg pl-9 pr-3 py-2 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 placeholder-slate-600"
+                      />
+                    </div>
                   </div>
+                  <div>
+                    <label className="block text-xs text-slate-500 mb-1">Modal premium <span className="text-red-500">*</span></label>
+                    <div className="relative">
+                      <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500 pointer-events-none" />
+                      <input
+                        type="number"
+                        min="0"
+                        step="1"
+                        value={quotedModalPremium}
+                        onChange={e => setQuotedModalPremium(e.target.value)}
+                        placeholder="e.g. 125"
+                        className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg pl-9 pr-3 py-2 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 placeholder-slate-600"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Notes */}
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">Notes</label>
+                  <textarea
+                    value={quoteNotes}
+                    onChange={e => setQuoteNotes(e.target.value)}
+                    rows={3}
+                    placeholder="Options quoted, reasons for recommendation, carrier considerations…"
+                    className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 placeholder-slate-600 resize-none"
+                  />
                 </div>
               </div>
             )}
@@ -2422,26 +2484,179 @@ export function ReferralEditClient({
             </div>
           </div>
 
+          {/* 3 — Quote Info */}
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-medium text-slate-400 uppercase tracking-wide">Quote Info</h2>
+              <button onClick={() => { setEditingQuoteInfo(o => !o); setContactMsg(null) }}
+                className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-300 transition-colors">
+                <Pencil className="w-3 h-3" /> Edit
+              </button>
+            </div>
+
+            {editingQuoteInfo ? (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <EditField label="Date of Birth" value={cDob} onChange={v => setCDob(formatDobInput(v))} placeholder="MM/DD/YYYY" />
+                  <div>
+                    <label className="block text-xs text-slate-500 mb-1">Gender</label>
+                    <select value={cGender} onChange={e => setCGender(e.target.value)}
+                      className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500">
+                      <option value="">Select</option>
+                      <option value="male">Male</option>
+                      <option value="female">Female</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs text-slate-500 mb-1">Marital Status</label>
+                    <select value={cMarital} onChange={e => setCMarital(e.target.value)}
+                      className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500">
+                      <option value="">Select</option>
+                      <option value="single">Single</option>
+                      <option value="married">Married</option>
+                      <option value="divorced">Divorced</option>
+                      <option value="widowed">Widowed</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-500 mb-1">Tobacco / Nicotine</label>
+                    <select value={cTobacco} onChange={e => setCTobacco(e.target.value)}
+                      className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500">
+                      <option value="">Select</option>
+                      <option value="none">None</option>
+                      <option value="cigarettes">Cigarettes</option>
+                      <option value="cigars">Cigars</option>
+                      <option value="vaping">Vaping / E-Cig</option>
+                      <option value="chewing">Chewing / Dip</option>
+                      <option value="nicotine_replacement">Nicotine Replacement</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <EditField label="Height (ft)" value={cHeightFt} onChange={setCHeightFt} type="number" placeholder="5" />
+                  <EditField label="Height (in)" value={cHeightIn} onChange={setCHeightIn} type="number" placeholder="10" />
+                  <EditField label="Weight (lbs)" value={cWeight}  onChange={setCWeight}   type="number" placeholder="175" />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">Health Notes</label>
+                  <textarea value={cHealthNotes} onChange={e => setCHealthNotes(e.target.value)} rows={3}
+                    placeholder="Medications, conditions, surgeries, anything relevant to underwriting…"
+                    className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 placeholder-slate-600 resize-none" />
+                </div>
+                {contactMsg && (
+                  <p className={`text-xs ${contactMsg.ok ? 'text-emerald-400' : 'text-red-400'}`}>{contactMsg.text}</p>
+                )}
+                <div className="flex items-center gap-2 pt-1">
+                  <button onClick={handleSaveContact} disabled={contactSaving}
+                    className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                    style={{ backgroundColor: '#1F3864' }}>
+                    <Check className="w-3.5 h-3.5" /> {contactSaving ? 'Saving…' : 'Save'}
+                  </button>
+                  <button onClick={() => { setEditingQuoteInfo(false); setContactMsg(null) }}
+                    className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-200">
+                    <X className="w-3.5 h-3.5" /> Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                  <QuoteRow label="DOB"     value={cDob    ? fmt(dobToIso(cDob)) : '—'} />
+                  <QuoteRow label="Gender"  value={cGender  ? cGender.charAt(0).toUpperCase()  + cGender.slice(1)  : '—'} />
+                  <QuoteRow label="Marital" value={cMarital ? cMarital.charAt(0).toUpperCase() + cMarital.slice(1) : '—'} />
+                  <QuoteRow label="Tobacco" value={cTobacco ? (TOBACCO_LABELS[cTobacco] ?? cTobacco) : '—'} />
+                  <QuoteRow label="Height"  value={(cHeightFt || cHeightIn) ? `${cHeightFt || '?'}′ ${cHeightIn || '0'}″` : '—'} />
+                  <QuoteRow label="Weight"  value={cWeight ? `${cWeight} lbs` : '—'} />
+                </div>
+                {cHealthNotes ? (
+                  <div className="pt-1 border-t border-slate-800">
+                    <p className="text-xs text-slate-500 mb-1">Health Notes</p>
+                    <p className="text-sm text-slate-300 whitespace-pre-wrap leading-relaxed">{cHealthNotes}</p>
+                  </div>
+                ) : (
+                  <button onClick={() => setEditingQuoteInfo(true)}
+                    className="text-xs text-slate-600 hover:text-slate-400 italic transition-colors">
+                    No health notes yet — add them
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+
+          {/* Quote Follow-Up — quoted */}
+          {referral.internal_status === 'quoted' && (() => {
+            const todayStr = new Date().toISOString().slice(0, 10)
+            const followUpDue = !!(referral.follow_up_date && referral.follow_up_date <= todayStr)
+            const daysOverdue = referral.follow_up_date
+              ? Math.floor((new Date(todayStr).getTime() - new Date(referral.follow_up_date).getTime()) / 86_400_000)
+              : 0
+            return (
+              <div className={`rounded-xl border p-5 space-y-3 ${followUpDue ? 'border-amber-700/60 bg-amber-950/30' : 'border-blue-800/40 bg-blue-950/20'}`}>
+                <div className="flex items-center gap-2">
+                  <Mail className={`w-4 h-4 ${followUpDue ? 'text-amber-400' : 'text-blue-400'}`} />
+                  <h2 className={`text-sm font-semibold ${followUpDue ? 'text-amber-300' : 'text-blue-300'}`}>Send Quote Follow-Up</h2>
+                  {followUpDue && (
+                    <span className="ml-auto text-xs font-medium text-amber-400">
+                      {daysOverdue === 0 ? 'Due today' : `${daysOverdue}d overdue`}
+                    </span>
+                  )}
+                </div>
+                <p className={`text-xs leading-relaxed ${followUpDue ? 'text-amber-300/80' : 'text-slate-400'}`}>
+                  {followUpDue
+                    ? `Time to check back in with ${cFirstName}${daysOverdue > 0 ? ` — it's been ${daysOverdue} day${daysOverdue !== 1 ? 's' : ''} since the quote` : ''}.`
+                    : `Check in with ${cFirstName} after the quote.`
+                  }
+                </p>
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">Your name</label>
+                  <input value={emailSenderName} onChange={e => setEmailSenderName(e.target.value)}
+                    placeholder="Dulce"
+                    className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 placeholder-slate-600" />
+                </div>
+                <a href={buildMailto(
+                    referral.customers?.email,
+                    TEMPLATES.quote_followup.subject,
+                    interpolate(TEMPLATES.quote_followup.body, {
+                      first_name:  cFirstName,
+                      sender_name: emailSenderName || '{sender_name}',
+                    })
+                  )}
+                  className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${referral.customers?.email ? followUpDue ? 'text-white bg-amber-700 hover:bg-amber-600' : 'text-white bg-blue-700 hover:bg-blue-600' : 'text-slate-500 bg-slate-800 cursor-not-allowed pointer-events-none'}`}
+                onClick={() => logEmailTouch(referral.id)}>
+                  <Mail className="w-3.5 h-3.5" />
+                  {referral.customers?.email ? 'Open in Outlook' : 'No client email on file'}
+                </a>
+              </div>
+            )
+          })()}
+
           {/* 2 — Application Bridge */}
           {referral.stage_translations?.tier === 1 && (
-            <div className="rounded-xl border border-emerald-800/40 bg-emerald-950/20 p-5 space-y-3">
+            <div className={`rounded-xl border p-5 space-y-3 ${canSubmitApp ? 'border-emerald-800/40 bg-emerald-950/20' : 'border-slate-700/40 bg-slate-800/20'}`}>
               <div className="flex items-center gap-2">
-                <Send className="w-4 h-4 text-emerald-400" />
-                <h2 className="text-sm font-semibold text-emerald-300">Ready to Apply?</h2>
+                <Send className={`w-4 h-4 ${canSubmitApp ? 'text-emerald-400' : 'text-slate-500'}`} />
+                <h2 className={`text-sm font-semibold ${canSubmitApp ? 'text-emerald-300' : 'text-slate-400'}`}>Ready to Apply?</h2>
               </div>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                When the client is ready to move forward with a life insurance application,
-                use this to hand off to case management.
-                The record moves to the{' '}
-                <span className="text-slate-300 font-medium">Cases</span> pipeline.
-              </p>
+              {submitBlockReason ? (
+                <p className="text-xs text-amber-500/80">{submitBlockReason}</p>
+              ) : (
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  When the client is ready to move forward with a life insurance application,
+                  use this to hand off to case management.
+                  The record moves to the{' '}
+                  <span className="text-slate-300 font-medium">Cases</span> pipeline.
+                </p>
+              )}
               {submitMsg && (
                 <p className={`text-xs ${submitMsg.ok ? 'text-emerald-400' : 'text-red-400'}`}>{submitMsg.text}</p>
               )}
               <button
                 onClick={handleSubmitApp}
-                disabled={submitting}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-600 transition-colors disabled:opacity-50"
+                disabled={submitting || !canSubmitApp}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Send className="w-4 h-4" />
                 {submitting ? 'Submitting…' : 'Application Submitted'}
@@ -2629,154 +2844,6 @@ export function ReferralEditClient({
             )
           })()}
 
-          {/* Quote Follow-Up — quoted */}
-          {referral.internal_status === 'quoted' && (() => {
-            const todayStr = new Date().toISOString().slice(0, 10)
-            const followUpDue = !!(referral.follow_up_date && referral.follow_up_date <= todayStr)
-            const daysOverdue = referral.follow_up_date
-              ? Math.floor((new Date(todayStr).getTime() - new Date(referral.follow_up_date).getTime()) / 86_400_000)
-              : 0
-            return (
-              <div className={`rounded-xl border p-5 space-y-3 ${followUpDue ? 'border-amber-700/60 bg-amber-950/30' : 'border-blue-800/40 bg-blue-950/20'}`}>
-                <div className="flex items-center gap-2">
-                  <Mail className={`w-4 h-4 ${followUpDue ? 'text-amber-400' : 'text-blue-400'}`} />
-                  <h2 className={`text-sm font-semibold ${followUpDue ? 'text-amber-300' : 'text-blue-300'}`}>Send Quote Follow-Up</h2>
-                  {followUpDue && (
-                    <span className="ml-auto text-xs font-medium text-amber-400">
-                      {daysOverdue === 0 ? 'Due today' : `${daysOverdue}d overdue`}
-                    </span>
-                  )}
-                </div>
-                <p className={`text-xs leading-relaxed ${followUpDue ? 'text-amber-300/80' : 'text-slate-400'}`}>
-                  {followUpDue
-                    ? `Time to check back in with ${cFirstName}${daysOverdue > 0 ? ` — it's been ${daysOverdue} day${daysOverdue !== 1 ? 's' : ''} since the quote` : ''}.`
-                    : `Check in with ${cFirstName} after the quote.`
-                  }
-                </p>
-                <div>
-                  <label className="block text-xs text-slate-500 mb-1">Your name</label>
-                  <input value={emailSenderName} onChange={e => setEmailSenderName(e.target.value)}
-                    placeholder="Dulce"
-                    className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 placeholder-slate-600" />
-                </div>
-                <a href={buildMailto(
-                    referral.customers?.email,
-                    TEMPLATES.quote_followup.subject,
-                    interpolate(TEMPLATES.quote_followup.body, {
-                      first_name:  cFirstName,
-                      sender_name: emailSenderName || '{sender_name}',
-                    })
-                  )}
-                  className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${referral.customers?.email ? followUpDue ? 'text-white bg-amber-700 hover:bg-amber-600' : 'text-white bg-blue-700 hover:bg-blue-600' : 'text-slate-500 bg-slate-800 cursor-not-allowed pointer-events-none'}`}
-                onClick={() => logEmailTouch(referral.id)}>
-                  <Mail className="w-3.5 h-3.5" />
-                  {referral.customers?.email ? 'Open in Outlook' : 'No client email on file'}
-                </a>
-              </div>
-            )
-          })()}
-
-          {/* 3 — Quote Info */}
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xs font-medium text-slate-400 uppercase tracking-wide">Quote Info</h2>
-              <button onClick={() => { setEditingQuoteInfo(o => !o); setContactMsg(null) }}
-                className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-300 transition-colors">
-                <Pencil className="w-3 h-3" /> Edit
-              </button>
-            </div>
-
-            {editingQuoteInfo ? (
-              <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-2">
-                  <EditField label="Date of Birth" value={cDob} onChange={v => setCDob(formatDobInput(v))} placeholder="MM/DD/YYYY" />
-                  <div>
-                    <label className="block text-xs text-slate-500 mb-1">Gender</label>
-                    <select value={cGender} onChange={e => setCGender(e.target.value)}
-                      className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500">
-                      <option value="">Select</option>
-                      <option value="male">Male</option>
-                      <option value="female">Female</option>
-                      <option value="other">Other</option>
-                    </select>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-xs text-slate-500 mb-1">Marital Status</label>
-                    <select value={cMarital} onChange={e => setCMarital(e.target.value)}
-                      className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500">
-                      <option value="">Select</option>
-                      <option value="single">Single</option>
-                      <option value="married">Married</option>
-                      <option value="divorced">Divorced</option>
-                      <option value="widowed">Widowed</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs text-slate-500 mb-1">Tobacco / Nicotine</label>
-                    <select value={cTobacco} onChange={e => setCTobacco(e.target.value)}
-                      className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500">
-                      <option value="">Select</option>
-                      <option value="none">None</option>
-                      <option value="cigarettes">Cigarettes</option>
-                      <option value="cigars">Cigars</option>
-                      <option value="vaping">Vaping / E-Cig</option>
-                      <option value="chewing">Chewing / Dip</option>
-                      <option value="nicotine_replacement">Nicotine Replacement</option>
-                    </select>
-                  </div>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <EditField label="Height (ft)" value={cHeightFt} onChange={setCHeightFt} type="number" placeholder="5" />
-                  <EditField label="Height (in)" value={cHeightIn} onChange={setCHeightIn} type="number" placeholder="10" />
-                  <EditField label="Weight (lbs)" value={cWeight}  onChange={setCWeight}   type="number" placeholder="175" />
-                </div>
-                <div>
-                  <label className="block text-xs text-slate-500 mb-1">Health Notes</label>
-                  <textarea value={cHealthNotes} onChange={e => setCHealthNotes(e.target.value)} rows={3}
-                    placeholder="Medications, conditions, surgeries, anything relevant to underwriting…"
-                    className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 placeholder-slate-600 resize-none" />
-                </div>
-                {contactMsg && (
-                  <p className={`text-xs ${contactMsg.ok ? 'text-emerald-400' : 'text-red-400'}`}>{contactMsg.text}</p>
-                )}
-                <div className="flex items-center gap-2 pt-1">
-                  <button onClick={handleSaveContact} disabled={contactSaving}
-                    className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
-                    style={{ backgroundColor: '#1F3864' }}>
-                    <Check className="w-3.5 h-3.5" /> {contactSaving ? 'Saving…' : 'Save'}
-                  </button>
-                  <button onClick={() => { setEditingQuoteInfo(false); setContactMsg(null) }}
-                    className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-200">
-                    <X className="w-3.5 h-3.5" /> Cancel
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <>
-                <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-                  <QuoteRow label="DOB"     value={cDob    ? fmt(dobToIso(cDob)) : '—'} />
-                  <QuoteRow label="Gender"  value={cGender  ? cGender.charAt(0).toUpperCase()  + cGender.slice(1)  : '—'} />
-                  <QuoteRow label="Marital" value={cMarital ? cMarital.charAt(0).toUpperCase() + cMarital.slice(1) : '—'} />
-                  <QuoteRow label="Tobacco" value={cTobacco ? (TOBACCO_LABELS[cTobacco] ?? cTobacco) : '—'} />
-                  <QuoteRow label="Height"  value={(cHeightFt || cHeightIn) ? `${cHeightFt || '?'}′ ${cHeightIn || '0'}″` : '—'} />
-                  <QuoteRow label="Weight"  value={cWeight ? `${cWeight} lbs` : '—'} />
-                </div>
-                {cHealthNotes ? (
-                  <div className="pt-1 border-t border-slate-800">
-                    <p className="text-xs text-slate-500 mb-1">Health Notes</p>
-                    <p className="text-sm text-slate-300 whitespace-pre-wrap leading-relaxed">{cHealthNotes}</p>
-                  </div>
-                ) : (
-                  <button onClick={() => setEditingQuoteInfo(true)}
-                    className="text-xs text-slate-600 hover:text-slate-400 italic transition-colors">
-                    No health notes yet — add them
-                  </button>
-                )}
-              </>
-            )}
-          </div>
 
           {/* 3b — Missed appointment CTA (only when appointment_set) */}
           {showMissedAppt && (

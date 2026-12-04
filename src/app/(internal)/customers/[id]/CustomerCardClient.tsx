@@ -10,9 +10,10 @@ import {
   FolderKanban, Wrench, Link2, History, Compass, ChevronDown,
   Pencil, Check, MessageSquare, Clipboard, Plus, ClipboardCheck, Users,
   FileText, File, Image, FileSpreadsheet, Presentation, ExternalLink, RefreshCw,
+  Merge, TrendingUp,
 } from 'lucide-react'
 import type {
-  CustomerDetail, LinkedCase, LinkedPolicy, LinkedServiceRequest,
+  CustomerDetail, LinkedCase, LinkedPolicy, InsuredOnPolicy, LinkedServiceRequest,
   LinkedReview, ProducerOption,
   CaseStatusHistoryEntry, CustomerNote, TouchHistoryEntry, HouseholdMember,
   CustomerOnboarding,
@@ -56,6 +57,21 @@ function dobToIso(val: string): string {
   return val
 }
 
+/** Calculate age from YYYY-MM-DD. Returns { years, months } or null. */
+function ageFromIso(iso: string | null): { years: number; months: number } | null {
+  if (!iso) return null
+  const [y, m, d] = iso.split('-').map(Number)
+  if (!y || !m || !d) return null
+  const birth = new Date(y, m - 1, d)
+  if (isNaN(birth.getTime())) return null
+  const today = new Date()
+  let years = today.getFullYear() - birth.getFullYear()
+  let months = today.getMonth() - birth.getMonth()
+  if (today.getDate() < birth.getDate()) months--
+  if (months < 0) { years--; months += 12 }
+  return { years, months }
+}
+
 /** Display DOB as MM/xx/YYYY — never expose the day */
 function maskDob(iso: string | null): string {
   if (!iso) return '—'
@@ -65,18 +81,23 @@ function maskDob(iso: string | null): string {
   return `${mm}/xx/${yyyy}`
 }
 
+function normalizeProductType(raw: string): { label: string; color: string } {
+  const t = raw.toUpperCase().replace(/[\s_-]/g, '')
+  if (t.startsWith('TERM'))                                    return { label: 'Term', color: 'bg-blue-900/40 text-blue-300' }
+  if (t === 'VUL' || t.includes('VARIABLE'))                  return { label: 'VUL',  color: 'bg-purple-900/40 text-purple-300' }
+  if (t === 'IUL' || t.includes('INDEXED'))                   return { label: 'IUL',  color: 'bg-purple-900/40 text-purple-300' }
+  if (t === 'GUL' || t.includes('GUARANTEED'))                return { label: 'GUL',  color: 'bg-purple-900/40 text-purple-300' }
+  if (['UL','SUL','SVUL','CAUL'].includes(t) || t.includes('UNIVERSAL')) return { label: 'UL', color: 'bg-purple-900/40 text-purple-300' }
+  if (['WL','PERM','WLI','PAR','NONPAR'].includes(t) || t.includes('WHOLE') || t.includes('PERMANENT')) return { label: 'WL', color: 'bg-teal-900/40 text-teal-300' }
+  return { label: raw, color: 'bg-slate-700 text-slate-300' }
+}
+
 function TypeBadge({ type }: { type: string | null }) {
   if (!type) return <span className="text-slate-500 text-xs">—</span>
-  const colors: Record<string, string> = {
-    Term: 'bg-blue-900/40 text-blue-300',
-    UL:   'bg-purple-900/40 text-purple-300',
-    VUL:  'bg-purple-900/40 text-purple-300',
-    WL:   'bg-teal-900/40 text-teal-300',
-    PERM: 'bg-teal-900/40 text-teal-300',
-  }
+  const { label, color } = normalizeProductType(type)
   return (
-    <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${colors[type] ?? 'bg-slate-700 text-slate-300'}`}>
-      {type}
+    <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${color}`}>
+      {label}
     </span>
   )
 }
@@ -454,13 +475,23 @@ const TERMINAL_COVERAGE = new Set([
 ])
 
 const CARRIERS = [
-  'Allstate Life', 'American General', 'Banner Life', 'Corebridge Financial',
+  'Allstate Life', 'American Funds', 'American General', 'Banner Life', 'Corebridge Financial',
   'Equitable', 'Everlake Assurance', 'Everlake Life', 'Foresters Financial',
-  'Gerber Life', 'John Hancock', 'Lincoln Benefit Life', 'Lincoln Financial',
-  'Pacific Life', 'Protective Life', 'Prudential', 'Sammons Financial', 'Other',
+  'Franklin Templeton', 'Gerber Life', 'Invesco', 'John Hancock',
+  'Lincoln Benefit Life', 'Lincoln Financial', 'Nationwide', 'NFS',
+  'Pacific Life', 'PIMCO', 'Protective Life', 'Prudential', 'Sammons Financial',
+  'Venerable', 'Voya Financial', 'Other',
 ]
 
-const POLICY_TYPES = ['Term', 'UL', 'VUL', 'Whole Life', 'IUL', 'GUL', 'LTC', 'Annuity', 'FA', 'MVA', 'Other']
+const POLICY_PRODUCT_TYPES  = ['Term', 'UL', 'VUL', 'Whole Life', 'IUL', 'GUL', 'LTC', 'Other']
+const ACCOUNT_PRODUCT_TYPES = ['Annuity', 'FA', 'MVA', 'Mutual Fund', 'UIT', 'Money Market', 'Brokerage', 'Other']
+
+const REGISTRATIONS = [
+  'Individual', 'Joint', 'TOD', 'JTWROS',
+  'IRA', 'Roth IRA', 'Inherited IRA', 'Inherited Roth IRA',
+  'SEP IRA', '401(k)', '403(b)',
+  'Trust', 'Corporate',
+]
 
 const PREMIUM_MODES = ['Annual', 'Semi-Annual', 'Quarterly', 'Monthly EFT', 'Single']
 const PAY_PERIODS   = ['Full Pay', '10-Pay', '20-Pay', 'Single Premium']
@@ -520,6 +551,7 @@ export function CustomerCardClient({
   customer,
   cases: initialCases,
   policies: initialPolicies,
+  insuredOnPolicies,
   pendingCasePolicies,
   serviceRequests,
   policyReviews,
@@ -531,10 +563,12 @@ export function CustomerCardClient({
   onboarding = { active: null, completed: null },
   researchAgainProjectId = null,
   rateClasses = [],
+  openMerge = false,
 }: {
   customer:             CustomerDetail
   cases:                LinkedCase[]
   policies:             LinkedPolicy[]
+  insuredOnPolicies:    InsuredOnPolicy[]
   pendingCasePolicies:  LinkedCase[]
   serviceRequests:      LinkedServiceRequest[]
   policyReviews:        LinkedReview[]
@@ -545,10 +579,8 @@ export function CustomerCardClient({
   householdMembers?:    HouseholdMember[]
   onboarding?:          CustomerOnboarding
   rateClasses?:         { id: string; name: string }[]
-  /** When set, the id of an active 1035 project in which this customer has been
-   * researched-not-found. Enables a deliberate "research contact info again"
-   * link into that project's Contact Review task. Null when not applicable. */
   researchAgainProjectId?: string | null
+  openMerge?:           boolean
 }) {
   const router = useRouter()
   const [cases,       setCases]       = useState<LinkedCase[]>(initialCases)
@@ -589,6 +621,7 @@ export function CustomerCardClient({
   const [newFaceAmount,     setNewFaceAmount]     = useState('')
   const [newPremium,        setNewPremium]        = useState('')
   const [newPremiumMode,    setNewPremiumMode]    = useState('Annual')
+  const [newRegistration,   setNewRegistration]   = useState('')
   const [newPayPeriod,      setNewPayPeriod]      = useState('')
   const [newIssueDate,      setNewIssueDate]      = useState('')
   const [addPolicySaving,   setAddPolicySaving]   = useState(false)
@@ -605,7 +638,15 @@ export function CustomerCardClient({
   const [editPolRateClass,  setEditPolRateClass]  = useState('')
   const [editPolTermLength, setEditPolTermLength] = useState('')
   const [editPolStatus,     setEditPolStatus]     = useState('')
-  const [editPolBene,       setEditPolBene]       = useState('')
+  const [editPolBene,         setEditPolBene]         = useState('')
+  const [editPolRegistration, setEditPolRegistration] = useState('')
+  const [editPolRecordType,   setEditPolRecordType]   = useState<'policy' | 'account'>('policy')
+  const [editPolAccValue,     setEditPolAccValue]     = useState('')
+  const [editPolAccValueDate, setEditPolAccValueDate] = useState('')
+  const [addingAccount,       setAddingAccount]       = useState(false)
+  const [newAccValue,         setNewAccValue]         = useState('')
+  const [newAccValueDate,     setNewAccValueDate]     = useState('')
+  const [addAccountErr,       setAddAccountErr]       = useState<string | null>(null)
   const [editPolSaving,     setEditPolSaving]     = useState(false)
   const [editPolErr,        setEditPolErr]        = useState<string | null>(null)
 
@@ -690,6 +731,12 @@ export function CustomerCardClient({
   const [displayLast,  setDisplayLast]  = useState(customer.last_name)
 
   const [editingContact,  setEditingContact]  = useState(false)
+
+  const [mergeModalOpen,  setMergeModalOpen]  = useState(openMerge)
+  const [mergeTarget,     setMergeTarget]     = useState<{ id: string; first_name: string | null; last_name: string | null } | null>(null)
+  const [merging,         setMerging]         = useState(false)
+  const [mergeErr,        setMergeErr]        = useState<string | null>(null)
+
   const [editFirst,       setEditFirst]       = useState(customer.first_name)
   const [editLast,        setEditLast]        = useState(customer.last_name)
   const [editPhone,       setEditPhone]       = useState(formatPhone(customer.phone ?? ''))
@@ -707,8 +754,21 @@ export function CustomerCardClient({
   const [editDriveUrl,    setEditDriveUrl]    = useState(customer.drive_folder_url ?? '')
   const [contactSaving,   setContactSaving]   = useState(false)
   const [contactMsg,      setContactMsg]      = useState<{ ok: boolean; text: string } | null>(null)
+  type HouseholdSyncField = { key: string; label: string; value: string | null }
+  const [householdSync,    setHouseholdSync]    = useState<{ fields: HouseholdSyncField[]; selectedIds: Set<string> } | null>(null)
+  const [householdSyncing, setHouseholdSyncing] = useState(false)
+  const [householdSyncErr, setHouseholdSyncErr] = useState<string | null>(null)
+
+  const insurancePolicies  = policies.filter(p => p.record_type !== 'account')
+  const investmentAccounts = policies.filter(p => p.record_type === 'account')
 
   const caseAgencyMap = new Map(cases.map(c => [c.id, c.agencies?.display_name ?? c.agencies?.name ?? null]))
+
+  const hasFinraProduct = policies.some(p =>
+    p.product_type ? normalizeProductType(p.product_type).label === 'VUL' : false
+  )
+  const isFinancialTier = ['pathfinder', 'voyageur', 'trailblazer'].includes(segment ?? '')
+  const showFinraPrompt = hasFinraProduct && !isFinancialTier
 
   const segmentRef = useRef<HTMLDivElement>(null)
   const statusRef  = useRef<HTMLDivElement>(null)
@@ -775,6 +835,10 @@ export function CustomerCardClient({
         client_name:         p.client_name,
         carrier:             p.carrier,
         product_type:        p.product_type,
+        registration:        null,
+        record_type:         p.product_type && ACCOUNT_PRODUCT_TYPES.includes(p.product_type) ? 'account' : 'policy',
+        account_value:       null,
+        account_value_as_of: null,
         face_amount:         p.face_amount,
         annual_premium:      null,
         premium_mode:        null,
@@ -832,6 +896,7 @@ export function CustomerCardClient({
           policy_number:  newPolicyNum.trim(),
           carrier:        newCarrier,
           product_type:   newProductType  || null,
+          record_type:    'policy',
           face_amount:    newFaceAmount   ? parseFloat(newFaceAmount)   : null,
           annual_premium: newPremium      ? parseFloat(newPremium)      : null,
           premium_mode:   newPremiumMode  || null,
@@ -851,6 +916,10 @@ export function CustomerCardClient({
         client_name:         p.client_name,
         carrier:             p.carrier,
         product_type:        p.product_type,
+        registration:        p.registration ?? null,
+        record_type:         'policy',
+        account_value:       null,
+        account_value_as_of: null,
         face_amount:         p.face_amount,
         annual_premium:      p.annual_premium,
         premium_mode:        p.premium_mode ?? null,
@@ -866,11 +935,69 @@ export function CustomerCardClient({
       }, ...prev])
 
       // Reset form
-      setNewCarrier(''); setNewPolicyNum(''); setNewProductType('')
+      setNewCarrier(''); setNewPolicyNum(''); setNewProductType(''); setNewRegistration('')
       setNewFaceAmount(''); setNewPremium(''); setNewPremiumMode('Annual')
-      setNewPayPeriod(''); setNewRateClass(''); setNewIssueDate('')
+      setNewPayPeriod(''); setNewRateClass(''); setNewTermLength(''); setNewIssueDate('')
       setAddingPolicy(false)
     } catch { setAddPolicyErr('Network error') }
+    finally   { setAddPolicySaving(false) }
+  }
+
+  async function handleAddAccount() {
+    if (!newCarrier || !newPolicyNum.trim()) {
+      setAddAccountErr('Custodian and account number are required')
+      return
+    }
+    setAddPolicySaving(true); setAddAccountErr(null)
+    try {
+      const res = await fetch('/api/service-policies', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({
+          customer_id:         customer.id,
+          client_name:         `${displayFirst} ${displayLast}`,
+          policy_number:       newPolicyNum.trim(),
+          carrier:             newCarrier,
+          product_type:        newProductType   || null,
+          registration:        newRegistration  || null,
+          record_type:         'account',
+          account_value:       newAccValue      ? parseFloat(newAccValue)      : null,
+          account_value_as_of: newAccValueDate  || null,
+          issue_date:          newIssueDate     || null,
+        }),
+      })
+      const json = await res.json()
+      if (!res.ok) { setAddAccountErr(json.error ?? 'Failed to add account'); return }
+
+      const p = json.data
+      setPolicies(prev => [{
+        id:                  p.id,
+        policy_number:       p.policy_number,
+        client_name:         p.client_name,
+        carrier:             p.carrier,
+        product_type:        p.product_type,
+        registration:        p.registration        ?? null,
+        record_type:         'account',
+        account_value:       p.account_value       ?? null,
+        account_value_as_of: p.account_value_as_of ?? null,
+        face_amount:         null,
+        annual_premium:      null,
+        premium_mode:        null,
+        pay_period:          null,
+        rate_class:          null,
+        term_length:         null,
+        coverage_status:     p.coverage_status,
+        sa_status:           p.sa_status,
+        sa_form_sent_at:     null,
+        primary_beneficiary: null,
+        flag_count:          0,
+        agencies:            null,
+      }, ...prev])
+
+      setNewCarrier(''); setNewPolicyNum(''); setNewProductType(''); setNewRegistration('')
+      setNewAccValue(''); setNewAccValueDate(''); setNewIssueDate('')
+      setAddingAccount(false)
+    } catch { setAddAccountErr('Network error') }
     finally   { setAddPolicySaving(false) }
   }
 
@@ -887,14 +1014,19 @@ export function CustomerCardClient({
     setEditPolTermLength(p.term_length ?? '')
     setEditPolStatus(p.coverage_status ?? 'active')
     setEditPolBene(p.primary_beneficiary ?? '')
+    setEditPolRegistration(p.registration ?? '')
+    setEditPolRecordType((p.record_type ?? 'policy') as 'policy' | 'account')
+    setEditPolAccValue(p.account_value != null ? String(p.account_value) : '')
+    setEditPolAccValueDate(p.account_value_as_of ?? '')
     setEditPolErr(null)
   }
 
-  async function handleSaveEditPolicy(policyId: string) {
+  async function handleSaveEditPolicy(policyId: string, recordTypeOverride?: 'policy' | 'account') {
     if (!editPolCarrier.trim() || !editPolNumber.trim()) {
       setEditPolErr('Carrier and policy number are required')
       return
     }
+    const finalRecordType = recordTypeOverride ?? editPolRecordType
     setEditPolSaving(true); setEditPolErr(null)
     try {
       const res = await fetch(`/api/service-policies/${policyId}`, {
@@ -903,7 +1035,11 @@ export function CustomerCardClient({
         body:    JSON.stringify({
           carrier:             editPolCarrier.trim(),
           policy_number:       editPolNumber.trim(),
-          product_type:        editPolType         || null,
+          product_type:        editPolType             || null,
+          registration:        editPolRegistration     || null,
+          record_type:         finalRecordType,
+          account_value:       editPolAccValue         ? parseFloat(editPolAccValue) : null,
+          account_value_as_of: editPolAccValueDate     || null,
           face_amount:         editPolFace         ? parseFloat(editPolFace)    : null,
           annual_premium:      editPolPremium      ? parseFloat(editPolPremium) : null,
           premium_mode:        editPolPremiumMode  || null,
@@ -921,6 +1057,10 @@ export function CustomerCardClient({
         carrier:             json.data.carrier,
         policy_number:       json.data.policy_number,
         product_type:        json.data.product_type,
+        registration:        json.data.registration        ?? null,
+        record_type:         json.data.record_type         ?? finalRecordType,
+        account_value:       json.data.account_value       ?? null,
+        account_value_as_of: json.data.account_value_as_of ?? null,
         face_amount:         json.data.face_amount,
         annual_premium:      json.data.annual_premium,
         premium_mode:        json.data.premium_mode ?? null,
@@ -1035,6 +1175,24 @@ export function CustomerCardClient({
     })
   }
 
+  async function handleMerge() {
+    if (!mergeTarget) return
+    setMerging(true); setMergeErr(null)
+    try {
+      const res = await fetch(`/api/customers/${customer.id}/merge`, {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ merge_into_id: mergeTarget.id }),
+      })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error ?? 'Merge failed')
+      router.push(`/customers/${mergeTarget.id}`)
+    } catch (e) {
+      setMergeErr(e instanceof Error ? e.message : 'Merge failed')
+      setMerging(false)
+    }
+  }
+
   async function handleSaveContact() {
     setContactSaving(true); setContactMsg(null)
     try {
@@ -1066,12 +1224,79 @@ export function CustomerCardClient({
         setDisplayFirst(editFirst.trim() || customer.first_name)
         setDisplayLast(editLast.trim()   || customer.last_name)
         setContactMsg({ ok: true, text: 'Saved' })
+
+        // Offer to propagate shared contact fields to household members
+        if (householdMembers.length > 0) {
+          const phoneVal  = editPhone.trim()  || null
+          const streetVal = editStreet.trim() || null
+          const cityVal   = editCity.trim()   || null
+          const stateVal  = editState.trim()  || null
+          const zipVal    = editZip.trim()    || null
+
+          // Any field actually changed this save (triggers the prompt)
+          const anyChanged =
+            phoneVal  !== (customer.phone  ?? null) ||
+            streetVal !== (customer.street ?? null) ||
+            cityVal   !== (customer.city   ?? null) ||
+            stateVal  !== (customer.state  ?? null) ||
+            zipVal    !== (customer.zip    ?? null)
+
+          if (anyChanged) {
+            // Phone: only include if it changed (it's personal).
+            // Address: always include every non-null part — a household shares one
+            // address and members may not have it set yet even if it didn't change here.
+            const fields: HouseholdSyncField[] = []
+            if (phoneVal !== (customer.phone ?? null) && phoneVal !== null)
+              fields.push({ key: 'phone',  label: 'Phone',  value: phoneVal  })
+            if (streetVal !== null) fields.push({ key: 'street', label: 'Street', value: streetVal })
+            if (cityVal   !== null) fields.push({ key: 'city',   label: 'City',   value: cityVal   })
+            if (stateVal  !== null) fields.push({ key: 'state',  label: 'State',  value: stateVal  })
+            if (zipVal    !== null) fields.push({ key: 'zip',    label: 'ZIP',    value: zipVal    })
+
+            if (fields.length > 0) {
+              setHouseholdSync({
+                fields,
+                selectedIds: new Set(householdMembers.map(m => m.id)),
+              })
+              return // keep edit form open until user dismisses the sync panel
+            }
+          }
+        }
+
         setEditingContact(false)
         router.refresh()
         setTimeout(() => setContactMsg(null), 2000)
       }
     } catch { setContactMsg({ ok: false, text: 'Network error' }) }
     finally   { setContactSaving(false) }
+  }
+
+  async function handleHouseholdSync() {
+    if (!householdSync) return
+    setHouseholdSyncing(true); setHouseholdSyncErr(null)
+    const patch: Record<string, unknown> = {}
+    for (const f of householdSync.fields) patch[f.key] = f.value
+    try {
+      for (const memberId of householdSync.selectedIds) {
+        const res = await fetch(`/api/customers/${memberId}`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patch),
+        })
+        if (!res.ok) { const j = await res.json(); throw new Error(j.error ?? 'Save failed') }
+      }
+      setHouseholdSync(null)
+      setEditingContact(false)
+      setContactMsg(null)
+      router.refresh()
+    } catch (e) { setHouseholdSyncErr(e instanceof Error ? e.message : 'Error') }
+    finally     { setHouseholdSyncing(false) }
+  }
+
+  function handleHouseholdSyncSkip() {
+    setHouseholdSync(null)
+    setEditingContact(false)
+    setContactMsg(null)
+    router.refresh()
   }
 
   async function handleNewSR() {
@@ -1121,20 +1346,21 @@ export function CustomerCardClient({
   const inputCls = 'w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 placeholder-slate-600'
 
   return (
+    <>
     <div className="p-8">
       <div className="max-w-5xl mx-auto space-y-5">
 
         {/* Back */}
-        <Link
-          href="/referrals"
+        <button
+          onClick={() => router.back()}
           className="inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-slate-200 transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
           Back
-        </Link>
+        </button>
 
         {/* Customer header — CRM contact card */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+        <div className="bg-slate-900 border border-slate-800 rounded-xl">
           <div className="p-5">
             <div className="flex items-start gap-4">
 
@@ -1205,6 +1431,12 @@ export function CustomerCardClient({
                       )}
                     </div>
 
+                    {showFinraPrompt && (
+                      <span className="inline-flex items-center gap-1 text-xs text-amber-400 border border-amber-800/60 rounded-full px-2.5 py-0.5 whitespace-nowrap">
+                        <Shield className="w-3 h-3 shrink-0" /> FINRA product — consider Pathfinder+
+                      </span>
+                    )}
+
                     {/* Status badge + editor */}
                     <div ref={statusRef} className="relative">
                       <button
@@ -1270,14 +1502,23 @@ export function CustomerCardClient({
                     </div>{/* end flex row */}
                   </div>
 
-                  {/* Edit contact button */}
+                  {/* Edit contact + Merge buttons */}
                   {!editingContact && (
-                    <button
-                      onClick={() => setEditingContact(true)}
-                      className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-200 border border-slate-700 hover:border-slate-500 rounded-lg px-3 py-1.5 transition-colors shrink-0"
-                    >
-                      <Pencil className="w-3 h-3" /> Edit
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        onClick={() => { setMergeModalOpen(true); setMergeTarget(null); setMergeErr(null) }}
+                        className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-amber-400 border border-slate-700 hover:border-amber-800 rounded-lg px-3 py-1.5 transition-colors"
+                        title="Merge this duplicate into another customer record"
+                      >
+                        <Merge className="w-3 h-3" /> Merge
+                      </button>
+                      <button
+                        onClick={() => setEditingContact(true)}
+                        className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-200 border border-slate-700 hover:border-slate-500 rounded-lg px-3 py-1.5 transition-colors"
+                      >
+                        <Pencil className="w-3 h-3" /> Edit
+                      </button>
+                    </div>
                   )}
                 </div>
 
@@ -1316,6 +1557,12 @@ export function CustomerCardClient({
                       {customer.date_of_birth && (
                         <span>DOB: <span className="text-slate-300 font-mono">{maskDob(customer.date_of_birth)}</span></span>
                       )}
+                      {(() => {
+                        const a = ageFromIso(customer.date_of_birth ?? null)
+                        if (!a) return null
+                        const label = a.months > 0 ? `${a.years}y ${a.months}m` : `${a.years}`
+                        return <span>Age: <span className="text-slate-300">{label}</span></span>
+                      })()}
                       {customer.gender && (
                         <span>Gender: <span className="text-slate-300">{customer.gender.charAt(0).toUpperCase() + customer.gender.slice(1)}</span></span>
                       )}
@@ -1443,21 +1690,67 @@ export function CustomerCardClient({
                       <p className={`text-xs ${contactMsg.ok ? 'text-emerald-400' : 'text-red-400'}`}>{contactMsg.text}</p>
                     )}
 
-                    <div className="flex items-center gap-2 pt-1">
-                      <button
-                        onClick={handleSaveContact}
-                        disabled={contactSaving}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 rounded-lg disabled:opacity-50 transition-colors"
-                      >
-                        {contactSaving ? '…' : <><Check className="w-3.5 h-3.5" /> Save</>}
-                      </button>
-                      <button
-                        onClick={() => { setEditingContact(false); setContactMsg(null) }}
-                        className="px-4 py-2 text-sm text-slate-400 hover:text-slate-200 transition-colors"
-                      >
-                        Cancel
-                      </button>
-                    </div>
+                    {householdSync ? (
+                      <div className="rounded-lg border border-slate-700 bg-slate-800/60 p-3 space-y-3">
+                        <div className="flex items-center gap-2">
+                          <Users className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                          <span className="text-xs font-medium text-slate-200">Apply to household members?</span>
+                        </div>
+                        <p className="text-xs text-slate-400">
+                          {householdSync.fields.map(f => f.label).join(', ')} changed.
+                        </p>
+                        <div className="space-y-1.5">
+                          {householdMembers.map(m => (
+                            <label key={m.id} className="flex items-center gap-2 cursor-pointer select-none">
+                              <input
+                                type="checkbox"
+                                checked={householdSync.selectedIds.has(m.id)}
+                                onChange={e => {
+                                  const next = new Set(householdSync.selectedIds)
+                                  e.target.checked ? next.add(m.id) : next.delete(m.id)
+                                  setHouseholdSync({ ...householdSync, selectedIds: next })
+                                }}
+                                className="w-3.5 h-3.5 rounded bg-slate-700 border-slate-600 accent-sky-500"
+                              />
+                              <span className="text-xs text-slate-300">{m.first_name} {m.last_name}</span>
+                            </label>
+                          ))}
+                        </div>
+                        {householdSyncErr && <p className="text-xs text-red-400">{householdSyncErr}</p>}
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={handleHouseholdSync}
+                            disabled={householdSyncing || householdSync.selectedIds.size === 0}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-sky-700 hover:bg-sky-600 rounded-lg disabled:opacity-50 transition-colors"
+                          >
+                            {householdSyncing ? '…' : `Apply to ${householdSync.selectedIds.size} member${householdSync.selectedIds.size !== 1 ? 's' : ''}`}
+                          </button>
+                          <button
+                            onClick={handleHouseholdSyncSkip}
+                            disabled={householdSyncing}
+                            className="px-3 py-1.5 text-xs text-slate-400 hover:text-slate-200 transition-colors"
+                          >
+                            Skip
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          onClick={handleSaveContact}
+                          disabled={contactSaving}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 rounded-lg disabled:opacity-50 transition-colors"
+                        >
+                          {contactSaving ? '…' : <><Check className="w-3.5 h-3.5" /> Save</>}
+                        </button>
+                        <button
+                          onClick={() => { setEditingContact(false); setContactMsg(null) }}
+                          className="px-4 py-2 text-sm text-slate-400 hover:text-slate-200 transition-colors"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -1472,19 +1765,24 @@ export function CustomerCardClient({
             </div>
             <div className="w-px h-3 bg-slate-800" />
             <div className="flex items-center gap-1.5">
-              <span className="text-white font-semibold">{policies.length}</span>
-              <span className="text-slate-500 text-xs">Policies</span>
+              <span className="text-white font-semibold">{insurancePolicies.length}</span>
+              <span className="text-slate-500 text-xs">{insurancePolicies.length === 1 ? 'Policy' : 'Policies'}</span>
+            </div>
+            <div className="w-px h-3 bg-slate-800" />
+            <div className="flex items-center gap-1.5">
+              <span className="text-white font-semibold">{investmentAccounts.length}</span>
+              <span className="text-slate-500 text-xs">{investmentAccounts.length === 1 ? 'Account' : 'Accounts'}</span>
             </div>
             <div className="w-px h-3 bg-slate-800" />
             <div className="flex items-center gap-1.5">
               <span className="text-white font-semibold">{serviceRequests.length}</span>
               <span className="text-slate-500 text-xs">{serviceRequests.length === 1 ? 'Service Request' : 'Service Requests'}</span>
             </div>
-            {policies.filter(p => p.sa_status === 'confirmed').length > 0 && (
+            {insurancePolicies.filter(p => p.sa_status === 'confirmed').length > 0 && (
               <>
                 <div className="w-px h-3 bg-slate-800" />
                 <span className="text-xs text-slate-500">
-                  <span className="text-emerald-400 font-medium">{policies.filter(p => p.sa_status === 'confirmed').length}</span> SA confirmed
+                  <span className="text-emerald-400 font-medium">{insurancePolicies.filter(p => p.sa_status === 'confirmed').length}</span> SA confirmed
                 </span>
               </>
             )}
@@ -1495,12 +1793,12 @@ export function CustomerCardClient({
         <Section
           title="Policies"
           icon={Shield}
-          count={policies.length}
+          count={insurancePolicies.length}
           action={
             <div className="flex items-center gap-3">
-              {policies.filter(p => p.sa_status === 'confirmed').length > 0 && (
+              {insurancePolicies.filter(p => p.sa_status === 'confirmed').length > 0 && (
                 <span className="text-xs text-slate-500">
-                  {policies.filter(p => p.sa_status === 'confirmed').length} confirmed SA
+                  {insurancePolicies.filter(p => p.sa_status === 'confirmed').length} confirmed SA
                 </span>
               )}
               <button
@@ -1534,7 +1832,7 @@ export function CustomerCardClient({
                   <label className="block text-xs text-slate-500 mb-1">Product type</label>
                   <select value={newProductType} onChange={e => { setNewProductType(e.target.value); if (e.target.value !== 'Term') setNewTermLength('') }} className={inputCls}>
                     <option value="">—</option>
-                    {POLICY_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                    {POLICY_PRODUCT_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
                   </select>
                 </div>
                 {newProductType === 'Term' && (
@@ -1717,11 +2015,11 @@ export function CustomerCardClient({
           )}
 
           {/* Policy list */}
-          {policies.length === 0 && pendingCasePolicies.length === 0 ? (
+          {insurancePolicies.length === 0 && pendingCasePolicies.length === 0 ? (
             <div className="px-5 py-8 text-center text-slate-500 text-sm">
               No policies linked — use the search above
             </div>
-          ) : policies.length === 0 ? null : (
+          ) : insurancePolicies.length === 0 ? null : (
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-slate-500 text-xs border-b border-slate-800/60">
@@ -1736,7 +2034,7 @@ export function CustomerCardClient({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {policies.map(p => (
+                {insurancePolicies.map(p => (
                   <Fragment key={p.id}>
                     <tr className={`transition-colors ${editingPolicyId === p.id ? 'bg-slate-800/60' : 'hover:bg-slate-800/40'}`}>
                       <td className="px-5 py-3">
@@ -1811,7 +2109,7 @@ export function CustomerCardClient({
                                 <label className="block text-xs text-slate-500 mb-1">Product type</label>
                                 <select value={editPolType} onChange={e => { setEditPolType(e.target.value); if (e.target.value !== 'Term') setEditPolTermLength('') }} className={inputCls}>
                                   <option value="">—</option>
-                                  {POLICY_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                                  {POLICY_PRODUCT_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
                                 </select>
                               </div>
                               {editPolType === 'Term' && (
@@ -1871,7 +2169,7 @@ export function CustomerCardClient({
                                 <AlertTriangle className="w-3 h-3" /> {editPolErr}
                               </p>
                             )}
-                            <div className="flex items-center gap-2 pt-1">
+                            <div className="flex items-center gap-2 pt-1 flex-wrap">
                               <button
                                 onClick={() => handleSaveEditPolicy(p.id)}
                                 disabled={editPolSaving}
@@ -1885,6 +2183,14 @@ export function CustomerCardClient({
                               >
                                 Cancel
                               </button>
+                              <button
+                                onClick={() => handleSaveEditPolicy(p.id, 'account')}
+                                disabled={editPolSaving}
+                                className="ml-auto inline-flex items-center gap-1 text-xs text-slate-400 hover:text-teal-300 border border-slate-700 hover:border-teal-700 rounded-md px-2.5 py-1.5 disabled:opacity-50 transition-colors"
+                                title="Reclassify as an investment account"
+                              >
+                                Move to Accounts →
+                              </button>
                             </div>
                           </div>
                         </td>
@@ -1896,6 +2202,291 @@ export function CustomerCardClient({
             </table>
           )}
         </Section>
+
+        {/* Investment Accounts */}
+        <Section
+          title="Accounts"
+          icon={TrendingUp}
+          count={investmentAccounts.length}
+          action={
+            <button
+              onClick={() => { setAddingAccount(o => !o); setAddAccountErr(null) }}
+              className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-200 border border-slate-700 hover:border-slate-500 rounded-md px-2 py-1 transition-colors"
+            >
+              {addingAccount ? <X className="w-3 h-3" /> : '+'} {addingAccount ? 'Cancel' : 'Add account'}
+            </button>
+          }
+        >
+          {/* Add account form */}
+          {addingAccount && (
+            <div className="px-5 py-4 border-b border-slate-800/60 space-y-3 bg-slate-800/20">
+              <p className="text-xs font-medium text-slate-400">New account</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">Custodian / Fund Co. <span className="text-red-500">*</span></label>
+                  <select value={newCarrier} onChange={e => setNewCarrier(e.target.value)} className={inputCls}>
+                    <option value="">Select…</option>
+                    {CARRIERS.map(c => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">Account number <span className="text-red-500">*</span></label>
+                  <input value={newPolicyNum} onChange={e => setNewPolicyNum(e.target.value)} placeholder="e.g. 123-456789" className={inputCls} />
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">Product type</label>
+                  <select value={newProductType} onChange={e => setNewProductType(e.target.value)} className={inputCls}>
+                    <option value="">—</option>
+                    {ACCOUNT_PRODUCT_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">Registration</label>
+                  <select value={newRegistration} onChange={e => setNewRegistration(e.target.value)} className={inputCls}>
+                    <option value="">—</option>
+                    {REGISTRATIONS.map(r => <option key={r} value={r}>{r}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">Account value ($)</label>
+                  <input value={newAccValue} onChange={e => setNewAccValue(e.target.value)} type="number" min="0" step="1000" placeholder="e.g. 125000" className={inputCls} />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">As of</label>
+                  <input value={newAccValueDate} onChange={e => setNewAccValueDate(e.target.value)} type="date" className={inputCls} />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">Issue / open date</label>
+                  <input value={newIssueDate} onChange={e => setNewIssueDate(e.target.value)} type="date" className={inputCls} />
+                </div>
+              </div>
+              {addAccountErr && (
+                <p className="text-xs text-red-400 flex items-center gap-1">
+                  <AlertTriangle className="w-3 h-3" /> {addAccountErr}
+                </p>
+              )}
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  onClick={handleAddAccount}
+                  disabled={addPolicySaving}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 rounded-lg disabled:opacity-50 transition-colors"
+                >
+                  {addPolicySaving ? '…' : <><Check className="w-3.5 h-3.5" /> Add account</>}
+                </button>
+                <button onClick={() => { setAddingAccount(false); setAddAccountErr(null) }} className="px-4 py-2 text-sm text-slate-400 hover:text-slate-200 transition-colors">
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Account list */}
+          {investmentAccounts.length === 0 ? (
+            <div className="px-5 py-8 text-center text-slate-500 text-sm">
+              No accounts linked — use Add account above
+            </div>
+          ) : (
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-slate-500 text-xs border-b border-slate-800/60">
+                  <th className="text-left px-5 py-2.5 font-medium">Custodian</th>
+                  <th className="text-left px-4 py-2.5 font-medium">Account #</th>
+                  <th className="text-left px-4 py-2.5 font-medium">Type</th>
+                  <th className="text-left px-4 py-2.5 font-medium">Registration</th>
+                  <th className="text-right px-4 py-2.5 font-medium">Value</th>
+                  <th className="text-left px-4 py-2.5 font-medium">Status</th>
+                  <th className="px-4 py-2.5" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60">
+                {investmentAccounts.map(p => (
+                  <Fragment key={p.id}>
+                    <tr className={`transition-colors ${editingPolicyId === p.id ? 'bg-slate-800/60' : 'hover:bg-slate-800/40'}`}>
+                      <td className="px-5 py-3">
+                        <p className="text-white font-medium text-sm">{p.carrier}</p>
+                        <p className="text-slate-500 text-xs truncate max-w-36">{p.client_name}</p>
+                      </td>
+                      <td className="px-4 py-3 font-mono text-slate-300 text-xs">{p.policy_number}</td>
+                      <td className="px-4 py-3"><TypeBadge type={p.product_type} /></td>
+                      <td className="px-4 py-3 text-xs text-slate-400">{p.registration ?? '—'}</td>
+                      <td className="px-4 py-3 text-right">
+                        {p.account_value != null ? (
+                          <div>
+                            <span className="text-slate-200 text-sm font-medium tabular-nums">{fmt(p.account_value)}</span>
+                            {p.account_value_as_of && (
+                              <p className="text-xs text-slate-500">
+                                as of {new Date(p.account_value_as_of + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
+                              </p>
+                            )}
+                          </div>
+                        ) : <span className="text-slate-600 text-xs">—</span>}
+                      </td>
+                      <td className="px-4 py-3">
+                        {TERMINAL_COVERAGE.has((p.coverage_status ?? '').toLowerCase()) ? (
+                          <span className="text-xs px-1.5 py-0.5 rounded bg-red-900/30 text-red-400 border border-red-800/50 font-medium">
+                            {fmtCoverageStatus(p.coverage_status ?? '')}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-slate-400">{p.coverage_status || 'Active'}</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            onClick={() => editingPolicyId === p.id ? setEditingPolicyId(null) : startEditPolicy(p)}
+                            className={`p-0.5 transition-colors ${editingPolicyId === p.id ? 'text-blue-400' : 'text-slate-600 hover:text-slate-300'}`}
+                            title="Edit account"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <Link
+                            href={`/policies/${p.id}`}
+                            className="flex items-center text-slate-600 hover:text-slate-300 transition-colors"
+                          >
+                            <ChevronRight className="w-4 h-4" />
+                          </Link>
+                        </div>
+                      </td>
+                    </tr>
+                    {editingPolicyId === p.id && (
+                      <tr>
+                        <td colSpan={7} className="px-5 py-4 border-t border-slate-700/50 bg-slate-800/30">
+                          <p className="text-xs font-medium text-slate-400 mb-3">Edit account</p>
+                          <div className="space-y-3">
+                            <div className="grid grid-cols-2 gap-3">
+                              <div>
+                                <label className="block text-xs text-slate-500 mb-1">Custodian <span className="text-red-500">*</span></label>
+                                <select value={editPolCarrier} onChange={e => setEditPolCarrier(e.target.value)} className={inputCls}>
+                                  <option value="">Select…</option>
+                                  {CARRIERS.map(c => <option key={c} value={c}>{c}</option>)}
+                                </select>
+                              </div>
+                              <div>
+                                <label className="block text-xs text-slate-500 mb-1">Account number <span className="text-red-500">*</span></label>
+                                <input value={editPolNumber} onChange={e => setEditPolNumber(e.target.value)} className={inputCls} />
+                              </div>
+                            </div>
+                            <div className="grid grid-cols-4 gap-3">
+                              <div>
+                                <label className="block text-xs text-slate-500 mb-1">Product type</label>
+                                <select value={editPolType} onChange={e => setEditPolType(e.target.value)} className={inputCls}>
+                                  <option value="">—</option>
+                                  {ACCOUNT_PRODUCT_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                                </select>
+                              </div>
+                              <div>
+                                <label className="block text-xs text-slate-500 mb-1">Registration</label>
+                                <select value={editPolRegistration} onChange={e => setEditPolRegistration(e.target.value)} className={inputCls}>
+                                  <option value="">—</option>
+                                  {REGISTRATIONS.map(r => <option key={r} value={r}>{r}</option>)}
+                                </select>
+                              </div>
+                              <div>
+                                <label className="block text-xs text-slate-500 mb-1">Account value ($)</label>
+                                <input value={editPolAccValue} onChange={e => setEditPolAccValue(e.target.value)} type="number" min="0" step="1000" className={inputCls} />
+                              </div>
+                              <div>
+                                <label className="block text-xs text-slate-500 mb-1">As of</label>
+                                <input value={editPolAccValueDate} onChange={e => setEditPolAccValueDate(e.target.value)} type="date" className={inputCls} />
+                              </div>
+                              <div>
+                                <label className="block text-xs text-slate-500 mb-1">Account status</label>
+                                <select value={editPolStatus} onChange={e => setEditPolStatus(e.target.value)} className={inputCls}>
+                                  <option value="Active">Active</option>
+                                  <option value="Closed">Closed</option>
+                                  <option value="Transferred Out">Transferred Out</option>
+                                  <option value="Surrendered">Surrendered</option>
+                                </select>
+                              </div>
+                            </div>
+                            <div>
+                              <label className="block text-xs text-slate-500 mb-1">Primary beneficiary</label>
+                              <input value={editPolBene} onChange={e => setEditPolBene(e.target.value)} className={inputCls} placeholder="Full name" />
+                            </div>
+                            {editPolErr && (
+                              <p className="text-xs text-red-400 flex items-center gap-1">
+                                <AlertTriangle className="w-3 h-3" /> {editPolErr}
+                              </p>
+                            )}
+                            <div className="flex items-center gap-2 pt-1 flex-wrap">
+                              <button
+                                onClick={() => handleSaveEditPolicy(p.id)}
+                                disabled={editPolSaving}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 rounded-lg disabled:opacity-50 transition-colors"
+                              >
+                                {editPolSaving ? '…' : <><Check className="w-3.5 h-3.5" /> Save</>}
+                              </button>
+                              <button
+                                onClick={() => { setEditingPolicyId(null); setEditPolErr(null) }}
+                                className="px-4 py-2 text-sm text-slate-400 hover:text-slate-200 transition-colors"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                onClick={() => handleSaveEditPolicy(p.id, 'policy')}
+                                disabled={editPolSaving}
+                                className="ml-auto inline-flex items-center gap-1 text-xs text-slate-400 hover:text-teal-300 border border-slate-700 hover:border-teal-700 rounded-md px-2.5 py-1.5 disabled:opacity-50 transition-colors"
+                                title="Reclassify as an insurance policy"
+                              >
+                                ← Move to Policies
+                              </button>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Section>
+
+        {/* Policies this customer is the insured on (owned by another household member) */}
+        {insuredOnPolicies.length > 0 && (
+          <Section title="Insured On" icon={Shield} count={insuredOnPolicies.length}>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-800/60">
+                  <th className="px-5 py-2 text-left text-xs font-medium text-slate-500 uppercase tracking-wide">Policy</th>
+                  <th className="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase tracking-wide">Owner</th>
+                  <th className="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase tracking-wide">Type</th>
+                  <th className="px-4 py-2 text-right text-xs font-medium text-slate-500 uppercase tracking-wide">Face</th>
+                  <th className="px-4 py-2 text-xs font-medium text-slate-500 uppercase tracking-wide"></th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60">
+                {insuredOnPolicies.map(p => (
+                  <tr key={p.id} className="hover:bg-slate-800/40 transition-colors">
+                    <td className="px-5 py-3">
+                      <p className="text-slate-200 text-sm font-mono">{p.policy_number}</p>
+                      <p className="text-slate-500 text-xs mt-0.5">{p.carrier}</p>
+                    </td>
+                    <td className="px-4 py-3">
+                      {p.owner ? (
+                        <Link href={`/customers/${p.owner.id}`} className="text-sky-400 hover:underline flex items-center gap-1 text-sm">
+                          <Link2 className="w-3 h-3 shrink-0" />
+                          {p.owner.first_name} {p.owner.last_name}
+                        </Link>
+                      ) : (
+                        <span className="text-slate-600">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3"><TypeBadge type={p.product_type} /></td>
+                    <td className="px-4 py-3 text-right text-slate-200 text-sm">{fmt(p.face_amount)}</td>
+                    <td className="px-4 py-3 text-right">
+                      <Link href={`/policies/${p.id}`} className="text-xs text-slate-500 hover:text-slate-300 flex items-center justify-end gap-1">
+                        <ExternalLink className="w-3 h-3" /> View
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Section>
+        )}
 
         {/* Servicing-Agent Onboarding — active workflow + completed summary */}
         <OnboardingSection onboarding={onboarding} customerId={customer.id} />
@@ -2230,6 +2821,7 @@ export function CustomerCardClient({
           customerId={customer.id}
           initialData={customer.fact_finder ?? null}
           initialVerifiedAt={customer.fact_finder_verified_at ?? null}
+          existingAccounts={investmentAccounts.map(p => ({ carrier: p.carrier, product_type: p.product_type }))}
         />
 
         {/* Documents (Google Drive) */}
@@ -2659,5 +3251,96 @@ export function CustomerCardClient({
 
       </div>
     </div>
+
+    {/* ── Merge duplicate modal ─────────────────────────────────────────── */}
+    {mergeModalOpen && (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+        onClick={() => { if (!merging) { setMergeModalOpen(false); setMergeTarget(null); setMergeErr(null) } }}
+      >
+        <div
+          className="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl w-full max-w-lg mx-4 p-6"
+          onClick={e => e.stopPropagation()}
+        >
+          <div className="flex items-center justify-between mb-5">
+            <div>
+              <h2 className="text-white font-semibold text-base">Merge duplicate customer</h2>
+              <p className="text-slate-400 text-xs mt-0.5">
+                This record will be deleted. All cases, policies, and service requests move to the target.
+              </p>
+            </div>
+            <button
+              onClick={() => { setMergeModalOpen(false); setMergeTarget(null); setMergeErr(null) }}
+              disabled={merging}
+              className="text-slate-500 hover:text-slate-300 transition-colors disabled:opacity-50"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Duplicate (this record) */}
+          <div className="mb-4">
+            <p className="text-xs text-slate-500 uppercase tracking-wide font-medium mb-1.5">Duplicate (will be deleted)</p>
+            <div className="bg-red-950/30 border border-red-900/40 rounded-xl px-4 py-3 text-sm text-red-300 font-medium">
+              {customer.first_name} {customer.last_name}
+              {customer.customer_number && (
+                <span className="text-red-500 font-mono ml-2 text-xs">{customer.customer_number}</span>
+              )}
+            </div>
+          </div>
+
+          {/* Target (keep) */}
+          <div className="mb-5">
+            <p className="text-xs text-slate-500 uppercase tracking-wide font-medium mb-1.5">Merge into (will be kept)</p>
+            {mergeTarget ? (
+              <div className="flex items-center justify-between bg-teal-950/30 border border-teal-900/40 rounded-xl px-4 py-3">
+                <span className="text-sm text-teal-300 font-medium">
+                  {mergeTarget.first_name} {mergeTarget.last_name}
+                </span>
+                <button
+                  onClick={() => setMergeTarget(null)}
+                  disabled={merging}
+                  className="text-slate-500 hover:text-slate-300 transition-colors disabled:opacity-50 ml-3"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <CustomerSearch
+                placeholder="Search for the customer to keep…"
+                exclude={customer.id}
+                theme="dark"
+                autoFocus
+                onSelect={c => setMergeTarget({ id: c.id, first_name: c.first_name, last_name: c.last_name })}
+              />
+            )}
+          </div>
+
+          {mergeErr && (
+            <p className="text-xs text-red-400 mb-4">{mergeErr}</p>
+          )}
+
+          <div className="flex justify-end gap-3">
+            <button
+              onClick={() => { setMergeModalOpen(false); setMergeTarget(null); setMergeErr(null) }}
+              disabled={merging}
+              className="px-4 py-2 text-sm text-slate-400 hover:text-slate-200 transition-colors disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleMerge}
+              disabled={!mergeTarget || merging}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium bg-amber-600 hover:bg-amber-500 text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <Merge className="w-3.5 h-3.5" />
+              {merging ? 'Merging…' : 'Merge & delete duplicate'}
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
+
+    </>
   )
 }

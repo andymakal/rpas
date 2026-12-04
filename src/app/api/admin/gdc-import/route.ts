@@ -90,6 +90,8 @@ export async function POST(req: NextRequest) {
 
   const records = []
   const unrecognized = new Set<string>()
+  // policy_number → premium_deposit for updating cases after matching
+  const premiumByPolicy = new Map<string, number>()
 
   for (const row of rows) {
     const rawPartner = String(row['Primary Partner Number'] ?? '').trim()
@@ -118,12 +120,27 @@ export async function POST(req: NextRequest) {
     const credit = Number(row['Production Credit'] ?? 0)
     if (isNaN(credit)) continue
 
+    const product = String(row['Product'] ?? '').trim() || null
+    const productLower = (product ?? '').toLowerCase()
+    const productCategory =
+      productLower === 'mutual fund'   ? 'securities' :
+      productLower.includes('annuity') ? 'annuity'    : 'life'
+
+    const premiumRaw = Number(row['Premium Deposit($)'] ?? 0)
+    const premiumDeposit = isNaN(premiumRaw) || premiumRaw <= 0 ? null : premiumRaw
+
+    const policyNum = String(row['Policy Number'] ?? '').trim() || null
+    if (policyNum && premiumDeposit) {
+      premiumByPolicy.set(policyNum, premiumDeposit)
+    }
+
     records.push({
       import_batch_id: batch.id,
       agency_id:               agencyId,
-      policy_number:           String(row['Policy Number']  ?? '').trim() || null,
+      policy_number:           policyNum,
       insured_name:            String(row['Insured Name']   ?? '').trim() || null,
-      product:                 String(row['Product']        ?? '').trim() || null,
+      product,
+      product_category:        productCategory,
       production_credit:       credit,
       policy_count:            Number(row['Policy Count']   ?? 0),
       app_date:                parseDate(row['App Date']),
@@ -169,9 +186,19 @@ export async function POST(req: NextRequest) {
       .is('process_date', null)
   }
 
+  // Deduplicate records within this batch before inserting — prevents concurrent
+  // clicks from each racing past the delete step and inserting duplicate rows.
+  const seenKeys = new Set<string>()
+  const dedupedRecords = records.filter(r => {
+    const key = `${r.agency_id}|${r.policy_number ?? ''}|${r.process_date ?? ''}|${r.policy_count}`
+    if (seenKeys.has(key)) return false
+    seenKeys.add(key)
+    return true
+  })
+
   const CHUNK = 200
-  for (let i = 0; i < records.length; i += CHUNK) {
-    const { error } = await supabase.from('gdc_records').insert(records.slice(i, i + CHUNK))
+  for (let i = 0; i < dedupedRecords.length; i += CHUNK) {
+    const { error } = await supabase.from('gdc_records').insert(dedupedRecords.slice(i, i + CHUNK))
     if (error) {
       console.error('gdc_records insert error:', error)
       return NextResponse.json({ error: 'Failed to insert GDC records' }, { status: 500 })
@@ -183,14 +210,97 @@ export async function POST(req: NextRequest) {
     .update({ matched_count: matchedCount, unmatched_count: unmatchedCount })
     .eq('id', batch.id)
 
+  // Auto-match life rows → placed cases by policy_number
+  // Auto-match annuity rows → service_policies by policy_number → customer
+  const { data: insertedRecords } = await supabase
+    .from('gdc_records')
+    .select('id, policy_number, product_category')
+    .eq('import_batch_id', batch.id)
+    .not('policy_number', 'is', null)
+
+  let lifeMatched = 0
+  let annuityMatched = 0
+
+  if (insertedRecords && insertedRecords.length > 0) {
+    const allPolicyNumbers = insertedRecords
+      .filter(r => r.policy_number)
+      .map(r => r.policy_number as string)
+
+    // Match ALL categories to placed cases first by policy number
+    const caseMatchedIds = new Set<string>()
+    if (allPolicyNumbers.length > 0) {
+      const { data: placedCases } = await supabase
+        .from('cases')
+        .select('id, policy_number')
+        .in('policy_number', allPolicyNumbers)
+        .not('placed_at', 'is', null)
+        .eq('is_test', false)
+
+      if (placedCases) {
+        const caseByPolicy = new Map(placedCases.map(c => [c.policy_number, c.id]))
+        for (const rec of insertedRecords) {
+          const caseId = rec.policy_number ? caseByPolicy.get(rec.policy_number) : null
+          if (caseId) {
+            await supabase
+              .from('gdc_records')
+              .update({ linked_case_id: caseId })
+              .eq('id', rec.id)
+
+            // Backfill annual_premium from Premium Deposit column where not already set
+            const premium = rec.policy_number ? premiumByPolicy.get(rec.policy_number) : null
+            if (premium) {
+              await supabase
+                .from('cases')
+                .update({ annual_premium: premium })
+                .eq('id', caseId)
+                .is('annual_premium', null)
+            }
+
+            caseMatchedIds.add(rec.id)
+            if (rec.product_category === 'life') lifeMatched++
+            else annuityMatched++
+          }
+        }
+      }
+    }
+
+    // Annuity rows not case-matched → fall back to service_policies → customer
+    const annuityUnmatched = insertedRecords.filter(
+      r => r.product_category === 'annuity' && r.policy_number && !caseMatchedIds.has(r.id)
+    )
+    if (annuityUnmatched.length > 0) {
+      const annuityPolicyNumbers = annuityUnmatched.map(r => r.policy_number as string)
+      const { data: svcPolicies } = await supabase
+        .from('service_policies')
+        .select('policy_number, customer_id')
+        .in('policy_number', annuityPolicyNumbers)
+
+      if (svcPolicies) {
+        const customerByPolicy = new Map(svcPolicies.map(p => [p.policy_number, p.customer_id]))
+        for (const rec of annuityUnmatched) {
+          const customerId = rec.policy_number ? customerByPolicy.get(rec.policy_number) : null
+          if (customerId) {
+            await supabase
+              .from('gdc_records')
+              .update({ linked_customer_id: customerId })
+              .eq('id', rec.id)
+            annuityMatched++
+          }
+        }
+      }
+    }
+  }
+
   return NextResponse.json({
-    batch_id:             batch.id,
-    sheet_used:           sheetName,
-    row_count:            rows.length,
-    matched_count:        matchedCount,
-    unmatched_count:      unmatchedCount,
-    report_start_date:    reportStartDate,
-    report_end_date:      reportEndDate,
+    batch_id:              batch.id,
+    sheet_used:            sheetName,
+    row_count:             rows.length,
+    matched_count:         matchedCount,
+    unmatched_count:       unmatchedCount,
+    life_case_matched:     lifeMatched,
+    annuity_matched:       annuityMatched,
+    report_start_date:     reportStartDate,
+    report_end_date:       reportEndDate,
     unrecognized_partners: Array.from(unrecognized).sort(),
     debug_map_keys:        Array.from(partnerMap.keys()).sort(),
   })

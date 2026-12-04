@@ -8,7 +8,7 @@ import {
   Mail, PhoneCall, PhoneOff, MessageCircle,
   ChevronDown, ChevronUp, ChevronLeft, ChevronRight, DollarSign, Pencil, Check, X, MapPin,
   CalendarClock, History, Flame, Circle, AlertCircle, CheckCircle2,
-  Plus, GitMerge, ExternalLink, Send, ArrowRight,
+  Plus, GitMerge, ExternalLink, Send, ArrowRight, Flag,
 } from 'lucide-react'
 import type {
   CaseDetail, StageLookup, AgencyLookup, AgentOption, ProducerOption, ProductLookup,
@@ -49,6 +49,15 @@ const TOBACCO_LABELS: Record<string, string> = {
   chewing:              'Chewing / Dip',
   nicotine_replacement: 'Nicotine Replacement',
 }
+
+const TRACKER_STEPS = [
+  { status: 'app_submitted',        label: 'App Submitted',       short: 'Submitted'    },
+  { status: 'app_received_carrier', label: 'Received at Carrier', short: 'Received'     },
+  { status: 'in_underwriting',      label: 'In Underwriting',     short: 'Underwriting' },
+  { status: 'approved',             label: 'Approved',            short: 'Approved'     },
+  { status: 'issued',               label: 'Policy Issued',       short: 'Issued'       },
+  { status: 'placed',               label: 'Policy Placed',       short: 'Placed'       },
+]
 
 // Status grid is data-driven from stage_translations — no hardcoded lists needed
 
@@ -188,6 +197,11 @@ export default function CaseEditClient({
   const clientFirstName = caseData.customers?.first_name ?? ''
   const clientEmail = caseData.customers?.email ?? null
 
+  // ── Quote follow-up state ──────────────────────────────────────
+  const [quoteFollowUpNote, setQuoteFollowUpNote] = useState('')
+  const [quoteSending,      setQuoteSending]      = useState(false)
+  const [quoteMsg,          setQuoteMsg]          = useState<{ ok: boolean; text: string } | null>(null)
+
   // ── Case edit state ────────────────────────────────────────────
   const [status,       setStatus]       = useState(caseData.internal_status)
   const [followUpDate, setFollowUpDate] = useState(caseData.follow_up_date ?? '')
@@ -256,6 +270,24 @@ export default function CaseEditClient({
   const [policySaving,   setPolicySaving]   = useState(false)
   const [policyMsg,      setPolicyMsg]      = useState<{ ok: boolean; text: string } | null>(null)
 
+  // ── Owner / insured state ──────────────────────────────────────
+  const [ownerIsInsured,  setOwnerIsInsured]  = useState(caseData.owner_is_insured ?? true)
+  const [ownerCustomerId, setOwnerCustomerId] = useState(caseData.owner_customer_id ?? '')
+  const [ownerFirstName,  setOwnerFirstName]  = useState(caseData.owner_first_name ?? '')
+  const [ownerLastName,   setOwnerLastName]   = useState(caseData.owner_last_name  ?? '')
+  const [ownerDisplay,    setOwnerDisplay]    = useState(
+    caseData.owner_customers
+      ? `${caseData.owner_customers.first_name} ${caseData.owner_customers.last_name}`
+      : (caseData.owner_first_name && caseData.owner_last_name)
+          ? `${caseData.owner_first_name} ${caseData.owner_last_name}`
+          : ''
+  )
+  const [ownerQuery,      setOwnerQuery]      = useState('')
+  const [ownerHits,       setOwnerHits]       = useState<{ id: string; first_name: string | null; last_name: string | null }[]>([])
+  const [ownerSearching,  setOwnerSearching]  = useState(false)
+  const [ownerSaving,     setOwnerSaving]     = useState(false)
+  const [ownerMsg,        setOwnerMsg]        = useState<{ ok: boolean; text: string } | null>(null)
+
   // ── 1035 Exchange state ────────────────────────────────────────
   const [is1035,              setIs1035]              = useState(caseData.is_1035 ?? false)
   const [exchangeCarrier,     setExchangeCarrier]     = useState(caseData.exchange_carrier ?? '')
@@ -289,6 +321,57 @@ export default function CaseEditClient({
       setExchangeMsg(res.ok ? { ok: true, text: 'Saved' } : { ok: false, text: j.error ?? 'Save failed' })
     } catch { setExchangeMsg({ ok: false, text: 'Network error' }) }
     finally   { setExchangeSaving(false) }
+  }
+
+  // ── Owner search ──────────────────────────────────────────────
+  async function handleOwnerSearch(q: string) {
+    setOwnerQuery(q)
+    if (q.length < 2) { setOwnerHits([]); return }
+    setOwnerSearching(true)
+    try {
+      const res = await fetch(`/api/customers/search?q=${encodeURIComponent(q)}`)
+      const json = await res.json() as { data?: { id: string; first_name: string | null; last_name: string | null }[] }
+      setOwnerHits(json.data ?? [])
+    } catch { /* ignore */ }
+    finally { setOwnerSearching(false) }
+  }
+
+  function selectOwnerCustomer(hit: { id: string; first_name: string | null; last_name: string | null }) {
+    setOwnerCustomerId(hit.id)
+    const name = `${hit.first_name ?? ''} ${hit.last_name ?? ''}`.trim()
+    setOwnerDisplay(name)
+    setOwnerFirstName('')
+    setOwnerLastName('')
+    setOwnerQuery('')
+    setOwnerHits([])
+  }
+
+  async function handleSaveOwner() {
+    setOwnerSaving(true); setOwnerMsg(null)
+    try {
+      const body: Record<string, unknown> = { owner_is_insured: ownerIsInsured }
+      if (!ownerIsInsured) {
+        body.owner_customer_id = ownerCustomerId || null
+        body.owner_first_name  = ownerFirstName.trim()  || null
+        body.owner_last_name   = ownerLastName.trim()   || null
+      } else {
+        body.owner_customer_id = null
+        body.owner_first_name  = null
+        body.owner_last_name   = null
+      }
+      const res = await fetch(`/api/cases/${caseData.id}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      if (!res.ok) {
+        const j = await res.json()
+        setOwnerMsg({ ok: false, text: j.error ?? 'Save failed' })
+      } else {
+        setOwnerMsg({ ok: true, text: 'Saved' })
+        setTimeout(() => setOwnerMsg(null), 2500)
+      }
+    } catch { setOwnerMsg({ ok: false, text: 'Network error' }) }
+    finally   { setOwnerSaving(false) }
   }
 
   // ── Contact edit state ─────────────────────────────────────────
@@ -365,6 +448,13 @@ export default function CaseEditClient({
     }
     return map
   })
+  const [reqAgentFlag, setReqAgentFlag] = useState<Record<string, boolean>>(() => {
+    const map: Record<string, boolean> = {}
+    for (const r of caseData.case_pending_requirements) {
+      if (r.agent_action_needed) map[r.pending_requirement_id] = true
+    }
+    return map
+  })
   const [reqDates, setReqDates] = useState<Record<string, { ordered_at: string; scheduled_at: string; completed_at: string }>>(() => {
     const map: Record<string, { ordered_at: string; scheduled_at: string; completed_at: string }> = {}
     for (const r of caseData.case_pending_requirements) {
@@ -399,22 +489,32 @@ export default function CaseEditClient({
   const daysInStatus = status !== caseData.internal_status ? 0 : daysAgo(caseData.status_entered_at)
   const lastContactDays = daysAgo(lastContact)
 
-  // Active/won stages go in the main grid; lost/snoozed go in the close-out row.
-  // Progressive disclosure: once a case reaches a stage, hide earlier stages so
-  // the grid only shows where the case is now and what's still ahead.
-  const allPipelineStages = tier2Stages.filter(s => s.is_active_case || s.is_won)
-  const currentPipelineIdx = allPipelineStages.findIndex(s => s.internal_status === caseData.internal_status)
-  const pipelineStages = currentPipelineIdx >= 0
-    ? allPipelineStages.slice(currentPipelineIdx)
-    : allPipelineStages
   const terminalStages = tier2Stages.filter(s => !s.is_active_case && !s.is_won)
 
   const reqCount = {
     outstanding: Object.values(reqState).filter(s => s === 'outstanding').length,
     resolved:    Object.values(reqState).filter(s => s === 'resolved').length,
   }
+  const flaggedCount = Object.keys(reqAgentFlag).filter(id => reqAgentFlag[id] && reqState[id] === 'outstanding').length
 
   // ── Handlers ──────────────────────────────────────────────────
+
+  async function handleQuoteFollowUp(action: 'no_contact' | 'rewarm') {
+    setQuoteSending(true); setQuoteMsg(null)
+    try {
+      const res = await fetch(`/api/cases/${caseData.id}/quote-follow-up`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, note: quoteFollowUpNote }),
+      })
+      const json = await res.json()
+      if (!res.ok) { setQuoteMsg({ ok: false, text: json.error ?? 'Error' }); return }
+      setQuoteMsg({ ok: true, text: action === 'no_contact' ? 'Logged — follow-up extended 3 days.' : 'Sent back to warm queue.' })
+      setQuoteFollowUpNote('')
+      router.refresh()
+    } catch { setQuoteMsg({ ok: false, text: 'Network error' }) }
+    finally   { setQuoteSending(false) }
+  }
 
   async function handleReturnToTriage() {
     if (!confirm('Return this case to Triage? This will undo the Application Submitted status.')) return
@@ -433,6 +533,11 @@ export default function CaseEditClient({
 
   async function handleSave() {
     setSaving(true); setSaveMsg(null)
+    if (status === 'placed' && !policyNumber.trim()) {
+      setSaveMsg({ ok: false, text: 'Policy number required before marking as Policy Placed — enter it in Policy Details' })
+      setSaving(false)
+      return
+    }
     const body: Record<string, unknown> = {
       internal_status: status,
       follow_up_date:  followUpDate || null,
@@ -670,10 +775,21 @@ export default function CaseEditClient({
           body: JSON.stringify({ pending_requirement_id: reqId }),
         })
       }
-      if (res.ok) setReqState(prev => ({ ...prev, [reqId]: next }))
+      if (res.ok) {
+        setReqState(prev => ({ ...prev, [reqId]: next }))
+        if (next !== 'outstanding') setReqAgentFlag(prev => ({ ...prev, [reqId]: false }))
+      }
     } catch { /* silent */ } finally {
       setReqUpdating(prev => ({ ...prev, [reqId]: false }))
     }
+  }
+
+  async function handleAgentFlag(reqId: string, value: boolean) {
+    setReqAgentFlag(prev => ({ ...prev, [reqId]: value }))
+    await fetch(`/api/cases/${caseData.id}/requirements`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pending_requirement_id: reqId, agent_action_needed: value }),
+    })
   }
 
   async function handleReqDateChange(reqId: string, field: 'ordered_at' | 'scheduled_at' | 'completed_at', value: string) {
@@ -728,12 +844,12 @@ export default function CaseEditClient({
       {/* Header */}
       <div className="mb-6">
         <div className="flex items-center justify-between mb-4">
-          <Link
-            href="/cases"
+          <button
+            onClick={() => router.back()}
             className="inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-slate-200 transition-colors"
           >
-            <ArrowLeft className="w-4 h-4" /> Back to Cases
-          </Link>
+            <ArrowLeft className="w-4 h-4" /> Back
+          </button>
           <div className="flex items-center gap-3">
             {total > 0 && (
               <div className="flex items-center gap-1">
@@ -954,6 +1070,123 @@ export default function CaseEditClient({
                 )}
               </div>
             )}
+
+            {/* Owner / Insured — always visible in Contact Info */}
+            <div className="border-t border-slate-800 pt-3 space-y-2">
+              <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={ownerIsInsured}
+                  onChange={e => {
+                    setOwnerIsInsured(e.target.checked)
+                    if (e.target.checked) {
+                      setOwnerCustomerId(''); setOwnerFirstName(''); setOwnerLastName('')
+                      setOwnerDisplay(''); setOwnerQuery(''); setOwnerHits([])
+                    }
+                    setOwnerMsg(null)
+                  }}
+                  className="w-4 h-4 rounded border-slate-600 accent-blue-500 cursor-pointer"
+                />
+                <span className="text-xs text-slate-400">Insured is the owner</span>
+              </label>
+
+              {/* Owner set — compact display */}
+              {!ownerIsInsured && ownerDisplay && !ownerQuery && (
+                <div className="flex items-center gap-1.5 pl-6">
+                  <User className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />
+                  <span className="text-sm text-slate-300">Owner: {ownerDisplay}</span>
+                  {ownerCustomerId && (
+                    <Link href={`/customers/${ownerCustomerId}`} className="text-xs text-sky-400 hover:underline">
+                      Card
+                    </Link>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => { setOwnerDisplay(''); setOwnerCustomerId(''); setOwnerQuery('') }}
+                    className="text-xs text-slate-600 hover:text-slate-400 ml-1"
+                  >
+                    Change
+                  </button>
+                </div>
+              )}
+
+              {/* Owner entry — search + free text */}
+              {!ownerIsInsured && (!ownerDisplay || ownerQuery) && (
+                <div className="pl-6 space-y-2">
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={ownerQuery || ownerDisplay}
+                      onChange={e => { setOwnerDisplay(''); setOwnerCustomerId(''); handleOwnerSearch(e.target.value) }}
+                      placeholder="Search customer by name…"
+                      className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 placeholder-slate-600"
+                    />
+                    {ownerHits.length > 0 && (
+                      <ul className="absolute z-10 mt-1 w-full bg-slate-800 border border-slate-600 rounded-lg shadow-lg max-h-40 overflow-y-auto">
+                        {ownerHits.map(h => (
+                          <li key={h.id}>
+                            <button
+                              type="button"
+                              onMouseDown={() => selectOwnerCustomer(h)}
+                              className="w-full text-left px-3 py-2 text-sm text-slate-200 hover:bg-slate-700 transition-colors"
+                            >
+                              {h.first_name} {h.last_name}
+                            </button>
+                          </li>
+                        ))}
+                        {ownerSearching && <li className="px-3 py-2 text-xs text-slate-500">Searching…</li>}
+                      </ul>
+                    )}
+                  </div>
+                  {!ownerCustomerId && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text" value={ownerFirstName}
+                        onChange={e => setOwnerFirstName(e.target.value)}
+                        placeholder="First name"
+                        className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 placeholder-slate-600"
+                      />
+                      <input
+                        type="text" value={ownerLastName}
+                        onChange={e => setOwnerLastName(e.target.value)}
+                        placeholder="Last name"
+                        className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 placeholder-slate-600"
+                      />
+                    </div>
+                  )}
+                  {ownerMsg && (
+                    <p className={`text-xs ${ownerMsg.ok ? 'text-emerald-400' : 'text-red-400'}`}>{ownerMsg.text}</p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleSaveOwner}
+                    disabled={ownerSaving || (!ownerCustomerId && !ownerFirstName.trim())}
+                    className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                    style={{ backgroundColor: '#1F3864' }}
+                  >
+                    <Check className="w-3.5 h-3.5" /> {ownerSaving ? 'Saving…' : 'Save Owner'}
+                  </button>
+                </div>
+              )}
+
+              {/* Save when re-checking (reverting to insured=owner) */}
+              {ownerIsInsured && caseData.owner_is_insured === false && (
+                <div className="flex items-center gap-3 pl-6">
+                  {ownerMsg && (
+                    <p className={`text-xs ${ownerMsg.ok ? 'text-emerald-400' : 'text-red-400'}`}>{ownerMsg.text}</p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleSaveOwner}
+                    disabled={ownerSaving}
+                    className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                    style={{ backgroundColor: '#1F3864' }}
+                  >
+                    <Check className="w-3.5 h-3.5" /> {ownerSaving ? 'Saving…' : 'Save'}
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* 2 — Activity */}
@@ -1232,6 +1465,95 @@ export default function CaseEditClient({
         {/* ═══════════════ RIGHT COLUMN ═══════════════ */}
         <div className="md:col-span-2 space-y-5">
 
+          {/* ── Underwriting Pipeline Tracker ───────────────────────────────── */}
+          {(caseData.stage_translations?.tier ?? 0) >= 2 && (
+            <div className="bg-slate-900 border border-slate-700 rounded-xl p-5 space-y-4 ring-1 ring-slate-700/50">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-slate-200">Underwriting Pipeline</h2>
+                {reqCount.outstanding > 0 && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-900/50 text-amber-300 border border-amber-800">
+                    <AlertCircle className="w-3 h-3" /> {reqCount.outstanding} req. outstanding
+                  </span>
+                )}
+                {reqCount.outstanding === 0 && reqCount.resolved > 0 && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-900/40 text-emerald-400 border border-emerald-800">
+                    <CheckCircle2 className="w-3 h-3" /> Requirements complete
+                  </span>
+                )}
+              </div>
+
+              {/* Step track */}
+              <div className="flex items-start">
+                {TRACKER_STEPS.map((step, idx) => {
+                  const curIdx = TRACKER_STEPS.findIndex(s => s.status === status)
+                  const done   = curIdx >= 0 && idx < curIdx
+                  const active = step.status === status
+                  const isLast = idx === TRACKER_STEPS.length - 1
+                  const isWonStep = step.status === 'placed'
+                  return (
+                    <div key={step.status} className="flex flex-1 flex-col items-center">
+                      <div className="flex items-center w-full">
+                        <div className={`flex-1 h-0.5 ${idx === 0 ? 'opacity-0' : done || active ? 'bg-blue-800' : 'bg-slate-700'}`} />
+                        <button
+                          type="button"
+                          onClick={() => setStatus(step.status)}
+                          className={`w-7 h-7 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-all ${
+                            active && isWonStep
+                              ? 'border-emerald-500 bg-emerald-900/60 ring-2 ring-emerald-500/30'
+                            : active
+                              ? 'border-blue-500 bg-blue-900/60 ring-2 ring-blue-500/30'
+                            : done
+                              ? 'border-blue-700 bg-blue-900/40 hover:border-blue-600'
+                            : 'border-slate-700 bg-slate-800 hover:border-slate-500'
+                          }`}
+                          title={step.label}
+                        >
+                          {done
+                            ? <Check className="w-3 h-3 text-blue-400" />
+                          : active && isWonStep
+                            ? <div className="w-2 h-2 rounded-full bg-emerald-400" />
+                          : active
+                            ? <div className="w-2 h-2 rounded-full bg-blue-400" />
+                          : <div className="w-1.5 h-1.5 rounded-full bg-slate-600" />}
+                        </button>
+                        <div className={`flex-1 h-0.5 ${isLast ? 'opacity-0' : done ? 'bg-blue-800' : 'bg-slate-700'}`} />
+                      </div>
+                      <p className={`text-xs text-center mt-1.5 leading-tight px-0.5 ${
+                        active && isWonStep ? 'text-emerald-300 font-semibold'
+                        : active ? 'text-blue-300 font-semibold'
+                        : done   ? 'text-slate-400'
+                        : 'text-slate-600'
+                      }`}>{step.short}</p>
+                    </div>
+                  )
+                })}
+              </div>
+
+              {/* Gate + prompt notices */}
+              {status === 'app_received_carrier' && !policyNumber.trim() && (
+                <div className="rounded-lg border border-sky-800/50 bg-sky-950/30 px-3 py-2.5 flex items-center gap-2.5">
+                  <AlertCircle className="w-4 h-4 text-sky-400 flex-shrink-0" />
+                  <p className="text-xs text-sky-300">Enter the carrier-assigned policy number in Policy Details below.</p>
+                </div>
+              )}
+              {status === 'placed' && !policyNumber.trim() && (
+                <div className="rounded-lg border border-amber-800/50 bg-amber-950/30 px-3 py-2.5 flex items-center gap-2.5">
+                  <AlertCircle className="w-4 h-4 text-amber-400 flex-shrink-0" />
+                  <p className="text-xs text-amber-300">Policy number required before saving as Policy Placed — enter it in Policy Details.</p>
+                </div>
+              )}
+              {status === 'placed' && reqCount.outstanding > 0 && (
+                <div className="rounded-lg border border-amber-800/40 bg-amber-950/20 px-3 py-2.5 flex items-center gap-2.5">
+                  <AlertCircle className="w-4 h-4 text-amber-400 flex-shrink-0" />
+                  <p className="text-xs text-amber-300">{reqCount.outstanding} requirement{reqCount.outstanding !== 1 ? 's' : ''} still outstanding — resolve in Requirements below.</p>
+                </div>
+              )}
+              {status !== caseData.internal_status && TRACKER_STEPS.some(s => s.status === status) && (
+                <p className="text-xs text-amber-400 text-right">Unsaved — click Save Changes in Edit Case below</p>
+              )}
+            </div>
+          )}
+
           {/* 1 — Edit Case */}
           <div className="bg-slate-900 border border-slate-700 rounded-xl p-5 space-y-5 ring-1 ring-slate-700/50">
             <div className="flex items-center gap-2">
@@ -1239,59 +1561,39 @@ export default function CaseEditClient({
               <h2 className="text-sm font-semibold text-slate-200">Edit Case</h2>
             </div>
 
-            {/* Pipeline status — 2×2 card grid */}
-            <div>
-              <label className="block text-xs font-medium text-slate-300 mb-3">Status</label>
-              <div className="grid grid-cols-2 gap-2">
-                {pipelineStages.map(s => (
-                  <button
-                    key={s.internal_status}
-                    type="button"
-                    onClick={() => setStatus(s.internal_status)}
-                    className={`flex flex-col gap-1 p-3 rounded-lg border-2 text-left transition-all ${
-                      status === s.internal_status
-                        ? s.is_won
-                          ? 'border-emerald-600 bg-emerald-950/40'
-                          : 'border-blue-500 bg-blue-950/40'
-                        : 'border-slate-700 hover:border-slate-600'
-                    }`}
-                  >
-                    <span className={`text-xs font-semibold ${
-                      status === s.internal_status
-                        ? s.is_won ? 'text-emerald-300' : 'text-blue-300'
-                        : 'text-slate-300'
-                    }`}>
+            {/* Close-out statuses */}
+            {terminalStages.length > 0 && (
+              <div>
+                <p className="text-xs text-slate-500 mb-2">Close case as…</p>
+                <div className="flex flex-wrap gap-2">
+                  {terminalStages.map(s => (
+                    <button
+                      key={s.internal_status}
+                      type="button"
+                      onClick={() => setStatus(s.internal_status)}
+                      className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-all ${
+                        status === s.internal_status
+                          ? s.is_snoozed
+                            ? 'border-yellow-700 bg-yellow-950/40 text-yellow-300'
+                            : 'border-slate-500 bg-slate-800 text-slate-300'
+                          : 'border-slate-700 text-slate-500 hover:border-slate-600 hover:text-slate-300'
+                      }`}
+                    >
                       {s.agency_label}
-                    </span>
-                  </button>
-                ))}
-              </div>
-
-              {/* Terminal / close-out statuses */}
-              {terminalStages.length > 0 && (
-                <div className="mt-3">
-                  <p className="text-xs text-slate-600 mb-2">Close case</p>
-                  <div className="flex flex-wrap gap-2">
-                    {terminalStages.map(s => (
-                      <button
-                        key={s.internal_status}
-                        type="button"
-                        onClick={() => setStatus(s.internal_status)}
-                        className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-all ${
-                          status === s.internal_status
-                            ? s.is_snoozed
-                              ? 'border-yellow-700 bg-yellow-950/40 text-yellow-300'
-                              : 'border-slate-500 bg-slate-800 text-slate-300'
-                            : 'border-slate-700 text-slate-500 hover:border-slate-600 hover:text-slate-300'
-                        }`}
-                      >
-                        {s.agency_label}
-                      </button>
-                    ))}
-                  </div>
+                    </button>
+                  ))}
                 </div>
-              )}
-            </div>
+                {!TRACKER_STEPS.some(s => s.status === status) && (
+                  <button
+                    type="button"
+                    onClick={() => setStatus(caseData.internal_status)}
+                    className="mt-2 text-xs text-slate-600 hover:text-slate-400 transition-colors"
+                  >
+                    ↩ Undo — return to {TRACKER_STEPS.find(s => s.status === caseData.internal_status)?.label ?? 'pipeline'}
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* Lost reason */}
             {isLost && (
@@ -1345,37 +1647,6 @@ export default function CaseEditClient({
                 </select>
               </div>
             )}
-
-            {/* Hot Lead */}
-            <label className={`flex items-start gap-3 rounded-lg border-2 p-3 cursor-pointer transition-all ${
-              isHotLead ? 'border-orange-700 bg-orange-950/30' : 'border-slate-700 hover:border-slate-600'
-            }`}>
-              <input type="checkbox" checked={isHotLead} onChange={e => setIsHotLead(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded accent-orange-500 cursor-pointer" />
-              <div>
-                <div className="flex items-center gap-1.5">
-                  <Flame className={`w-3.5 h-3.5 ${isHotLead ? 'text-orange-400' : 'text-slate-500'}`} />
-                  <p className={`text-sm font-medium ${isHotLead ? 'text-orange-300' : 'text-slate-200'}`}>Hot Lead</p>
-                </div>
-                <p className="text-xs text-slate-500 mt-0.5">High priority — flag for immediate attention</p>
-              </div>
-            </label>
-
-            {/* Imported from Lead Manager */}
-            <label className={`flex items-start gap-3 rounded-lg border-2 p-3 cursor-pointer transition-all ${
-              isImported ? 'border-slate-600 bg-slate-800/40' : 'border-slate-700 hover:border-slate-600'
-            }`}>
-              <input type="checkbox" checked={isImported} onChange={e => setIsImported(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded accent-slate-400 cursor-pointer" />
-              <div>
-                <p className={`text-sm font-medium ${isImported ? 'text-slate-300' : 'text-slate-400'}`}>
-                  Imported from Lead Manager
-                </p>
-                <p className="text-xs text-slate-600 mt-0.5">
-                  Excludes this case from time-in-pipeline and touch analytics
-                </p>
-              </div>
-            </label>
 
             {/* Lead Source */}
             <div>
@@ -1635,6 +1906,59 @@ export default function CaseEditClient({
             </div>
           )}
 
+          {/* Quote Follow-up Actions */}
+          {(caseData.internal_status === 'quoted' || caseData.internal_status === 'quote_no_contact') && (
+            <div className="rounded-xl border border-orange-800/40 bg-orange-950/20 p-5 space-y-3">
+              <div className="flex items-center gap-2">
+                <CalendarClock className="w-4 h-4 text-orange-400" />
+                <h2 className="text-sm font-semibold text-orange-300">Quote Follow-Up</h2>
+                {caseData.internal_status === 'quote_no_contact' && (
+                  <span className="ml-auto text-xs font-medium px-2 py-0.5 rounded-full bg-orange-800/50 text-orange-300">2nd attempt</span>
+                )}
+              </div>
+              <p className="text-xs text-slate-400">
+                {caseData.internal_status === 'quoted'
+                  ? `Log a no-answer attempt on the quoted case. This extends the follow-up by 3 days and moves the case to "Following Up."`
+                  : `Second attempt — log no contact or send ${clientFirstName || 'the client'} back to the warm queue.`}
+              </p>
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">Additional note (optional)</label>
+                <textarea
+                  value={quoteFollowUpNote}
+                  onChange={e => setQuoteFollowUpNote(e.target.value)}
+                  rows={2}
+                  placeholder="e.g. Tried cell and home — left voicemail."
+                  className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-orange-500 placeholder-slate-600 resize-none"
+                />
+              </div>
+              {quoteMsg && (
+                <p className={`text-xs ${quoteMsg.ok ? 'text-emerald-400' : 'text-red-400'}`}>{quoteMsg.text}</p>
+              )}
+              <div className="flex gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => handleQuoteFollowUp('no_contact')}
+                  disabled={quoteSending}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-medium text-white bg-orange-700 hover:bg-orange-600 disabled:opacity-50 transition-colors"
+                >
+                  <PhoneOff className="w-3.5 h-3.5" />
+                  No Contact — Extend 3 Days
+                </button>
+                {caseData.internal_status === 'quote_no_contact' && (
+                  <button
+                    type="button"
+                    onClick={() => handleQuoteFollowUp('rewarm')}
+                    disabled={quoteSending}
+                    className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-medium text-slate-200 bg-slate-700 hover:bg-slate-600 disabled:opacity-50 transition-colors"
+                  >
+                    <ArrowRight className="w-3.5 h-3.5" />
+                    Send to Re-Warm
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* 2 — Policy Details */}
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
             <div className="flex items-center gap-2">
@@ -1738,6 +2062,134 @@ export default function CaseEditClient({
                 )}
               </div>
             )}
+
+            {/* Owner / Insured */}
+            <div className="rounded-lg border border-slate-700 bg-slate-800/40 p-4 space-y-3">
+              <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={ownerIsInsured}
+                  onChange={e => {
+                    setOwnerIsInsured(e.target.checked)
+                    if (e.target.checked) {
+                      setOwnerCustomerId(''); setOwnerFirstName(''); setOwnerLastName('')
+                      setOwnerDisplay(''); setOwnerQuery(''); setOwnerHits([])
+                    }
+                    setOwnerMsg(null)
+                  }}
+                  className="w-4 h-4 rounded border-slate-600 accent-blue-500 cursor-pointer"
+                />
+                <span className="text-sm text-slate-300">Insured is the owner</span>
+              </label>
+
+              {!ownerIsInsured && (
+                <div className="space-y-3 pt-1">
+                  <p className="text-xs text-slate-500">Who owns this policy?</p>
+
+                  {/* Customer search */}
+                  <div className="relative">
+                    <label className="block text-xs text-slate-500 mb-1">Link to customer record</label>
+                    <input
+                      type="text"
+                      value={ownerDisplay || ownerQuery}
+                      onChange={e => { setOwnerDisplay(''); setOwnerCustomerId(''); handleOwnerSearch(e.target.value) }}
+                      placeholder="Search by name…"
+                      className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 placeholder-slate-600"
+                    />
+                    {ownerCustomerId && (
+                      <button
+                        type="button"
+                        onClick={() => { setOwnerCustomerId(''); setOwnerDisplay(''); setOwnerQuery('') }}
+                        className="absolute right-2 top-7 text-slate-500 hover:text-slate-300"
+                        title="Clear"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {ownerHits.length > 0 && (
+                      <ul className="absolute z-10 mt-1 w-full bg-slate-800 border border-slate-600 rounded-lg shadow-lg max-h-40 overflow-y-auto">
+                        {ownerHits.map(h => (
+                          <li key={h.id}>
+                            <button
+                              type="button"
+                              onMouseDown={() => selectOwnerCustomer(h)}
+                              className="w-full text-left px-3 py-2 text-sm text-slate-200 hover:bg-slate-700 transition-colors"
+                            >
+                              {h.first_name} {h.last_name}
+                            </button>
+                          </li>
+                        ))}
+                        {ownerSearching && <li className="px-3 py-2 text-xs text-slate-500">Searching…</li>}
+                      </ul>
+                    )}
+                  </div>
+
+                  {/* Free-text fallback when owner not yet in system */}
+                  {!ownerCustomerId && (
+                    <div>
+                      <label className="block text-xs text-slate-500 mb-1">Or enter name manually</label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="text" value={ownerFirstName}
+                          onChange={e => setOwnerFirstName(e.target.value)}
+                          placeholder="First"
+                          className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 placeholder-slate-600"
+                        />
+                        <input
+                          type="text" value={ownerLastName}
+                          onChange={e => setOwnerLastName(e.target.value)}
+                          placeholder="Last"
+                          className="w-full bg-slate-800 border border-slate-600 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 placeholder-slate-600"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {ownerMsg && (
+                    <p className={`text-xs ${ownerMsg.ok ? 'text-emerald-400' : 'text-red-400'}`}>{ownerMsg.text}</p>
+                  )}
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={handleSaveOwner}
+                      disabled={ownerSaving || (!ownerCustomerId && !ownerFirstName.trim())}
+                      className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                      style={{ backgroundColor: '#1F3864' }}
+                    >
+                      <Check className="w-3.5 h-3.5" /> {ownerSaving ? 'Saving…' : 'Save Owner'}
+                    </button>
+                    {ownerDisplay && (
+                      <div className="flex items-center gap-1.5 text-sm text-slate-300">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
+                        {ownerDisplay}
+                        {ownerCustomerId && (
+                          <Link href={`/customers/${ownerCustomerId}`} className="text-xs text-sky-400 hover:underline ml-1">
+                            Card
+                          </Link>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {ownerIsInsured && caseData.owner_is_insured === false && (
+                <div className="flex items-center gap-3">
+                  {ownerMsg && (
+                    <p className={`text-xs ${ownerMsg.ok ? 'text-emerald-400' : 'text-red-400'}`}>{ownerMsg.text}</p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleSaveOwner}
+                    disabled={ownerSaving}
+                    className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                    style={{ backgroundColor: '#1F3864' }}
+                  >
+                    <Check className="w-3.5 h-3.5" /> {ownerSaving ? 'Saving…' : 'Save'}
+                  </button>
+                </div>
+              )}
+            </div>
 
             {/* Policy number */}
             <div>
@@ -1989,7 +2441,12 @@ export default function CaseEditClient({
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-medium text-slate-400 uppercase tracking-wide">Requirements</h2>
-              <div className="text-xs">
+              <div className="flex items-center gap-2 text-xs">
+                {flaggedCount > 0 && (
+                  <span className="text-orange-400 font-medium flex items-center gap-1">
+                    <Flag className="w-3 h-3" /> {flaggedCount} need agent help
+                  </span>
+                )}
                 {reqCount.outstanding > 0
                   ? <span className="text-amber-400 font-medium">{reqCount.outstanding} outstanding</span>
                   : <span className="text-emerald-400">All clear</span>}
@@ -2004,28 +2461,45 @@ export default function CaseEditClient({
 
                 return (
                   <li key={req.id}>
-                    <button
-                      onClick={() => handleRequirementCycle(req.id)}
-                      disabled={updating}
-                      className={`w-full flex items-center gap-3 rounded-lg px-3 py-2 text-left transition-all disabled:opacity-50 ${
-                        state === 'outstanding'
-                          ? 'bg-amber-950/40 hover:bg-amber-950/60'
-                          : state === 'resolved'
-                          ? 'bg-emerald-950/30 hover:bg-emerald-950/50'
-                          : 'hover:bg-slate-800/50'
-                      }`}
-                    >
-                      {state === 'inactive'    && <Circle       className="w-4 h-4 shrink-0 text-slate-600" />}
-                      {state === 'outstanding' && <AlertCircle  className="w-4 h-4 shrink-0 text-amber-400" />}
-                      {state === 'resolved'    && <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />}
-                      <span className={`text-sm ${
-                        state === 'outstanding' ? 'text-amber-200 font-medium' :
-                        state === 'resolved'    ? 'line-through text-slate-600' :
-                        'text-slate-500'
-                      }`}>
-                        {req.name}
-                      </span>
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => handleRequirementCycle(req.id)}
+                        disabled={updating}
+                        className={`flex-1 flex items-center gap-3 rounded-lg px-3 py-2 text-left transition-all disabled:opacity-50 ${
+                          state === 'outstanding'
+                            ? 'bg-amber-950/40 hover:bg-amber-950/60'
+                            : state === 'resolved'
+                            ? 'bg-emerald-950/30 hover:bg-emerald-950/50'
+                            : 'hover:bg-slate-800/50'
+                        }`}
+                      >
+                        {state === 'inactive'    && <Circle       className="w-4 h-4 shrink-0 text-slate-600" />}
+                        {state === 'outstanding' && <AlertCircle  className="w-4 h-4 shrink-0 text-amber-400" />}
+                        {state === 'resolved'    && <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />}
+                        <span className={`text-sm ${
+                          state === 'outstanding' ? 'text-amber-200 font-medium' :
+                          state === 'resolved'    ? 'line-through text-slate-600' :
+                          'text-slate-500'
+                        }`}>
+                          {req.name}
+                        </span>
+                      </button>
+                      {state === 'outstanding' && (
+                        <button
+                          type="button"
+                          onClick={() => handleAgentFlag(req.id, !reqAgentFlag[req.id])}
+                          disabled={updating}
+                          className={`p-1.5 rounded transition-colors flex-shrink-0 ${
+                            reqAgentFlag[req.id]
+                              ? 'text-orange-400 bg-orange-950/50'
+                              : 'text-slate-500 hover:text-orange-400 hover:bg-orange-950/30'
+                          }`}
+                          title={reqAgentFlag[req.id] ? 'Flagged — agent/LSP action needed (click to clear)' : 'Flag: needs agent/LSP to follow up with client'}
+                        >
+                          <Flag className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
 
                     {/* Date fields for labs/exam */}
                     {showDates && (
@@ -2049,7 +2523,7 @@ export default function CaseEditClient({
                 )
               })}
             </ul>
-            <p className="text-xs text-slate-600 mt-1 px-1">Tap to cycle: inactive → outstanding → resolved</p>
+            <p className="text-xs text-slate-600 mt-1 px-1">Click to cycle: inactive → outstanding → resolved · Flag icon on outstanding items signals agent/LSP action needed</p>
           </div>
 
           {/* 5 — Also on File */}

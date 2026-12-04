@@ -1415,6 +1415,21 @@ function ContactMentoring({
  * the active workflow. A host may inject `onPersist` (tests) exactly
  * as the card does.
  */
+/** Parse a "MM/DD/YYYY" display string and return { years, months } elapsed.
+ * Returns null for any other format (partial DOB, invalid date). */
+function ageWithMonths(dobDisplay: string): { years: number; months: number } | null {
+  const m = dobDisplay.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
+  if (!m) return null
+  const birth = new Date(Number(m[3]), Number(m[1]) - 1, Number(m[2]))
+  if (isNaN(birth.getTime())) return null
+  const today = new Date()
+  let y = today.getFullYear() - birth.getFullYear()
+  let mo = today.getMonth() - birth.getMonth()
+  if (today.getDate() < birth.getDate()) mo--
+  if (mo < 0) { y--; mo += 12 }
+  return { years: y, months: mo }
+}
+
 export function CustomerNameHeading({
   customerId,
   firstName,
@@ -1545,8 +1560,14 @@ export function CustomerNameHeading({
       {dob && age != null && <span aria-hidden className="text-ink-muted">·</span>}
       {age != null && (
         <span title={ageApproximate ? 'Approximate age, estimated from available records' : undefined}>
-          Age {ageApproximate ? `~${age}` : age}
-          {ageApproximate && <span className="ml-1 text-ink-muted">(approx.)</span>}
+          {ageApproximate ? (
+            <>Age ~{age}<span className="ml-1 text-ink-muted">(approx.)</span></>
+          ) : (() => {
+            const precise = !dobApproximate && dob ? ageWithMonths(dob) : null
+            return precise && precise.months > 0
+              ? <>Age {precise.years} · {precise.months} mo</>
+              : <>Age {age}</>
+          })()}
         </span>
       )}
     </div>
