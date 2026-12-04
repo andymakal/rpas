@@ -269,8 +269,17 @@ export async function PATCH(
 
     updates.status_entered_at = new Date().toISOString()
 
-    // Stamp submitted_at the first time a case reaches app_submitted
-    if (updates.internal_status === 'app_submitted' && !current?.submitted_at) {
+    // Stamp submitted_at the first time a case reaches app_submitted. A quote
+    // moved there by Quote Follow-Up's "Starting now" is still being worked on and
+    // has no submitted date yet; it is stamped when the app reaches the carrier
+    // (app_received_carrier), the first step that proves it was submitted.
+    // Only on an actual move into the stage: a plain save that re-sends the
+    // current stage must not stamp a "Starting now" case as submitted.
+    if (
+      (updates.internal_status === 'app_submitted' || updates.internal_status === 'app_received_carrier') &&
+      current?.internal_status !== updates.internal_status &&
+      !current?.submitted_at
+    ) {
       updates.submitted_at = new Date().toISOString()
     }
 
