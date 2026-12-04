@@ -83,12 +83,6 @@
             "o1": "\"calls\"", "o2": "30", "o3": "\"calls_open\""
           },
           {
-            "_id": "r10",
-            "_description": "Follow up on quotes that were provided and have not moved: live phone work (the after-hours case was handled by r1). Ranked just after the due calls; a quote already given is closer to a decision than a first-touch email.",
-            "i1": "\"quote_follow_up\"", "i2": "", "i3": "", "i4": "", "i5": "",
-            "o1": "\"calls\"", "o2": "31", "o3": "\"calls_open\""
-          },
-          {
             "_id": "r11",
             "_description": "Send introductory emails: quick, any hour. Below the calls during call hours, above research within the prep work.",
             "i1": "\"outreach:intro\"", "i2": "", "i3": "", "i4": "", "i5": "",

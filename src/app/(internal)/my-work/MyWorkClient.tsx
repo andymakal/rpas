@@ -326,7 +326,10 @@ export function MyWorkClient({
               share on a large screen. */}
           <div className="grid gap-6 lg:grid-cols-12 xl:gap-8">
             <div className="lg:col-span-3">
-              <PrioritiesColumn state={filteredState} />
+              <PrioritiesColumn
+              state={filteredState}
+              quotes={state.activities.find((a) => a.workFunction === 'quote_follow_up') ?? null}
+            />
             </div>
             <div className="lg:col-span-5">
               <AssistantColumn
@@ -488,7 +491,16 @@ function WorkFilters({
 // what the employee has narrowed to.
 // ─────────────────────────────────────────────────────────────────────────────
 
-function PrioritiesColumn({ state }: { state: MyWorkState }) {
+function PrioritiesColumn({
+  state,
+  quotes,
+}: {
+  state: MyWorkState
+  /** The Quote Follow-Up activity from the UNFILTERED state: a standing
+   * priority, so the Project / Work type filters never hide it. */
+  quotes: ActivityGroup | null
+}) {
+  const quoteCount = quotes ? quotes.ownedCount + quotes.availableCount : 0
   // Genuine commitments the system DOES record today: date-only promised
   // callbacks that have come due. Keyed off dueCount, NOT off the band: a due
   // callback on a focus-elevated activity is classified by ZEN into the `focus`
@@ -521,6 +533,10 @@ function PrioritiesColumn({ state }: { state: MyWorkState }) {
           for the kinds of commitment Right Path does not capture yet. */}
       <CommitmentsSummary dueTotal={dueTotal} items={commitmentActivities} />
 
+      {/* Quote follow-up: a standing top priority for everyone, directly under
+          promised callbacks. A quote we gave is a commitment to follow up. */}
+      {quotes && quoteCount > 0 && <QuoteFollowUpCard activity={quotes} count={quoteCount} />}
+
       {/* Focus-elevated work, when management has directed attention at work the
           employee can actually do. */}
       {focusActivities.map((a) => (
@@ -543,7 +559,7 @@ function PrioritiesColumn({ state }: { state: MyWorkState }) {
       {/* When nothing in this column needs attention, say so plainly without
           implying the system has established there is no OTHER work. Ordinary
           available work being present is NOT a reason to flag attention. */}
-      {dueTotal === 0 && focusActivities.length === 0 && state.appointments.length === 0 && (
+      {dueTotal === 0 && quoteCount === 0 && focusActivities.length === 0 && state.appointments.length === 0 && (
         <div className="rounded-xl border border-surface-border bg-surface-card p-3">
           <p className="flex items-center gap-2 text-sm text-ink-secondary">
             <CheckCircle2 className="size-4 shrink-0 text-status-confirmed" aria-hidden />
@@ -562,6 +578,30 @@ function PrioritiesColumn({ state }: { state: MyWorkState }) {
           never hides other work. */}
       <TodaysFocusCard focusNotes={state.focusNotes} />
     </section>
+  )
+}
+
+/** Quote follow-up in Priorities & Commitments: the quotes this employee can act
+ * on (their own plus any with no owner, or anyone's for support staff), with a
+ * one-line split so a producer sees what is theirs versus available to take. */
+function QuoteFollowUpCard({ activity, count }: { activity: ActivityGroup; count: number }) {
+  const mine = activity.ownedCount
+  const available = activity.availableCount
+  const steer =
+    mine > 0 && available > 0
+      ? `${mine} yours, ${available} available to take.`
+      : mine > 0
+        ? `${mine} of your ${mine === 1 ? 'quote is' : 'quotes are'} waiting on a follow-up.`
+        : `${available} ${available === 1 ? 'quote is' : 'quotes are'} waiting. Help with any of them.`
+  return (
+    <PriorityCard
+      tone="attention"
+      icon={Phone}
+      label="Follow up on quotes"
+      count={count}
+      steer={steer}
+      route={primaryRoute(activity) ?? '/quote-follow-up'}
+    />
   )
 }
 

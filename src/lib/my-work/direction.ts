@@ -519,9 +519,6 @@ const FIXED_WORKFLOW_ORDER: ActivityGroup['workFunction'][] = [
   'verify_servicing_agent',
   'research',
   'outreach',
-  // Quote follow-up sits after the first-contact outreach steps: it is the call
-  // work on quotes already provided.
-  'quote_follow_up',
   'operations_prep',
 ]
 
@@ -725,22 +722,12 @@ export function buildWorkingPlan(actionable: ActivityGroup[]): PlanStep[] {
         }
         break
       }
-      case 'quote_follow_up': {
-        // Quotes that were provided and have not moved. The count is the quotes
-        // this employee can act on: their own plus any unowned (and, for support
-        // staff, anyone's), as resolved by the composition.
-        steps.push({
-          key: 'quote_follow_up',
-          title: 'Follow up on quotes',
-          reason:
-            'Call customers who were given a quote and have not decided. Record whether you reached them, and decide whether to send an unreached quote back to the LSP.',
-          count: actionableCountOf(a),
-          actionLabel: 'Open quote follow-up',
-          route: primaryRouteFor(a),
-          emphasis,
-        })
+      case 'quote_follow_up':
+        // Quote follow-up is NOT a working-plan step. It is a standing priority
+        // shown in Priorities & Commitments, directly under promised callbacks
+        // (MyWorkClient QuoteFollowUpCard), so it is kept out of the Assistant
+        // and Available Work.
         break
-      }
       case 'operations_prep': {
         // Operations preparation as a 1035 stage is retired. The activity now
         // carries only failed Initial Analysis handoffs that need a retry, so it

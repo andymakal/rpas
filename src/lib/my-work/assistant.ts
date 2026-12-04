@@ -71,7 +71,6 @@ export const ASSISTANT_STEP_KEYS: readonly string[] = [
   'research:retry',
   'outreach:intro',
   'outreach:calls-due',
-  'quote_follow_up',
   'outreach:customer-interaction',
   'outreach:servicing-access',
   'outreach',
@@ -83,7 +82,6 @@ export const ASSISTANT_STEP_KEYS: readonly string[] = [
  * can elevate its steps. */
 const STEP_WORK_FUNCTION: Record<string, WorkFunctionKey> = {
   verify_servicing_agent: 'verify_servicing_agent',
-  quote_follow_up: 'quote_follow_up',
   research: 'research',
   'research:retry': 'research',
   'outreach:intro': 'outreach',
@@ -96,7 +94,7 @@ const STEP_WORK_FUNCTION: Record<string, WorkFunctionKey> = {
 }
 
 /** Live phone work: the only steps held back by call hours. */
-const CALL_STEPS = new Set(['outreach:calls-due', 'quote_follow_up'])
+const CALL_STEPS = new Set(['outreach:calls-due'])
 
 /** Normalize one step and the current conditions into the rule's facts. A retry
  * is never focus-elevated: Focus points at fresh work, not at retries. */

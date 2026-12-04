@@ -89,7 +89,6 @@ const STEP_CLASS: Record<string, WorkClass> = {
   'outreach:intro': 'preparation',
   // Outreach
   'outreach:calls-due': 'outreach',
-  quote_follow_up: 'outreach',
   'outreach:unable-to-call': 'outreach',
   // Customer Engagement
   'outreach:customer-interaction': 'customer_engagement',
