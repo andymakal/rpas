@@ -112,7 +112,7 @@ export async function POST(
   const supabase = createAdminClient()
   const { data: current, error: fetchErr } = await supabase
     .from('cases')
-    .select('id, internal_status, producer_id, agent_id, lsp_name, lsp_email, touches, submitted_at')
+    .select('id, internal_status, producer_id, agent_id, lsp_name, lsp_email, touches')
     .eq('id', id)
     .eq('is_test', false)
     .maybeSingle()
@@ -180,10 +180,11 @@ export async function POST(
       }
       updates.follow_up_date = body.follow_up_date
     } else if (outcome === 'move_forward' && body.start === 'now') {
-      // Starting right now: no appointment to set. Same stamp the case route
-      // applies the first time a case reaches app_submitted.
+      // Starting right now: no appointment to set. The case moves to "Working on
+      // application completion" WITHOUT a submitted date: the app has not been
+      // submitted yet. submitted_at is stamped when it actually goes to the
+      // carrier (see the case route).
       toStatus = 'app_submitted'
-      if (!current.submitted_at) updates.submitted_at = now
       outcomeKey = 'move_forward_now'
     } else if (outcome === 'move_forward') {
       if (!isValidDate(body.appointment_date)) {

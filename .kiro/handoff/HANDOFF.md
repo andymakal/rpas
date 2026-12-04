@@ -8,7 +8,8 @@ that effort is complete.
 ---
 
 # HANDOFF (newest) — Quote Follow-Up + main/development reconciliation
-Added 2026-12-04. ON PREVIEW (bobdev), NOT YET IN PRODUCTION. Re-verify live
+Added 2026-12-04. SHIPPED TO PRODUCTION 2026-12-04 (PR #39, merge 6de6234,
+Vercel dpl_Bnfk6AJZZt21CrpcwpT9KxpQqbur). main == development. Re-verify live
 state before relying on any of this.
 
 ## Where it stands
@@ -41,11 +42,12 @@ state before relying on any of this.
 - The CLI in this workspace is LINKED TO DEV (buoztddompdsuccfcixk). It was
   linked to prod before.
 
-## To production (needs Bob's go)
-1. PR development -> main; merging deploys the app.
-2. PROD DB: dry-run, then apply 20261203000001..10 (idempotent; 02..10 are no-ops
-   there) with ledger rows. Prod ledger also lacks 20261130000002 and
-   20261202000001 (schema already live).
+## Production (done)
+- Prod DB: dry run, then supabase db push --include-all applied 20261130000002
+  through 20261203000010 (12 files). Prod ledger 136 rows, latest 20261203000010,
+  987 public columns (matches dev). Only data change: 12 cases got lsp_name /
+  lsp_email backfilled from their agent record (Andy's migration).
+- CLI relinked to DEV afterward.
 
 ## Open findings
 - Stage history is written TWICE app-wide: the DB trigger
