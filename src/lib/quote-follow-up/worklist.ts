@@ -28,6 +28,17 @@ import {
 } from './classify'
 import { ageSinceQuote, insuranceAge, type AgeSinceQuote } from './insurance-age'
 
+/**
+ * The stages that are quote follow-up work: 'quoted' (Quote provided) and
+ * 'quote_no_contact' (Quote: Following Up, a follow-up call that did not
+ * connect). Both stay on the list until a person decides the outcome.
+ */
+export const QUOTE_STAGES = ['quoted', 'quote_no_contact'] as const
+
+export function isQuoteStage(s: string | null | undefined): boolean {
+  return s === 'quoted' || s === 'quote_no_contact'
+}
+
 export type QuoteScope = 'mine' | 'unassigned' | 'assigned'
 
 export function isQuoteScope(v: unknown): v is QuoteScope {
@@ -89,11 +100,19 @@ export interface QuoteItem {
   household: QuoteHouseholdMember[]
   quoted_at: string | null
   follow_up_date: string | null
+  /** 'quoted' or 'quote_no_contact', and its display label. */
+  stage: string
+  stage_label: string | null
   quote: {
     carrier: string | null
     product_type: string | null
     face_amount: number | null
-    annual_premium: number | null
+    /** The premium entered on the quote step. Stored in cases.annual_premium,
+     * but the quote step records a MODAL amount without its mode, so it is
+     * shown as quoted, never labelled annual. */
+    premium: number | null
+    /** Free-text notes from the quote step (multiple options quoted, etc.). */
+    notes: string | null
   }
   contact_kind: QuoteContactKind
   contact_label: string
@@ -126,9 +145,14 @@ export interface QuoteWorklist {
 
 type CaseRow = {
   id: string
+  internal_status: string
   customer_id: string | null
   producer_id: string | null
   agent_id: string | null
+  lsp_name: string | null
+  lsp_email: string | null
+  quote_notes: string | null
+  stage_translations: { agency_label: string | null } | null
   status_entered_at: string | null
   follow_up_date: string | null
   touches: number | null
@@ -201,8 +225,10 @@ export async function loadQuoteWorklist(
   const { data, error } = await supabase
     .from('cases')
     .select(
-      `id, customer_id, producer_id, agent_id, status_entered_at, follow_up_date, touches,
+      `id, internal_status, customer_id, producer_id, agent_id, lsp_name, lsp_email, quote_notes,
+       status_entered_at, follow_up_date, touches,
        quoted_carrier, quoted_product_type, face_amount, annual_premium,
+       stage_translations ( agency_label ),
        customers!customer_id ( first_name, last_name, phone, email, date_of_birth, date_of_birth_approx,
          gender, tobacco_use, height_ft, height_in, weight_lbs, state, health_notes ),
        producers!producer_id ( first_name, last_name ),
@@ -210,7 +236,7 @@ export async function loadQuoteWorklist(
        agencies!agency_id ( name, display_name )`,
     )
     .eq('is_test', false)
-    .eq('internal_status', 'quoted')
+    .in('internal_status', [...QUOTE_STAGES])
   if (error) throw new Error(`Quote worklist read failed: ${error.message}`)
 
   const allRows = ((data ?? []) as unknown as CaseRow[]).filter((r) => r.customer_id)
@@ -247,6 +273,9 @@ export async function loadQuoteWorklist(
   const touchesByCase = new Map<string, QuoteTouchRow[]>()
   const householdByCase = new Map<string, HouseholdRow[]>()
   const enteredFrom = new Map<string, string>()
+  // When the quote was given: the newest move INTO 'quoted'. Not
+  // status_entered_at, which a no-contact follow-up resets.
+  const quotedOn = new Map<string, string>()
   for (let i = 0; i < ids.length; i += CHUNK) {
     const chunk = ids.slice(i, i + CHUNK)
     const [touchRes, histRes, hhRes] = await Promise.all([
@@ -280,17 +309,24 @@ export async function loadQuoteWorklist(
       touchesByCase.set(t.case_id, list)
     }
     // Newest "became quoted" row per case wins (ordered newest first).
-    for (const h of (histRes.data ?? []) as { case_id: string; from_status: string | null }[]) {
+    for (const h of (histRes.data ?? []) as { case_id: string; from_status: string | null; changed_at: string | null }[]) {
       if (!enteredFrom.has(h.case_id) && h.from_status) enteredFrom.set(h.case_id, h.from_status)
+      if (!quotedOn.has(h.case_id) && h.changed_at) quotedOn.set(h.case_id, h.changed_at)
     }
   }
 
   const today = todayIso()
   const items: QuoteItem[] = scoped.map((r) => {
     const c = r.customers
+    // While still 'quoted', status_entered_at IS the quote date. Once a no-contact
+    // follow-up has moved it on, status_entered_at is that move, so without a
+    // 'quoted' history row (imported quotes) the quote date is unknown.
+    const quotedAt = quotedOn.get(r.id) ?? (r.internal_status === 'quoted' ? r.status_entered_at : null)
     const touches = touchesByCase.get(r.id) ?? []
     const read = classifyQuoteContact(touches, enteredFrom.get(r.id) ?? null)
-    const lsp = fullName(r.agents)
+    // The referring LSP: the linked agent record when there is one, otherwise the
+    // name/email captured at intake (cases.lsp_name / lsp_email).
+    const lsp = fullName(r.agents) || (r.lsp_name ?? '').trim()
     return {
       case_id: r.id,
       customer_id: r.customer_id as string,
@@ -301,11 +337,11 @@ export async function loadQuoteWorklist(
       owner_id: r.producer_id,
       owner_name: r.producer_id ? fullName(r.producers) || null : null,
       lsp_name: lsp || null,
-      lsp_email: r.agents?.email ?? null,
-      has_lsp: !!r.agent_id,
+      lsp_email: r.agents?.email ?? r.lsp_email ?? null,
+      has_lsp: !!r.agent_id || !!lsp || !!r.lsp_email,
       agency_name: r.agencies?.display_name || r.agencies?.name || null,
       requote: {
-        age: ageSinceQuote(c?.date_of_birth, r.status_entered_at, today),
+        age: ageSinceQuote(c?.date_of_birth, quotedAt, today),
         dob_partial: !c?.date_of_birth && !!c?.date_of_birth_approx,
         gender: c?.gender ?? null,
         tobacco: c?.tobacco_use ?? null,
@@ -323,13 +359,16 @@ export async function loadQuoteWorklist(
         product_type: h.quoted_product_type,
         face_amount: num(h.face_amount),
       })),
-      quoted_at: r.status_entered_at,
+      quoted_at: quotedAt,
       follow_up_date: r.follow_up_date,
+      stage: r.internal_status,
+      stage_label: r.stage_translations?.agency_label ?? null,
       quote: {
         carrier: r.quoted_carrier,
         product_type: r.quoted_product_type,
         face_amount: num(r.face_amount),
-        annual_premium: num(r.annual_premium),
+        premium: num(r.annual_premium),
+        notes: r.quote_notes?.trim() || null,
       },
       contact_kind: read.kind,
       contact_label: read.label,
@@ -399,7 +438,7 @@ export async function countQuotes(
     .from('cases')
     .select('id, customer_id, producer_id')
     .eq('is_test', false)
-    .eq('internal_status', 'quoted')
+    .in('internal_status', [...QUOTE_STAGES])
   if (error) throw new Error(`Quote count read failed: ${error.message}`)
   const all = ((data ?? []) as { customer_id: string | null; producer_id: string | null }[]).filter(
     (r) => r.customer_id,

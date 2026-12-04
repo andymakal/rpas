@@ -92,12 +92,14 @@ export function QuoteInfoColumn({
             label="Quoted"
             value={item.quoted_at ? `${shortDate(item.quoted_at)}${ago != null ? ` (${ago} days ago)` : ''}` : null}
           />
-          <div className="col-span-2">
-            <dt className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-supporting">Premium</dt>
-            <dd className="text-sm italic text-ink-muted">
-              {money(item.quote.annual_premium) ?? 'Not captured. The quote step does not record premium yet.'}
-            </dd>
-          </div>
+          <Fact label="Premium (as quoted)" value={money(item.quote.premium)} />
+          <Fact label="Stage" value={item.stage_label} />
+          {item.quote.notes && (
+            <div className="col-span-2">
+              <dt className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-supporting">Quote notes</dt>
+              <dd className="whitespace-pre-line text-base text-ink">{item.quote.notes}</dd>
+            </div>
+          )}
         </dl>
         <div className="mt-3 border-t border-surface-border pt-3">
           <p className="text-base font-semibold text-ink">{item.contact_label}</p>

@@ -4,7 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { requireInternalAdmin } from '@/lib/stewardship/auth'
 import { resolveProducerForUser } from '@/lib/capabilities/resolve'
 import { QUOTE_NOTE_PREFIX } from '@/lib/quote-follow-up/classify'
-import { loadQuoteTeam } from '@/lib/quote-follow-up/worklist'
+import { isQuoteStage, loadQuoteTeam, QUOTE_STAGES } from '@/lib/quote-follow-up/worklist'
 
 /**
  * POST /api/quote-follow-up/[id]   ([id] is the case id)
@@ -31,15 +31,20 @@ import { loadQuoteTeam } from '@/lib/quote-follow-up/worklist'
  *       not_interested  -> stage not_interested
  *
  *   { action: 'not_reached', note?, send_to_lsp }
- *     The call did not connect. Logs the attempt and sets the next follow-up two
- *     days out (the same cadence the contact-log touch route uses). Sending the
- *     quote back to the referring LSP (stage lsp_contact_needed) happens ONLY
- *     when the operator asks for it (send_to_lsp true). The system never decides
- *     that. A quote with no referring LSP cannot be sent back.
+ *     The call did not connect. Logs the attempt, moves the quote to
+ *     quote_no_contact ("Quote: Following Up") and sets the next follow-up three
+ *     days out, the same result as the case page's No Contact button. Sending the
+ *     quote back to the referring LSP (stage lsp_contact_needed, the case page's
+ *     Send to Re-Warm) happens ONLY when the operator asks for it (send_to_lsp
+ *     true). The system never decides that. A quote with no referring LSP (no
+ *     agent record and no LSP name or email captured at intake) cannot be sent
+ *     back.
+ *
+ * Quotes at either quote stage ('quoted' or 'quote_no_contact') can be worked.
  *
  * Writes go through the existing tables the rest of the app reads: case_touches
- * (the contact log, with the outcome in the note), cases (follow-up date, stage,
- * owner), and case_status_history. No new table. Only quotes still at the
+ * (the contact log, with the outcome in the note) and cases (follow-up date,
+ * stage, owner). Stage history comes from the cases trigger. No new table. Only quotes still at the
  * `quoted` stage can be acted on, so a stale screen cannot move a quote that a
  * teammate already moved.
  */
@@ -107,18 +112,20 @@ export async function POST(
   const supabase = createAdminClient()
   const { data: current, error: fetchErr } = await supabase
     .from('cases')
-    .select('id, internal_status, producer_id, agent_id, touches, submitted_at')
+    .select('id, internal_status, producer_id, agent_id, lsp_name, lsp_email, touches, submitted_at')
     .eq('id', id)
     .eq('is_test', false)
     .maybeSingle()
   if (fetchErr) return Response.json({ error: fetchErr.message }, { status: 500 })
   if (!current) return Response.json({ error: 'Quote not found' }, { status: 404 })
-  if (current.internal_status !== 'quoted') {
+  if (!isQuoteStage(current.internal_status)) {
     return Response.json(
       { error: 'This quote has already moved on. Refresh the list.' },
       { status: 409 },
     )
   }
+  const fromStatus = current.internal_status as string
+  const hasLsp = !!current.agent_id || !!current.lsp_name?.trim() || !!current.lsp_email?.trim()
 
   const now = new Date().toISOString()
 
@@ -135,7 +142,7 @@ export async function POST(
       .from('cases')
       .update({ producer_id: target, updated_at: now })
       .eq('id', id)
-      .eq('internal_status', 'quoted')
+      .in('internal_status', [...QUOTE_STAGES])
     q = expected ? q.eq('producer_id', expected) : q.is('producer_id', null)
     const { data: assigned, error } = await q.select('id').maybeSingle()
     if (error) return Response.json({ error: error.message }, { status: 500 })
@@ -188,18 +195,25 @@ export async function POST(
       toStatus = 'not_interested'
     }
     touchLead = `${QUOTE_NOTE_PREFIX.reached}: ${OUTCOME_TEXT[outcomeKey]}`
-  } else {
-    updates.follow_up_date = isValidDate(body.follow_up_date) ? body.follow_up_date : addDays(2)
-    if (body.send_to_lsp === true) {
-      if (!current.agent_id) {
-        return Response.json(
-          { error: 'This quote has no referring LSP on file, so it cannot be sent back.' },
-          { status: 400 },
-        )
-      }
-      toStatus = 'lsp_contact_needed'
+  } else if (body.send_to_lsp === true) {
+    // The operator chose to send it back to the LSP (never automatic). Same
+    // result as the case page's Send to Re-Warm: stage lsp_contact_needed, no
+    // follow-up date (the LSP re-engages).
+    if (!hasLsp) {
+      return Response.json(
+        { error: 'This quote has no referring LSP on file, so it cannot be sent back.' },
+        { status: 400 },
+      )
     }
-    touchLead = `${QUOTE_NOTE_PREFIX.notReached}${toStatus ? ': sent back to the LSP' : ''}`
+    toStatus = 'lsp_contact_needed'
+    updates.follow_up_date = null
+    touchLead = `${QUOTE_NOTE_PREFIX.notReached}: sent back to the LSP`
+  } else {
+    // Did not connect. Same result as the case page's No Contact button: stage
+    // quote_no_contact ("Quote: Following Up"), next follow-up in 3 days.
+    updates.follow_up_date = isValidDate(body.follow_up_date) ? body.follow_up_date : addDays(3)
+    if (fromStatus !== 'quote_no_contact') toStatus = 'quote_no_contact'
+    touchLead = QUOTE_NOTE_PREFIX.notReached
   }
 
   if (toStatus) {
@@ -221,7 +235,7 @@ export async function POST(
     .from('cases')
     .update(updates)
     .eq('id', id)
-    .eq('internal_status', 'quoted')
+    .eq('internal_status', fromStatus)
     .select('id')
     .maybeSingle()
   if (updErr) return Response.json({ error: updErr.message }, { status: 500 })
@@ -247,15 +261,9 @@ export async function POST(
     )
   }
 
-  if (toStatus) {
-    const { error: histErr } = await supabase.from('case_status_history').insert({
-      case_id: id,
-      from_status: 'quoted',
-      to_status: toStatus,
-      changed_at: now,
-    })
-    if (histErr) console.error('quote-follow-up history insert failed:', histErr)
-  }
+  // Stage history is written by the database trigger on cases
+  // (case_status_history_trigger), which also stamps status_entered_at. Do not
+  // insert it here as well, or every move is recorded twice.
 
-  return Response.json({ data: { case_id: id, status: toStatus ?? 'quoted' } })
+  return Response.json({ data: { case_id: id, status: toStatus ?? fromStatus } })
 }

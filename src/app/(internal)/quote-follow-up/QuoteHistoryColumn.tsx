@@ -30,8 +30,8 @@ export function describeQuoteCall(
   if (sel.reach === 'not-reached') {
     summary = 'Quote follow-up call: not reached.'
     description = item.has_lsp
-      ? `Next follow-up in 2 days. If you send it back to the LSP, that is added to this entry.`
-      : 'Next follow-up in 2 days.'
+      ? 'The quote moves to Quote: Following Up, next follow-up in 3 days. If you send it back to the LSP instead, the entry says so.'
+      : 'The quote moves to Quote: Following Up, next follow-up in 3 days.'
   } else if (!sel.outcome) {
     summary = `Quote follow-up call: reached ${first}.`
     description = 'Pick what they decided.'
