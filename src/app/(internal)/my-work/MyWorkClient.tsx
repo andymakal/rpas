@@ -666,8 +666,11 @@ function CommitmentsSummary({
 }) {
   const active = dueTotal > 0
   const t = TONE.critical
+  // The whole card opens the due callbacks (no separate Open link to hunt for).
+  const route = active ? items.map((a) => primaryRoute(a)).find((r): r is string => !!r) ?? null : null
   return (
-    <div
+    <CardLink
+      href={route}
       className={cn(
         'rounded-xl border p-3',
         active ? t.card : 'border-surface-border bg-surface-card',
@@ -700,14 +703,6 @@ function CommitmentsSummary({
                   — {a.dueCount} due
                 </span>
               </span>
-              {primaryRoute(a) && (
-                <Link
-                  href={primaryRoute(a) as string}
-                  className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-brand-hover hover:underline"
-                >
-                  Open <ArrowRight className="size-3.5" aria-hidden />
-                </Link>
-              )}
             </li>
           ))}
         </ul>
@@ -723,7 +718,33 @@ function CommitmentsSummary({
           callback but not yet shown as a priority here.
         </ComingSoon>
       </div>
-    </div>
+    </CardLink>
+  )
+}
+
+/** A priority card that is itself the link to its work: the whole card is the
+ * click target, so there is no separate Open control. Renders a plain div when
+ * there is nowhere to go. */
+function CardLink({
+  href,
+  className,
+  children,
+}: {
+  href: string | null
+  className: string
+  children: React.ReactNode
+}) {
+  if (!href) return <div className={className}>{children}</div>
+  return (
+    <Link
+      href={href}
+      className={cn(
+        'block cursor-pointer transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-ring',
+        className,
+      )}
+    >
+      {children}
+    </Link>
   )
 }
 
@@ -765,9 +786,8 @@ function AppointmentsCard({ appointments }: { appointments: MyWorkAppointment[] 
   )
 }
 
-/** A compact priority card: the whole card carries the tone. Optional mentoring
- * is the inline graduation-cap: click the cap to expand coaching beneath the
- * item, close to restore the cap. */
+/** A compact priority card: the whole card carries the tone and, when there is
+ * work to open, the whole card is the link (no separate Open control). */
 function PriorityCard({
   tone,
   icon: Icon,
@@ -775,7 +795,6 @@ function PriorityCard({
   count,
   steer,
   route,
-  mentoring,
 }: {
   tone: AttentionTone
   icon: typeof Phone
@@ -783,12 +802,10 @@ function PriorityCard({
   count: number
   steer: string
   route: string | null
-  mentoring?: React.ReactNode
 }) {
   const t = TONE[tone]
-  const { open: mentorOpen, setOpen: setMentorOpen } = useMentorDisclosure()
   return (
-    <div className={cn('rounded-xl border p-3', t.card)}>
+    <CardLink href={route} className={cn('rounded-xl border p-3', t.card)}>
       <div className="flex items-start gap-3">
         <span
           className={cn('mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg', t.badge)}
@@ -802,28 +819,13 @@ function PriorityCard({
             <span className={cn('rounded-full px-2.5 py-0.5 text-sm font-bold tabular-nums', t.chip)}>
               {count}
             </span>
-            {mentoring && !mentorOpen && (
-              <MentorCapButton size="text-2xl" onOpen={() => setMentorOpen(true)} />
-            )}
-            {route && (
-              <Link
-                href={route}
-                className="ml-auto inline-flex shrink-0 items-center gap-1 text-sm font-medium text-brand-hover hover:underline"
-              >
-                Open <ArrowRight className="size-3.5" aria-hidden />
-              </Link>
-            )}
           </div>
           <p className="mt-0.5 text-sm leading-snug text-ink-secondary">{steer}</p>
-          {mentoring && mentorOpen && (
-            <MentorCapPanel className="mt-2" onClose={() => setMentorOpen(false)}>{mentoring}</MentorCapPanel>
-          )}
         </div>
       </div>
-    </div>
+    </CardLink>
   )
 }
-
 // ─────────────────────────────────────────────────────────────────────────────
 // COLUMN 2 — Assistant Recommendations. The PRIMARY working area: "what should I
 // work on now, and why?" Everybody has an assistant. It presents the single
