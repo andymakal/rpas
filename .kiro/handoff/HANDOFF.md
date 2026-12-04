@@ -7,6 +7,59 @@ that effort is complete.
 ---
 ---
 
+# HANDOFF (newest) — Quote Follow-Up + main/development reconciliation
+Added 2026-12-04. ON PREVIEW (bobdev), NOT YET IN PRODUCTION. Re-verify live
+state before relying on any of this.
+
+## Where it stands
+- Quote Follow-Up workflow built on development: My Work card (Priorities &
+  Commitments, under promised callbacks) -> /quote-follow-up three-column
+  workbench (action / information / history). Views: My quotes / Unassigned /
+  Assigned (+ Whose). Reads cases at BOTH quote stages: `quoted` and Andy's
+  `quote_no_contact`. Didn't reach = Andy's No Contact (quote_no_contact, +3
+  days); Send back to the LSP = Send to Re-Warm (lsp_contact_needed). Code:
+  `src/lib/quote-follow-up/*`, `src/app/api/quote-follow-up/*`,
+  `src/app/(internal)/quote-follow-up/*`.
+- `main` (55 commits of Andy's work) merged into development (7cd5da9). The one
+  conflict (two quote cards on My Work) resolved to OUR card; Andy's
+  "Quote Follow-ups Due" list and its my-work/page.tsx query were dropped.
+- Verified on DEV against the real routes (throwaway script, cleaned up): take,
+  stale take 409, non-team 400, no-contact, second miss, send to LSP, moved-on
+  409, starting now, history written once, touches prefixed.
+
+## Migration reconciliation (important)
+- main had migration VERSION COLLISIONS (two files, one version) at
+  20261106000001, 20261121000001, 20261122000001, 20261124000001, so Andy's files
+  were silently skipped by the ledger. Renumbered Andy's files to
+  20261203000002..09 (all idempotent). Added 20261203000010 for schema Andy
+  hand-applied to PROD with no file (cases owner cols, policy owner/insured/
+  beneficiary FKs, customers.customer_number + seq, carrier_forms + RLS,
+  quote_no_contact stage, appointment_set label, PIMCO). Definitions read from
+  live prod; the file is a no-op on prod.
+- DEV DB now matches PROD schema (987 public columns each); ledger through
+  20261203000010.
+- The CLI in this workspace is LINKED TO DEV (buoztddompdsuccfcixk). It was
+  linked to prod before.
+
+## To production (needs Bob's go)
+1. PR development -> main; merging deploys the app.
+2. PROD DB: dry-run, then apply 20261203000001..10 (idempotent; 02..10 are no-ops
+   there) with ledger rows. Prod ledger also lacks 20261130000002 and
+   20261202000001 (schema already live).
+
+## Open findings
+- Stage history is written TWICE app-wide: the DB trigger
+  case_status_history_trigger already records every status change, and the case
+  PATCH route and Andy's /api/cases/[id]/quote-follow-up also insert. Fixed only
+  in our route. Fix the others with Andy.
+- cases.annual_premium holds a MODAL premium on quotes (Andy's quote step; mode
+  not recorded). Shown as "Premium (as quoted)". Raise with Andy.
+- "Starting now" -> app_submitted also stamps submitted_at (Bob to decide).
+- Imported quotes (no 'quoted' history) lose their quote date once moved to
+  quote_no_contact; shown as not on file.
+---
+---
+
 # HANDOFF (newest) — Servicing-Agent Capture, STEP 1 (Verify) — SHIPPED TO PRODUCTION
 
 Added 2026-11-03. This effort's step 1 is COMPLETE and live in production. This
