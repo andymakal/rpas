@@ -89,7 +89,6 @@ export function QuoteFollowUpPanel({
   errorText,
   note,
   onSelectionChange,
-  onAssign,
   onReached,
   onNotReached,
   onSkip,
@@ -104,8 +103,6 @@ export function QuoteFollowUpPanel({
   note: string
   /** The live choice, or null before Reached / Didn't reach is picked. */
   onSelectionChange: (selection: QuoteCallSelection | null) => void
-  /** Make this person the quote's owner (yourself to take it). */
-  onAssign: (producerId: string) => void
   onReached: (payload: ReachedPayload) => void
   /** Record a call that did not connect. sendToLsp true is the operator's
    * explicit decision to send the quote back to the referring LSP. */
@@ -162,13 +159,6 @@ export function QuoteFollowUpPanel({
 
   return (
     <ActionPanel>
-      <OwnerBar
-        item={item}
-        team={team}
-        myProducerId={myProducerId}
-        busy={busy}
-        onAssign={onAssign}
-      />
       <div className="space-y-3">
         <CallMentorCap heading={`Follow up with ${item.customer_name}`}>
           This customer was given a quote and has not decided. Call to find out where they are. If you reach
@@ -362,12 +352,12 @@ export function QuoteFollowUpPanel({
 }
 
 /**
- * Who owns this quote, stated plainly at the top of the panel, with the two ways
+ * Who owns this quote, stated plainly in the Who to call box, with the two ways
  * to change it: take it yourself, or assign it to a teammate. An unowned quote is
  * called out in amber so it is not missed. Taking or assigning is always a
  * choice; nothing is assigned automatically.
  */
-function OwnerBar({
+export function OwnerBar({
   item,
   team,
   myProducerId,

@@ -102,6 +102,12 @@ export function QuoteHistoryColumn({
 
   return (
     <>
+      {/* How contact has gone so far, read from the history below. */}
+      <section className="rounded-2xl border border-brand-subtle bg-surface-card p-4 font-workflow" aria-label="Contact so far">
+        <p className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-supporting">Contact so far</p>
+        <p className="mt-1 text-base font-semibold text-ink">{item.contact_label}</p>
+        <p className="text-sm text-ink-supporting">{item.contact_basis}</p>
+      </section>
       <NextHistoryEntry preview={contactPreview ?? describeQuoteCall(selection, item, note)} />
       {selection && (
         <HistoryNotesField
