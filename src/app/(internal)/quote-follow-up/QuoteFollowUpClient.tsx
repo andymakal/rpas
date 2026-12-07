@@ -20,7 +20,16 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ClipboardList } from 'lucide-react'
-import { StatusPanel, TaskShell, WorkCompleteState, WorkflowButton } from '@/components/workflow'
+import {
+  SearchSelect,
+  StatusPanel,
+  TaskShell,
+  WorkCompleteState,
+  WorkflowButton,
+  type SearchSelectOption,
+} from '@/components/workflow'
+import { formatPhoneDisplay } from '@/lib/contact-input'
+import { localDateIn, shortDate } from './format'
 import { cn } from '@/lib/utils'
 import { useWorkReservation } from '@/lib/reservations/useWorkReservation'
 import type {
@@ -66,7 +75,10 @@ export function QuoteFollowUpClient() {
   const [selection, setSelection] = useState<QuoteCallSelection | null>(null)
   const [contactPreview, setContactPreview] = useState<NextHistoryEntryPreview | null>(null)
 
-  const { reserveNext, release } = useWorkReservation({
+  // Set when the operator opened a quote a teammate currently has open.
+  const [heldByOther, setHeldByOther] = useState(false)
+
+  const { reserveNext, reserveOne, release } = useWorkReservation({
     activity: 'quote_follow_up',
     subjectType: 'customer',
   })
@@ -131,6 +143,7 @@ export function QuoteFollowUpClient() {
         const reserved = await reserveNext(customerIds)
         const item = reserved ? ordered.find((i) => i.customer_id === reserved) ?? null : null
         setCurrentId(item?.case_id ?? null)
+        setHeldByOther(false)
         setAllHeld(!item)
       } catch {
         setCurrentId(null)
@@ -173,6 +186,20 @@ export function QuoteFollowUpClient() {
     () => data?.items.find((i) => i.case_id === currentId) ?? null,
     [data, currentId],
   )
+
+  /** Open one quote picked from the search. A deliberate pick is never blocked:
+   * if a teammate has it open, it still opens, with a heads-up. */
+  async function openPicked(caseId: string) {
+    if (!data || caseId === currentId) return
+    const item = data.items.find((i) => i.case_id === caseId)
+    if (!item) return
+    setActionError(null)
+    await release()
+    const mine = await reserveOne(item.customer_id)
+    setHeldByOther(!mine)
+    setAllHeld(false)
+    setCurrentId(caseId)
+  }
 
   // A new quote starts with a clean note and no choice.
   useEffect(() => {
@@ -345,6 +372,7 @@ export function QuoteFollowUpClient() {
   if (!data) return null
 
   const { view, counts, owners } = data
+  const position = current ? data.items.findIndex((i) => i.case_id === current.case_id) + 1 : 0
   const whose = view.ownerId ? owners.find((o) => o.id === view.ownerId)?.name ?? 'this person' : null
   const emptyTitle =
     view.scope === 'mine'
@@ -357,7 +385,7 @@ export function QuoteFollowUpClient() {
 
   return (
     <div className="space-y-4">
-      <div className="max-w-2xl">
+      <div className="max-w-2xl space-y-3">
         <QuoteViewBar
           view={view}
           counts={counts}
@@ -365,6 +393,30 @@ export function QuoteFollowUpClient() {
           busy={busy}
           onChange={(v) => void switchView(v)}
         />
+        {data.items.length > 0 && (
+          <>
+            <SearchSelect
+              id="qfu-find"
+              label="Find a quote"
+              options={quoteOptions(data.items)}
+              value={currentId}
+              onSelect={(id) => void openPicked(id)}
+              placeholder={`Search or pick from ${data.items.length} ${data.items.length === 1 ? 'quote' : 'quotes'} in this view`}
+              searchPlaceholder="Name, phone, email, agency, LSP…"
+              emptyText="No quote in this view matches. Try another view."
+              disabled={busy}
+            />
+            <p className="text-sm text-ink-supporting">
+              {position > 0 ? `Quote ${position} of ${data.items.length}. ` : ''}
+              In order of follow-up date, most overdue first.
+            </p>
+          </>
+        )}
+        {heldByOther && current && (
+          <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            A teammate has this quote open right now. Check with them before you call.
+          </p>
+        )}
       </div>
       {loadError && <p className="text-sm text-status-missing-strong">{loadError}</p>}
 
@@ -507,4 +559,35 @@ function QuoteViewBar({
       )}
     </div>
   )
+}
+
+/** The quote list as search options: name on top; owner, stage and due date
+ * below; phone, email, agency, LSP and carrier searchable but hidden. */
+function quoteOptions(items: QuoteItem[]): SearchSelectOption[] {
+  const today = localDateIn(0)
+  return items.map((i) => {
+    const owner =
+      i.ownership === 'mine' ? 'Yours' : i.ownership === 'unowned' ? 'No owner' : i.owner_name ?? 'A teammate'
+    const due = i.follow_up_date
+      ? i.follow_up_date < today
+        ? `Due ${shortDate(i.follow_up_date)} (overdue)`
+        : i.follow_up_date === today
+          ? 'Due today'
+          : `Next ${shortDate(i.follow_up_date)}`
+      : 'No follow-up date'
+    const phoneDigits = (i.phone ?? '').replace(/\D/g, '')
+    return {
+      value: i.case_id,
+      label: i.customer_name,
+      detail: [owner, i.stage_label, due].filter(Boolean).join(' · '),
+      keywords: [
+        phoneDigits,
+        i.phone ? formatPhoneDisplay(i.phone) : '',
+        i.email ?? '',
+        i.agency_name ?? '',
+        i.lsp_name ?? '',
+        i.quote.carrier ?? '',
+      ].filter(Boolean),
+    }
+  })
 }
