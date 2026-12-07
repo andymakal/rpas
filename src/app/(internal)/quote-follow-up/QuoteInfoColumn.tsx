@@ -2,16 +2,16 @@
 /**
  * QuoteInfoColumn: the INFORMATION column of the Quote Follow-Up workbench.
  *
- * Everything the caller needs to know, and everything the quoting software needs
- * to re-run the quote, with no actions mixed in:
- *   - Customer contact: the shared Customer Contact Card (name, age, full DOB,
- *     phone, email, address), editable in place exactly as on the call screens.
- *   - Referral: the partner agency and the LSP who referred the customer.
- *   - The quote: what was quoted, when, and what we know about contact so far.
- *   - Re-quote facts: rated age then and now (half-birthday rule) with a flag
- *     when it has changed, plus gender, tobacco, height, weight, state, health.
- *   - Household: anyone else on the quote.
- * A missing fact says "Not on file" so the caller knows to ask for it.
+ * Ordered by what the caller needs, in the order they need it:
+ *   1. The quote: what we quoted and when. If the customer's rated age has gone
+ *      up since, that flag comes first, because it changes what you say. Who
+ *      referred them is one line under the heading (the opener, and the LSP a
+ *      quote can be sent back to).
+ *   2. Re-quote facts: what the quoting software needs to re-run it. A missing
+ *      fact says "Not on file" so the caller knows to ask.
+ *   3. Also on this quote: anyone else quoted with them.
+ *   4. Customer contact: the shared Customer Contact Card, last. The phone is
+ *      already on the Call button; this is where details are confirmed or fixed.
  */
 import type { ReactNode } from 'react'
 import { CircleAlert, ClipboardList, FileText, Users } from 'lucide-react'
@@ -24,17 +24,22 @@ import { daysAgo, money, shortDate } from './format'
 function InfoCard({
   icon: Icon,
   title,
+  subtitle,
   children,
 }: {
   icon: typeof FileText
   title: string
+  subtitle?: ReactNode
   children: ReactNode
 }) {
   return (
     <section className="rounded-2xl border border-brand-subtle bg-surface-card p-4 font-workflow">
-      <div className="mb-3 flex items-center gap-2">
-        <Icon className="size-5 text-brand" aria-hidden />
-        <h3 className="text-[22px] font-semibold leading-tight text-ink">{title}</h3>
+      <div className="mb-3">
+        <div className="flex items-center gap-2">
+          <Icon className="size-5 text-brand" aria-hidden />
+          <h3 className="text-[22px] font-semibold leading-tight text-ink">{title}</h3>
+        </div>
+        {subtitle && <p className="mt-1 text-sm text-ink-secondary">{subtitle}</p>}
       </div>
       {children}
     </section>
@@ -58,6 +63,25 @@ function cap(s: string | null): string | null {
   return s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ')
 }
 
+/** "Referred by Lisa Jourdain (lisajourdain3@allstate.com) · McCall, Mike". */
+function referralLine(item: QuoteItem): ReactNode {
+  if (!item.has_lsp && !item.agency_name) return 'Not referred: no LSP or agency on file.'
+  const who = item.lsp_name ?? (item.lsp_email ? item.lsp_email : null)
+  return (
+    <>
+      {who ? (
+        <>
+          Referred by <span className="font-semibold text-ink">{who}</span>
+          {item.lsp_name && item.lsp_email && <span className="text-ink-supporting"> ({item.lsp_email})</span>}
+        </>
+      ) : (
+        'No LSP on file'
+      )}
+      {item.agency_name && <> · {item.agency_name}</>}
+    </>
+  )
+}
+
 export function QuoteInfoColumn({
   item,
   onContactPreviewChange,
@@ -70,44 +94,7 @@ export function QuoteInfoColumn({
   const age = item.requote.age
   return (
     <>
-      <CustomerContactCard customerId={item.customer_id} onPendingChange={onContactPreviewChange} />
-
-      <InfoCard icon={Users} title="Referral">
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
-          <Fact label="Agency" value={item.agency_name} />
-          <Fact label="LSP" value={item.lsp_name} />
-          {item.lsp_email && <Fact label="LSP email" value={item.lsp_email} wide />}
-        </dl>
-        {!item.has_lsp && (
-          <p className="mt-2 text-sm text-ink-secondary">No LSP on file: this quote was not referred.</p>
-        )}
-      </InfoCard>
-
-      <InfoCard icon={FileText} title="The quote">
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
-          <Fact label="Carrier" value={item.quote.carrier} />
-          <Fact label="Product" value={item.quote.product_type} />
-          <Fact label="Face amount" value={money(item.quote.face_amount)} />
-          <Fact
-            label="Quoted"
-            value={item.quoted_at ? `${shortDate(item.quoted_at)}${ago != null ? ` (${ago} days ago)` : ''}` : null}
-          />
-          <Fact label="Premium (as quoted)" value={money(item.quote.premium)} />
-          <Fact label="Stage" value={item.stage_label} />
-          {item.quote.notes && (
-            <div className="col-span-2">
-              <dt className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-supporting">Quote notes</dt>
-              <dd className="whitespace-pre-line text-base text-ink">{item.quote.notes}</dd>
-            </div>
-          )}
-        </dl>
-        <div className="mt-3 border-t border-surface-border pt-3">
-          <p className="text-base font-semibold text-ink">{item.contact_label}</p>
-          <p className="text-sm text-ink-supporting">{item.contact_basis}</p>
-        </div>
-      </InfoCard>
-
-      <InfoCard icon={ClipboardList} title="Re-quote facts">
+      <InfoCard icon={FileText} title="The quote" subtitle={referralLine(item)}>
         {age?.changed && (
           <div className="mb-3 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-medium text-amber-900">
             <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -117,6 +104,26 @@ export function QuoteInfoColumn({
             </span>
           </div>
         )}
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
+          <Fact label="Carrier" value={item.quote.carrier} />
+          <Fact label="Product" value={item.quote.product_type} />
+          <Fact label="Face amount" value={money(item.quote.face_amount)} />
+          <Fact label="Premium (as quoted)" value={money(item.quote.premium)} />
+          <Fact
+            label="Quoted"
+            value={item.quoted_at ? `${shortDate(item.quoted_at)}${ago != null ? ` (${ago} days ago)` : ''}` : null}
+          />
+          <Fact label="Stage" value={item.stage_label} />
+          {item.quote.notes && (
+            <div className="col-span-2">
+              <dt className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-supporting">Quote notes</dt>
+              <dd className="whitespace-pre-line text-base text-ink">{item.quote.notes}</dd>
+            </div>
+          )}
+        </dl>
+      </InfoCard>
+
+      <InfoCard icon={ClipboardList} title="Re-quote facts">
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
           <Fact
             label="Rated age now"
@@ -138,7 +145,7 @@ export function QuoteInfoColumn({
         </dl>
         <p className="mt-3 text-xs text-ink-supporting">
           Rated age uses the nearest birthday (it goes up at the half-birthday). The full date of birth is on
-          the contact card.
+          the contact card below.
         </p>
       </InfoCard>
 
@@ -161,6 +168,8 @@ export function QuoteInfoColumn({
           </ul>
         </InfoCard>
       )}
+
+      <CustomerContactCard customerId={item.customer_id} onPendingChange={onContactPreviewChange} />
     </>
   )
 }

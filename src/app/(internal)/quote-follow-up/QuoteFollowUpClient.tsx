@@ -20,7 +20,17 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ClipboardList } from 'lucide-react'
-import { StatusPanel, TaskShell, WorkCompleteState, WorkflowButton } from '@/components/workflow'
+import {
+  ContextLabel,
+  SearchSelect,
+  StatusPanel,
+  TaskShell,
+  WorkCompleteState,
+  WorkflowButton,
+  type SearchSelectOption,
+} from '@/components/workflow'
+import { formatPhoneDisplay } from '@/lib/contact-input'
+import { localDateIn, shortDate } from './format'
 import { cn } from '@/lib/utils'
 import { useWorkReservation } from '@/lib/reservations/useWorkReservation'
 import type {
@@ -31,7 +41,7 @@ import type {
   QuoteTeamMember,
 } from '@/lib/quote-follow-up/worklist'
 import type { NextHistoryEntryPreview } from '@/lib/stewardship/customer-history'
-import { QuoteFollowUpPanel, type QuoteCallSelection, type ReachedPayload } from './QuoteFollowUpPanel'
+import { OwnerBar, QuoteFollowUpPanel, type QuoteCallSelection, type ReachedPayload } from './QuoteFollowUpPanel'
 import { QuoteInfoColumn } from './QuoteInfoColumn'
 import { QuoteHistoryColumn } from './QuoteHistoryColumn'
 
@@ -66,7 +76,10 @@ export function QuoteFollowUpClient() {
   const [selection, setSelection] = useState<QuoteCallSelection | null>(null)
   const [contactPreview, setContactPreview] = useState<NextHistoryEntryPreview | null>(null)
 
-  const { reserveNext, release } = useWorkReservation({
+  // Set when the operator opened a quote a teammate currently has open.
+  const [heldByOther, setHeldByOther] = useState(false)
+
+  const { reserveNext, reserveOne, release } = useWorkReservation({
     activity: 'quote_follow_up',
     subjectType: 'customer',
   })
@@ -131,6 +144,7 @@ export function QuoteFollowUpClient() {
         const reserved = await reserveNext(customerIds)
         const item = reserved ? ordered.find((i) => i.customer_id === reserved) ?? null : null
         setCurrentId(item?.case_id ?? null)
+        setHeldByOther(false)
         setAllHeld(!item)
       } catch {
         setCurrentId(null)
@@ -173,6 +187,20 @@ export function QuoteFollowUpClient() {
     () => data?.items.find((i) => i.case_id === currentId) ?? null,
     [data, currentId],
   )
+
+  /** Open one quote picked from the search. A deliberate pick is never blocked:
+   * if a teammate has it open, it still opens, with a heads-up. */
+  async function openPicked(caseId: string) {
+    if (!data || caseId === currentId) return
+    const item = data.items.find((i) => i.case_id === caseId)
+    if (!item) return
+    setActionError(null)
+    await release()
+    const mine = await reserveOne(item.customer_id)
+    setHeldByOther(!mine)
+    setAllHeld(false)
+    setCurrentId(caseId)
+  }
 
   // A new quote starts with a clean note and no choice.
   useEffect(() => {
@@ -345,6 +373,7 @@ export function QuoteFollowUpClient() {
   if (!data) return null
 
   const { view, counts, owners } = data
+  const position = current ? data.items.findIndex((i) => i.case_id === current.case_id) + 1 : 0
   const whose = view.ownerId ? owners.find((o) => o.id === view.ownerId)?.name ?? 'this person' : null
   const emptyTitle =
     view.scope === 'mine'
@@ -355,38 +384,79 @@ export function QuoteFollowUpClient() {
           ? `No quotes of ${whose}'s left to follow up.`
           : 'No assigned quotes left to follow up.'
 
-  return (
-    <div className="space-y-4">
-      <div className="max-w-2xl">
-        <QuoteViewBar
-          view={view}
-          counts={counts}
-          owners={owners}
+  // The "Who to call" box: pick the view, narrow by owner, find a quote, and
+  // see / change who owns the open one. It heads the left (action) column, so the
+  // information and history columns start at the top of the screen.
+  const finder = (
+    <section className="space-y-3 rounded-2xl border border-brand-subtle bg-surface-card p-4 font-workflow">
+      <ContextLabel>Who to call</ContextLabel>
+      <QuoteViewBar
+        view={view}
+        counts={counts}
+        owners={owners}
+        busy={busy}
+        onChange={(v) => void switchView(v)}
+      />
+      {data.items.length > 0 && (
+        <>
+          <SearchSelect
+            id="qfu-find"
+            label="Find a quote"
+            options={quoteOptions(data.items)}
+            value={currentId}
+            onSelect={(id) => void openPicked(id)}
+            placeholder={`Search or pick from ${data.items.length} ${data.items.length === 1 ? 'quote' : 'quotes'}`}
+            searchPlaceholder="Name, phone, email, agency, LSP…"
+            emptyText="No quote in this view matches. Try another view."
+            disabled={busy}
+          />
+          <p className="text-sm text-ink-supporting">
+            {position > 0 ? `Quote ${position} of ${data.items.length}. ` : ''}
+            Most overdue follow-up first.
+          </p>
+        </>
+      )}
+      {heldByOther && current && (
+        <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          A teammate has this quote open right now. Check with them before you call.
+        </p>
+      )}
+      {current && (
+        <OwnerBar
+          item={current}
+          team={data.team}
+          myProducerId={data.producerId}
           busy={busy}
-          onChange={(v) => void switchView(v)}
+          onAssign={(pid) => void onAssign(pid)}
         />
-      </div>
-      {loadError && <p className="text-sm text-status-missing-strong">{loadError}</p>}
+      )}
+    </section>
+  )
 
-      {current ? (
+  if (current) {
+    return (
+      <div className="space-y-4">
+        {loadError && <p className="text-sm text-status-missing-strong">{loadError}</p>}
         <TaskShell
           header={null}
           columns="even"
           action={
-            <QuoteFollowUpPanel
-              key={current.case_id}
-              item={current}
-              team={data.team}
-              myProducerId={data.producerId}
-              busy={busy}
-              errorText={actionError}
-              note={note}
-              onSelectionChange={setSelection}
-              onAssign={(pid) => void onAssign(pid)}
-              onReached={(p) => void onReached(p)}
-              onNotReached={(n, lsp) => void onNotReached(n, lsp)}
-              onSkip={() => void onSkip()}
-            />
+            <>
+              {finder}
+              <QuoteFollowUpPanel
+                key={current.case_id}
+                item={current}
+                team={data.team}
+                myProducerId={data.producerId}
+                busy={busy}
+                errorText={actionError}
+                note={note}
+                onSelectionChange={setSelection}
+                onReached={(p) => void onReached(p)}
+                onNotReached={(n, lsp) => void onNotReached(n, lsp)}
+                onSkip={() => void onSkip()}
+              />
+            </>
           }
           context={<QuoteInfoColumn key={current.case_id} item={current} onContactPreviewChange={setContactPreview} />}
           history={
@@ -401,7 +471,16 @@ export function QuoteFollowUpClient() {
             />
           }
         />
-      ) : allHeld ? (
+      </div>
+    )
+  }
+
+  // No quote open: the same box, with the finish line beneath it.
+  return (
+    <div className="max-w-2xl space-y-4">
+      {finder}
+      {loadError && <p className="text-sm text-status-missing-strong">{loadError}</p>}
+      {allHeld ? (
         <WorkCompleteState
           title="Teammates are working the rest."
           body="Every quote left in this view is open with someone else right now."
@@ -410,7 +489,6 @@ export function QuoteFollowUpClient() {
           footerLabel="Quote follow-up"
         />
       ) : (
-        // Nothing left in this view: point to the next place to help.
         <div className="space-y-3">
           <WorkCompleteState
             done={workedCount > 0}
@@ -443,7 +521,6 @@ export function QuoteFollowUpClient() {
     </div>
   )
 }
-
 /**
  * The view selector: My quotes, Unassigned, Assigned, each with its count, and,
  * under Assigned, "Whose" to narrow to one teammate's quotes.
@@ -474,7 +551,8 @@ function QuoteViewBar({
             key={b.scope}
             selected={view.scope === b.scope}
             disabled={busy}
-            className="w-full justify-center"
+            size="sm"
+            className="w-full justify-center whitespace-normal leading-tight"
             onClick={() => onChange({ scope: b.scope, ownerId: null })}
           >
             {b.label} ({b.count})
@@ -482,7 +560,7 @@ function QuoteViewBar({
         ))}
       </div>
       {view.scope === 'assigned' && (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <label htmlFor="qfu-whose" className="text-sm font-medium text-ink-secondary">
             Whose
           </label>
@@ -507,4 +585,35 @@ function QuoteViewBar({
       )}
     </div>
   )
+}
+
+/** The quote list as search options: name on top; owner, stage and due date
+ * below; phone, email, agency, LSP and carrier searchable but hidden. */
+function quoteOptions(items: QuoteItem[]): SearchSelectOption[] {
+  const today = localDateIn(0)
+  return items.map((i) => {
+    const owner =
+      i.ownership === 'mine' ? 'Yours' : i.ownership === 'unowned' ? 'No owner' : i.owner_name ?? 'A teammate'
+    const due = i.follow_up_date
+      ? i.follow_up_date < today
+        ? `Due ${shortDate(i.follow_up_date)} (overdue)`
+        : i.follow_up_date === today
+          ? 'Due today'
+          : `Next ${shortDate(i.follow_up_date)}`
+      : 'No follow-up date'
+    const phoneDigits = (i.phone ?? '').replace(/\D/g, '')
+    return {
+      value: i.case_id,
+      label: i.customer_name,
+      detail: [owner, i.stage_label, due].filter(Boolean).join(' · '),
+      keywords: [
+        phoneDigits,
+        i.phone ? formatPhoneDisplay(i.phone) : '',
+        i.email ?? '',
+        i.agency_name ?? '',
+        i.lsp_name ?? '',
+        i.quote.carrier ?? '',
+      ].filter(Boolean),
+    }
+  })
 }

@@ -94,6 +94,7 @@ export { GatewaySearchSource } from './GatewaySearchSource'
 export { FastPeopleSearchSource } from './FastPeopleSearchSource'
 
 export { DoneSkipActions } from './DoneSkipActions'
+export { SearchSelect, type SearchSelectOption } from './SearchSelect'
 
 export { CopyField } from './CopyField'
 
