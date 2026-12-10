@@ -35,6 +35,8 @@ export type CustomerDetail = {
   first_name:       string
   last_name:        string
   phone:            string | null
+  phone_secondary:  string | null
+  phone_secondary_label: string | null
   email:            string | null
   street:           string | null
   city:             string | null
@@ -177,7 +179,7 @@ export default async function CustomerCardPage({
   const { data: customer, error } = await supabase
     .from('customers')
     .select(`
-      id, first_name, last_name, phone, email,
+      id, first_name, last_name, phone, phone_secondary, phone_secondary_label, email,
       street, city, state, zip,
       date_of_birth, marital_status, gender,
       tobacco_use, preferred_language, health_notes,

@@ -12,11 +12,12 @@ const ALLOWED = new Set([
   'segment', 'sms_opt_out', 'drive_folder_url',
   'fact_finder', 'fact_finder_verified_at', 'fact_finder_verified_by',
   'is_deceased', 'is_former_client', 'is_prospect', 'is_emoney_client',
+  'phone_secondary', 'phone_secondary_label',
 ])
 
 const NAME_FIELDS   = new Set(['first_name', 'last_name'])
 const EMAIL_FIELDS  = new Set(['email'])
-const PHONE_FIELDS  = new Set(['phone'])
+const PHONE_FIELDS  = new Set(['phone', 'phone_secondary'])
 const STREET_FIELDS = new Set(['street'])
 const CITY_FIELDS   = new Set(['city'])
 const STATE_FIELDS  = new Set(['state'])

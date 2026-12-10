@@ -113,6 +113,8 @@ export interface CustomerContact {
   suffix_in_familiar?: boolean | null
   email: string | null
   phone: string | null
+  phone_secondary: string | null
+  phone_secondary_label: string | null
   /** Mailing street. Mirrors the app convention: `street`, falling back to the
    * (in practice empty) `address_line1`. */
   street: string | null
@@ -868,6 +870,15 @@ function ContactCardView({
               value={overviewPhoneText(record)}
               present={phonePresent}
             />
+            {record.phone_secondary && (
+              <OverviewRow
+                contactIcon={Phone}
+                label={record.phone_secondary_label || 'Alt Phone'}
+                tone="known"
+                value={formatPhoneDisplay(record.phone_secondary) || record.phone_secondary}
+                present
+              />
+            )}
             <OverviewRow
               contactIcon={MapPin}
               label="Mailing Address"

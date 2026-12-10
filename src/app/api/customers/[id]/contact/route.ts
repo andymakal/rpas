@@ -103,6 +103,8 @@ type CustomerContactRow = {
   suffix_in_familiar: boolean | null
   email: string | null
   phone: string | null
+  phone_secondary: string | null
+  phone_secondary_label: string | null
   street: string | null
   address_line1: string | null
   city: string | null
@@ -124,7 +126,7 @@ type CustomerContactRow = {
 
 const SELECT =
   'id, first_name, last_name, middle_name, suffix, goes_by, suffix_in_familiar, ' +
-  'email, phone, street, address_line1, city, state, zip, ' +
+  'email, phone, phone_secondary, phone_secondary_label, street, address_line1, city, state, zip, ' +
   'email_verified_at, phone_verified_at, address_verified_at, email_availability, contact_alert, ' +
   'sms_opt_out, date_of_birth, date_of_birth_approx'
 

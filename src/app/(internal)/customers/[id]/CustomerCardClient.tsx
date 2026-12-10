@@ -740,6 +740,8 @@ export function CustomerCardClient({
   const [editFirst,       setEditFirst]       = useState(customer.first_name)
   const [editLast,        setEditLast]        = useState(customer.last_name)
   const [editPhone,       setEditPhone]       = useState(formatPhone(customer.phone ?? ''))
+  const [editPhoneSecondary, setEditPhoneSecondary] = useState(formatPhone(customer.phone_secondary ?? ''))
+  const [editPhoneSecondaryLabel, setEditPhoneSecondaryLabel] = useState(customer.phone_secondary_label ?? '')
   const [editEmail,       setEditEmail]       = useState(customer.email ?? '')
   const [editStreet,      setEditStreet]      = useState(customer.street ?? '')
   const [editCity,        setEditCity]        = useState(customer.city ?? '')
@@ -1202,8 +1204,10 @@ export function CustomerCardClient({
         body:    JSON.stringify({
           first_name:      editFirst.trim(),
           last_name:       editLast.trim(),
-          phone:           editPhone.trim()  || null,
-          email:           editEmail.trim()  || null,
+          phone:                 editPhone.trim()              || null,
+          phone_secondary:       editPhoneSecondary.trim()     || null,
+          phone_secondary_label: editPhoneSecondaryLabel.trim() || null,
+          email:                 editEmail.trim()              || null,
           street:          editStreet.trim() || null,
           city:            editCity.trim()   || null,
           state:           editState.trim()  || null,
@@ -1227,15 +1231,17 @@ export function CustomerCardClient({
 
         // Offer to propagate shared contact fields to household members
         if (householdMembers.length > 0) {
-          const phoneVal  = editPhone.trim()  || null
-          const streetVal = editStreet.trim() || null
-          const cityVal   = editCity.trim()   || null
-          const stateVal  = editState.trim()  || null
-          const zipVal    = editZip.trim()    || null
+          const phoneVal          = editPhone.trim()              || null
+          const phoneSecondaryVal = editPhoneSecondary.trim()     || null
+          const streetVal         = editStreet.trim()             || null
+          const cityVal           = editCity.trim()               || null
+          const stateVal          = editState.trim()              || null
+          const zipVal            = editZip.trim()                || null
 
           // Any field actually changed this save (triggers the prompt)
           const anyChanged =
-            phoneVal  !== (customer.phone  ?? null) ||
+            phoneVal          !== (customer.phone          ?? null) ||
+            phoneSecondaryVal !== (customer.phone_secondary ?? null) ||
             streetVal !== (customer.street ?? null) ||
             cityVal   !== (customer.city   ?? null) ||
             stateVal  !== (customer.state  ?? null) ||
@@ -1248,6 +1254,8 @@ export function CustomerCardClient({
             const fields: HouseholdSyncField[] = []
             if (phoneVal !== (customer.phone ?? null) && phoneVal !== null)
               fields.push({ key: 'phone',  label: 'Phone',  value: phoneVal  })
+            if (phoneSecondaryVal !== (customer.phone_secondary ?? null) && phoneSecondaryVal !== null)
+              fields.push({ key: 'phone_secondary', label: 'Alt Phone', value: phoneSecondaryVal })
             if (streetVal !== null) fields.push({ key: 'street', label: 'Street', value: streetVal })
             if (cityVal   !== null) fields.push({ key: 'city',   label: 'City',   value: cityVal   })
             if (stateVal  !== null) fields.push({ key: 'state',  label: 'State',  value: stateVal  })
@@ -1534,6 +1542,15 @@ export function CustomerCardClient({
                           <VerifiedTick at={customer.phone_verified_at} />
                         </span>
                       )}
+                      {customer.phone_secondary && (
+                        <span className="flex items-center gap-1.5">
+                          <a href={`tel:${customer.phone_secondary}`} className="flex items-center gap-1.5 text-sm text-slate-300 hover:text-white transition-colors">
+                            <Phone className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                            {formatPhone(customer.phone_secondary)}
+                          </a>
+                          <span className="text-xs text-slate-500">{customer.phone_secondary_label || 'Alt'}</span>
+                        </span>
+                      )}
                       {customer.email && (
                         <span className="flex items-center gap-1.5">
                           <a href={`mailto:${customer.email}`} className="flex items-center gap-1.5 text-sm text-slate-300 hover:text-white transition-colors">
@@ -1605,6 +1622,16 @@ export function CustomerCardClient({
                       <div>
                         <label className="block text-xs text-slate-500 mb-1">Email</label>
                         <input value={editEmail} onChange={e => setEditEmail(e.target.value)} type="email" className={inputCls} />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs text-slate-500 mb-1">Alt Phone</label>
+                        <input value={editPhoneSecondary} onChange={e => setEditPhoneSecondary(formatPhone(e.target.value))} type="tel" placeholder="(555) 555-5555" className={inputCls} />
+                      </div>
+                      <div>
+                        <label className="block text-xs text-slate-500 mb-1">Alt Phone Label</label>
+                        <input value={editPhoneSecondaryLabel} onChange={e => setEditPhoneSecondaryLabel(e.target.value)} placeholder="Mobile, Home, Spouse…" className={inputCls} />
                       </div>
                     </div>
                     <div>
