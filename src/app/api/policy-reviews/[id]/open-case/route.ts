@@ -105,6 +105,7 @@ export async function POST(
   // Add note to case if provided
   if (body.notes?.trim()) {
     await supabase.from('customer_notes').insert({
+      customer_id: policy.customer_id,
       case_id:     newCase.id,
       section:     'producer',
       author_name: body.assigned_to?.trim() || 'System',

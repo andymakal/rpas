@@ -55,6 +55,9 @@ export async function POST(
     .select('customer_id')
     .eq('id', reviewRow.policy_id)
     .single()
+  if (!policyRow?.customer_id) {
+    return Response.json({ error: 'Policy review has no linked customer' }, { status: 404 })
+  }
 
   const { data: profile } = await supabase
     .from('staff_profiles')
@@ -66,7 +69,7 @@ export async function POST(
   const { data, error } = await supabase
     .from('customer_notes')
     .insert({
-      customer_id:     policyRow?.customer_id ?? null,
+      customer_id:     policyRow.customer_id,
       policy_review_id: id,
       section,
       author_id:       user.id,
