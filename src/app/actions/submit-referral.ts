@@ -103,10 +103,16 @@ export async function submitReferral(data: ReferralFormData): Promise<SubmitRefe
 
       if (existingCase) {
         const now = new Date().toISOString()
-        const reReferNote = `Re-referred by: ${form.lsp_name} on ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`
+        const reReferLine = `Re-referred by: ${form.lsp_name} on ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`
+        // Include LSP's free-text notes in the cases.notes metadata so the
+        // structured blob stays complete, then also save as a customer_notes
+        // row below so it appears in the notes log.
+        const reReferBlock = form.notes?.trim()
+          ? `${reReferLine}\nNotes: ${form.notes.trim()}`
+          : reReferLine
         const updatedNotes = existingCase.notes
-          ? `${existingCase.notes}\n${reReferNote}`
-          : reReferNote
+          ? `${existingCase.notes}\n${reReferBlock}`
+          : reReferBlock
 
         await supabase.from('cases').update({
           internal_status:    'triage',
@@ -125,6 +131,19 @@ export async function submitReferral(data: ReferralFormData): Promise<SubmitRefe
           to_status:   'triage',
           changed_at:  now,
         })
+
+        // Save LSP's free-text notes into the notes log so they persist on
+        // this case the same way they do for a first-time referral.
+        if (form.notes?.trim()) {
+          await supabase.from('customer_notes').insert({
+            customer_id:  customerId,
+            case_id:      existingCase.id,
+            section:      'triage',
+            author_id:    '1a153da7-a0f8-4742-82c1-8a0ed5969268',
+            author_name:  `${form.lsp_name} (re-referral)`,
+            body:         form.notes.trim(),
+          })
+        }
 
         await supabase.from('notifications').insert({
           type:  'new_referral',
