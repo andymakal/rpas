@@ -689,6 +689,8 @@ export function CustomerCardClient({
   const [editContactErr,     setEditContactErr]     = useState<string | null>(null)
   const [deleteConfirmId,    setDeleteConfirmId]    = useState<string | null>(null)
   const [deletingContactId,  setDeletingContactId]  = useState<string | null>(null)
+  const [promotingContactId, setPromotingContactId] = useState<string | null>(null)
+  const [promoteErr,         setPromoteErr]         = useState<string | null>(null)
 
   // Documents (Google Drive)
   type DriveFile = { id: string; name: string; mimeType: string; modifiedTime: string | null; size: string | null }
@@ -1214,6 +1216,21 @@ export function CustomerCardClient({
       setDeleteConfirmId(null)
     } catch { }
     finally  { setDeletingContactId(null) }
+  }
+
+  async function handlePromoteContact(contactId: string, openCase: boolean) {
+    setPromotingContactId(contactId); setPromoteErr(null)
+    try {
+      const res = await fetch(`/api/household-contacts/${contactId}/promote`, {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ open_case: openCase }),
+      })
+      const json = await res.json()
+      if (!res.ok) { setPromoteErr(json.error ?? 'Failed to promote'); return }
+      router.push(`/customers/${json.customer_id}`)
+    } catch { setPromoteErr('Network error') }
+    finally  { setPromotingContactId(null) }
   }
 
   async function handlePostNote() {
@@ -3093,6 +3110,18 @@ export function CustomerCardClient({
                           onClick={() => { setEditingContactId(c.id); setEditContactForm({ first_name: c.first_name, last_name: c.last_name ?? '', relationship: c.relationship ?? '', date_of_birth: c.date_of_birth ?? '', phone: c.phone ? formatPhone(c.phone) : '', email: c.email ?? '', notes: c.notes ?? '' }); setEditContactErr(null) }}
                           className="text-xs text-slate-400 hover:text-slate-200 px-1.5 py-0.5 rounded hover:bg-slate-800 transition-colors"
                         >Edit</button>
+                        <span className="text-slate-700">·</span>
+                        <button
+                          onClick={() => handlePromoteContact(c.id, false)}
+                          disabled={promotingContactId === c.id}
+                          className="text-xs text-sky-500 hover:text-sky-300 px-1.5 py-0.5 rounded hover:bg-slate-800 transition-colors disabled:opacity-50"
+                        >{promotingContactId === c.id ? '…' : 'Make customer'}</button>
+                        <button
+                          onClick={() => handlePromoteContact(c.id, true)}
+                          disabled={promotingContactId === c.id}
+                          className="text-xs text-sky-500 hover:text-sky-300 px-1.5 py-0.5 rounded hover:bg-slate-800 transition-colors disabled:opacity-50"
+                        >{promotingContactId === c.id ? '…' : 'Open case'}</button>
+                        <span className="text-slate-700">·</span>
                         {deleteConfirmId === c.id ? (
                           <>
                             <button onClick={() => handleDeleteContact(c.id)} disabled={deletingContactId === c.id} className="text-xs text-red-400 hover:text-red-300 px-1.5 py-0.5 rounded hover:bg-slate-800 transition-colors disabled:opacity-50">
@@ -3104,6 +3133,9 @@ export function CustomerCardClient({
                           <button onClick={() => setDeleteConfirmId(c.id)} className="text-xs text-slate-400 hover:text-red-400 px-1.5 py-0.5 rounded hover:bg-slate-800 transition-colors">Delete</button>
                         )}
                       </div>
+                      {promoteErr && promotingContactId === null && (
+                        <p className="text-xs text-red-400 mt-1">{promoteErr}</p>
+                      )}
                     </div>
                   )}
                 </div>
