@@ -747,6 +747,13 @@ export function CustomerCardClient({
   const [editCity,        setEditCity]        = useState(customer.city ?? '')
   const [editState,       setEditState]       = useState(customer.state ?? '')
   const [editZip,         setEditZip]         = useState(customer.zip ?? '')
+  const [editHasMailing,       setEditHasMailing]       = useState(
+    !!(customer.mailing_street || customer.mailing_city || customer.mailing_state || customer.mailing_zip)
+  )
+  const [editMailingStreet, setEditMailingStreet] = useState(customer.mailing_street ?? '')
+  const [editMailingCity,   setEditMailingCity]   = useState(customer.mailing_city   ?? '')
+  const [editMailingState,  setEditMailingState]  = useState(customer.mailing_state  ?? '')
+  const [editMailingZip,    setEditMailingZip]    = useState(customer.mailing_zip    ?? '')
   const [editDob,         setEditDob]         = useState(dobToDisplay(customer.date_of_birth ?? ''))
   const [editGender,      setEditGender]      = useState(customer.gender ?? '')
   const [editMarital,     setEditMarital]     = useState(customer.marital_status ?? '')
@@ -1212,6 +1219,10 @@ export function CustomerCardClient({
           city:            editCity.trim()   || null,
           state:           editState.trim()  || null,
           zip:             editZip.trim()    || null,
+          mailing_street:  editHasMailing ? (editMailingStreet.trim() || null) : null,
+          mailing_city:    editHasMailing ? (editMailingCity.trim()   || null) : null,
+          mailing_state:   editHasMailing ? (editMailingState.trim()  || null) : null,
+          mailing_zip:     editHasMailing ? (editMailingZip.trim()    || null) : null,
           date_of_birth:   dobToIso(editDob)  || null,
           gender:          editGender        || null,
           marital_status:  editMarital       || null,
@@ -1570,6 +1581,16 @@ export function CustomerCardClient({
                         <VerifiedTick at={customer.address_verified_at} />
                       </div>
                     )}
+                    {(customer.mailing_street || customer.mailing_city || customer.mailing_state) && (
+                      <div className="flex items-start gap-1.5 text-sm text-slate-400">
+                        <MapPin className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" />
+                        <span>
+                          <span className="text-xs text-slate-500 mr-1">Mailing:</span>
+                          {customer.mailing_street && <>{customer.mailing_street}<br /></>}
+                          {[customer.mailing_city, customer.mailing_state, customer.mailing_zip].filter(Boolean).join(', ')}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-xs text-slate-500">
                       {customer.date_of_birth && (
                         <span>DOB: <span className="text-slate-300 font-mono">{maskDob(customer.date_of_birth)}</span></span>
@@ -1652,6 +1673,37 @@ export function CustomerCardClient({
                         <input value={editZip} onChange={e => setEditZip(e.target.value)} className={inputCls} />
                       </div>
                     </div>
+                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={editHasMailing}
+                        onChange={e => setEditHasMailing(e.target.checked)}
+                        className="w-3.5 h-3.5 rounded accent-blue-500"
+                      />
+                      <span className="text-xs text-slate-400">Has a different mailing address (PO Box, etc.)</span>
+                    </label>
+                    {editHasMailing && (
+                      <>
+                        <div>
+                          <label className="block text-xs text-slate-500 mb-1">Mailing street</label>
+                          <input value={editMailingStreet} onChange={e => setEditMailingStreet(e.target.value)} className={inputCls} placeholder="PO Box 123…" />
+                        </div>
+                        <div className="grid grid-cols-6 gap-3">
+                          <div className="col-span-3">
+                            <label className="block text-xs text-slate-500 mb-1">Mailing city</label>
+                            <input value={editMailingCity} onChange={e => setEditMailingCity(e.target.value)} className={inputCls} />
+                          </div>
+                          <div className="col-span-1">
+                            <label className="block text-xs text-slate-500 mb-1">State</label>
+                            <input value={editMailingState} onChange={e => setEditMailingState(e.target.value)} maxLength={2} className={inputCls} />
+                          </div>
+                          <div className="col-span-2">
+                            <label className="block text-xs text-slate-500 mb-1">ZIP</label>
+                            <input value={editMailingZip} onChange={e => setEditMailingZip(e.target.value)} className={inputCls} />
+                          </div>
+                        </div>
+                      </>
+                    )}
                     <div className="grid grid-cols-3 gap-3">
                       <div>
                         <label className="block text-xs text-slate-500 mb-1">Date of birth</label>

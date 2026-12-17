@@ -42,6 +42,10 @@ export type CustomerDetail = {
   city:             string | null
   state:            string | null
   zip:              string | null
+  mailing_street:   string | null
+  mailing_city:     string | null
+  mailing_state:    string | null
+  mailing_zip:      string | null
   date_of_birth:    string | null   // stored, displayed masked (MM/xx/YYYY)
   marital_status:   string | null
   gender:           string | null
@@ -180,7 +184,7 @@ export default async function CustomerCardPage({
     .from('customers')
     .select(`
       id, first_name, last_name, phone, phone_secondary, phone_secondary_label, email,
-      street, city, state, zip,
+      street, city, state, zip, mailing_street, mailing_city, mailing_state, mailing_zip,
       date_of_birth, marital_status, gender,
       tobacco_use, preferred_language, health_notes,
       customer_group_id, segment, drive_folder_url,

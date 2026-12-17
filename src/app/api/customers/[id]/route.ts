@@ -6,6 +6,7 @@ import { normalizeNameInput } from '@/lib/contact-input'
 const ALLOWED = new Set([
   'first_name', 'last_name', 'phone', 'email',
   'street', 'city', 'state', 'zip',
+  'mailing_street', 'mailing_city', 'mailing_state', 'mailing_zip',
   'date_of_birth', 'marital_status', 'gender',
   'tobacco_use', 'height_ft', 'height_in', 'weight_lbs', 'health_notes',
   'preferred_language', 'customer_group_id',
@@ -18,9 +19,9 @@ const ALLOWED = new Set([
 const NAME_FIELDS   = new Set(['first_name', 'last_name'])
 const EMAIL_FIELDS  = new Set(['email'])
 const PHONE_FIELDS  = new Set(['phone', 'phone_secondary'])
-const STREET_FIELDS = new Set(['street'])
-const CITY_FIELDS   = new Set(['city'])
-const STATE_FIELDS  = new Set(['state'])
+const STREET_FIELDS = new Set(['street', 'mailing_street'])
+const CITY_FIELDS   = new Set(['city', 'mailing_city'])
+const STATE_FIELDS  = new Set(['state', 'mailing_state'])
 
 
 
