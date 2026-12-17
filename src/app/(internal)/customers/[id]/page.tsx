@@ -30,6 +30,19 @@ export type HouseholdMember = {
   email:      string | null
 }
 
+export type HouseholdContact = {
+  id:               string
+  customer_group_id: string
+  first_name:       string
+  last_name:        string | null
+  relationship:     string | null
+  date_of_birth:    string | null
+  phone:            string | null
+  email:            string | null
+  notes:            string | null
+  created_at:       string
+}
+
 export type CustomerDetail = {
   id:               string
   first_name:       string
@@ -386,17 +399,26 @@ export default async function CustomerCardPage({
   }
   const notes: CustomerNote[] = (notesRaw ?? []) as CustomerNote[]
 
-  // Fetch household members (others in the same customer_group)
-  let householdMembers: HouseholdMember[] = []
+  // Fetch household members (other customers in the same group) + contacts (non-customers)
+  let householdMembers:  HouseholdMember[]  = []
+  let householdContacts: HouseholdContact[] = []
   if (customer.customer_group_id) {
-    const { data: hhRaw } = await supabase
-      .from('customers')
-      .select('id, first_name, last_name, phone, email')
-      .eq('customer_group_id', customer.customer_group_id)
-      .neq('id', id)
-      .eq('is_test', false)
-      .order('first_name')
-    householdMembers = (hhRaw ?? []) as HouseholdMember[]
+    const [hhRes, hcRes] = await Promise.all([
+      supabase
+        .from('customers')
+        .select('id, first_name, last_name, phone, email')
+        .eq('customer_group_id', customer.customer_group_id)
+        .neq('id', id)
+        .eq('is_test', false)
+        .order('first_name'),
+      supabase
+        .from('household_contacts')
+        .select('*')
+        .eq('customer_group_id', customer.customer_group_id)
+        .order('created_at'),
+    ])
+    householdMembers  = (hhRes.data ?? []) as HouseholdMember[]
+    householdContacts = (hcRes.data ?? []) as HouseholdContact[]
   }
 
   // Fetch service requests, policy reviews, and producers directly by customer_id
@@ -503,6 +525,7 @@ export default async function CustomerCardPage({
       touchHistory={touchHistory}
       initialNotes={notes}
       householdMembers={householdMembers}
+      householdContacts={householdContacts}
       onboarding={onboarding}
       researchAgainProjectId={researchAgainPid}
       rateClasses={(rateClassResult.data ?? []) as { id: string; name: string }[]}

@@ -15,7 +15,7 @@ import {
 import type {
   CustomerDetail, LinkedCase, LinkedPolicy, InsuredOnPolicy, LinkedServiceRequest,
   LinkedReview, ProducerOption,
-  CaseStatusHistoryEntry, CustomerNote, TouchHistoryEntry, HouseholdMember,
+  CaseStatusHistoryEntry, CustomerNote, TouchHistoryEntry, HouseholdMember, HouseholdContact,
   CustomerOnboarding,
 } from './page'
 import { fmtDate } from '@/lib/fmt'
@@ -545,6 +545,12 @@ type PolicySearchResult = {
   customer_id:   string | null
 }
 
+const RELATIONSHIP_OPTIONS = [
+  'Spouse', 'Domestic Partner', 'Child', 'Grandchild',
+  'Parent', 'Grandparent', 'Sibling',
+  'Beneficiary', 'Trusted Contact', 'Other',
+] as const
+
 // ── Main component ────────────────────────────────────────────────────────────
 
 export function CustomerCardClient({
@@ -560,6 +566,7 @@ export function CustomerCardClient({
   initialNotes,
   touchHistory,
   householdMembers = [],
+  householdContacts: initialHouseholdContacts = [],
   onboarding = { active: null, completed: null },
   researchAgainProjectId = null,
   rateClasses = [],
@@ -577,6 +584,7 @@ export function CustomerCardClient({
   initialNotes:         CustomerNote[]
   touchHistory:         TouchHistoryEntry[]
   householdMembers?:    HouseholdMember[]
+  householdContacts?:   HouseholdContact[]
   onboarding?:          CustomerOnboarding
   rateClasses?:         { id: string; name: string }[]
   researchAgainProjectId?: string | null
@@ -661,11 +669,26 @@ export function CustomerCardClient({
   const [isEmoney,       setIsEmoney]       = useState(customer.is_emoney_client)
   const [emoneySaving,   setEmoneySaving]   = useState(false)
 
-  // Household link
+  // Household link (existing customers)
   const [showHouseholdLink,   setShowHouseholdLink]   = useState(false)
   const [householdConfirm,    setHouseholdConfirm]    = useState<{ id: string; first_name: string; last_name: string } | null>(null)
   const [householdLinking,    setHouseholdLinking]    = useState(false)
   const [householdErr,        setHouseholdErr]        = useState<string | null>(null)
+
+  // Household contacts (non-customer people)
+  type ContactForm = { first_name: string; last_name: string; relationship: string; date_of_birth: string; phone: string; email: string; notes: string }
+  const emptyContactForm: ContactForm = { first_name: '', last_name: '', relationship: '', date_of_birth: '', phone: '', email: '', notes: '' }
+  const [contacts,           setContacts]           = useState<HouseholdContact[]>(initialHouseholdContacts)
+  const [showAddContact,     setShowAddContact]     = useState(false)
+  const [addContactForm,     setAddContactForm]     = useState<ContactForm>(emptyContactForm)
+  const [addContactSaving,   setAddContactSaving]   = useState(false)
+  const [addContactErr,      setAddContactErr]      = useState<string | null>(null)
+  const [editingContactId,   setEditingContactId]   = useState<string | null>(null)
+  const [editContactForm,    setEditContactForm]    = useState<ContactForm>(emptyContactForm)
+  const [editContactSaving,  setEditContactSaving]  = useState(false)
+  const [editContactErr,     setEditContactErr]     = useState<string | null>(null)
+  const [deleteConfirmId,    setDeleteConfirmId]    = useState<string | null>(null)
+  const [deletingContactId,  setDeletingContactId]  = useState<string | null>(null)
 
   // Documents (Google Drive)
   type DriveFile = { id: string; name: string; mimeType: string; modifiedTime: string | null; size: string | null }
@@ -1146,6 +1169,51 @@ export function CustomerCardClient({
       router.refresh()
     } catch { setHouseholdErr('Network error') }
     finally  { setHouseholdLinking(false) }
+  }
+
+  async function handleAddContact() {
+    if (!addContactForm.first_name.trim()) { setAddContactErr('First name is required'); return }
+    setAddContactSaving(true); setAddContactErr(null)
+    try {
+      const res = await fetch('/api/household-contacts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ customer_id: customer.id, ...addContactForm }),
+      })
+      const json = await res.json()
+      if (!res.ok) { setAddContactErr(json.error ?? 'Failed to save'); return }
+      setContacts(prev => [...prev, json.data])
+      setShowAddContact(false)
+      setAddContactForm(emptyContactForm)
+    } catch { setAddContactErr('Network error') }
+    finally  { setAddContactSaving(false) }
+  }
+
+  async function handleSaveHouseholdContact() {
+    if (!editingContactId) return
+    setEditContactSaving(true); setEditContactErr(null)
+    try {
+      const res = await fetch(`/api/household-contacts/${editingContactId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(editContactForm),
+      })
+      const json = await res.json()
+      if (!res.ok) { setEditContactErr(json.error ?? 'Failed to save'); return }
+      setContacts(prev => prev.map(c => c.id === editingContactId ? json.data : c))
+      setEditingContactId(null)
+    } catch { setEditContactErr('Network error') }
+    finally  { setEditContactSaving(false) }
+  }
+
+  async function handleDeleteContact(contactId: string) {
+    setDeletingContactId(contactId)
+    try {
+      await fetch(`/api/household-contacts/${contactId}`, { method: 'DELETE' })
+      setContacts(prev => prev.filter(c => c.id !== contactId))
+      setDeleteConfirmId(null)
+    } catch { }
+    finally  { setDeletingContactId(null) }
   }
 
   async function handlePostNote() {
@@ -2814,14 +2882,22 @@ export function CustomerCardClient({
         <Section
           title="Household"
           icon={Users}
-          count={householdMembers.length}
+          count={householdMembers.length + contacts.length}
           action={
-            <button
-              onClick={() => { setShowHouseholdLink(v => !v); setHouseholdConfirm(null); setHouseholdErr(null) }}
-              className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-200 border border-slate-700 hover:border-slate-500 rounded-lg px-2.5 py-1 transition-colors"
-            >
-              <Plus className="w-3 h-3" /> Link
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => { setShowAddContact(v => !v); setShowHouseholdLink(false); setAddContactErr(null) }}
+                className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-200 border border-slate-700 hover:border-slate-500 rounded-lg px-2.5 py-1 transition-colors"
+              >
+                <Plus className="w-3 h-3" /> Contact
+              </button>
+              <button
+                onClick={() => { setShowHouseholdLink(v => !v); setShowAddContact(false); setHouseholdConfirm(null); setHouseholdErr(null) }}
+                className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-200 border border-slate-700 hover:border-slate-500 rounded-lg px-2.5 py-1 transition-colors"
+              >
+                <Plus className="w-3 h-3" /> Link
+              </button>
+            </div>
           }
         >
           {/* Link search panel */}
@@ -2861,8 +2937,55 @@ export function CustomerCardClient({
             </div>
           )}
 
-          {/* Existing members */}
-          {householdMembers.length > 0 ? (
+          {/* Add contact panel */}
+          {showAddContact && (
+            <div className="px-5 py-4 border-b border-slate-800 space-y-3">
+              <p className="text-xs font-medium text-slate-400 uppercase tracking-wide">New contact</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">First name *</label>
+                  <input value={addContactForm.first_name} onChange={e => setAddContactForm(f => ({ ...f, first_name: e.target.value }))} className={inputCls} />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">Last name</label>
+                  <input value={addContactForm.last_name} onChange={e => setAddContactForm(f => ({ ...f, last_name: e.target.value }))} className={inputCls} />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">Relationship</label>
+                  <select value={addContactForm.relationship} onChange={e => setAddContactForm(f => ({ ...f, relationship: e.target.value }))} className={inputCls}>
+                    <option value="">—</option>
+                    {RELATIONSHIP_OPTIONS.map(r => <option key={r} value={r}>{r}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">Date of birth</label>
+                  <input type="date" value={addContactForm.date_of_birth} onChange={e => setAddContactForm(f => ({ ...f, date_of_birth: e.target.value }))} className={inputCls} />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">Phone</label>
+                  <input value={addContactForm.phone} onChange={e => setAddContactForm(f => ({ ...f, phone: e.target.value }))} className={inputCls} />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">Email</label>
+                  <input value={addContactForm.email} onChange={e => setAddContactForm(f => ({ ...f, email: e.target.value }))} className={inputCls} />
+                </div>
+              </div>
+              {addContactErr && <p className="text-xs text-red-400">{addContactErr}</p>}
+              <div className="flex items-center gap-2">
+                <button onClick={handleAddContact} disabled={addContactSaving} className="text-xs bg-sky-700 hover:bg-sky-600 disabled:opacity-50 text-white rounded-lg px-3 py-1.5 transition-colors">
+                  {addContactSaving ? 'Saving…' : 'Save contact'}
+                </button>
+                <button onClick={() => { setShowAddContact(false); setAddContactErr(null); setAddContactForm(emptyContactForm) }} className="text-xs text-slate-400 hover:text-slate-200 transition-colors">Cancel</button>
+              </div>
+            </div>
+          )}
+
+          {/* Existing members (linked customers) */}
+          {householdMembers.length > 0 && (
             <div className="divide-y divide-slate-800">
               {householdMembers.map(m => (
                 <Link
@@ -2888,10 +3011,109 @@ export function CustomerCardClient({
                 </Link>
               ))}
             </div>
-          ) : (
-            !showHouseholdLink && (
-              <p className="px-5 py-4 text-sm text-slate-600">No household members linked.</p>
-            )
+          )}
+
+          {/* Household contacts (non-customer people) */}
+          {contacts.length > 0 && (
+            <div className={householdMembers.length > 0 ? 'border-t border-slate-800 divide-y divide-slate-800' : 'divide-y divide-slate-800'}>
+              {contacts.map(c => (
+                <div key={c.id} className="px-5 py-3">
+                  {editingContactId === c.id ? (
+                    /* Edit form */
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs text-slate-500 mb-1">First name *</label>
+                          <input value={editContactForm.first_name} onChange={e => setEditContactForm(f => ({ ...f, first_name: e.target.value }))} className={inputCls} />
+                        </div>
+                        <div>
+                          <label className="block text-xs text-slate-500 mb-1">Last name</label>
+                          <input value={editContactForm.last_name} onChange={e => setEditContactForm(f => ({ ...f, last_name: e.target.value }))} className={inputCls} />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs text-slate-500 mb-1">Relationship</label>
+                          <select value={editContactForm.relationship} onChange={e => setEditContactForm(f => ({ ...f, relationship: e.target.value }))} className={inputCls}>
+                            <option value="">—</option>
+                            {RELATIONSHIP_OPTIONS.map(r => <option key={r} value={r}>{r}</option>)}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-xs text-slate-500 mb-1">Date of birth</label>
+                          <input type="date" value={editContactForm.date_of_birth} onChange={e => setEditContactForm(f => ({ ...f, date_of_birth: e.target.value }))} className={inputCls} />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs text-slate-500 mb-1">Phone</label>
+                          <input value={editContactForm.phone} onChange={e => setEditContactForm(f => ({ ...f, phone: e.target.value }))} className={inputCls} />
+                        </div>
+                        <div>
+                          <label className="block text-xs text-slate-500 mb-1">Email</label>
+                          <input value={editContactForm.email} onChange={e => setEditContactForm(f => ({ ...f, email: e.target.value }))} className={inputCls} />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs text-slate-500 mb-1">Notes</label>
+                        <textarea value={editContactForm.notes} onChange={e => setEditContactForm(f => ({ ...f, notes: e.target.value }))} rows={2} className={inputCls} />
+                      </div>
+                      {editContactErr && <p className="text-xs text-red-400">{editContactErr}</p>}
+                      <div className="flex items-center gap-2">
+                        <button onClick={handleSaveHouseholdContact} disabled={editContactSaving} className="text-xs bg-sky-700 hover:bg-sky-600 disabled:opacity-50 text-white rounded-lg px-3 py-1.5 transition-colors">
+                          {editContactSaving ? 'Saving…' : 'Save'}
+                        </button>
+                        <button onClick={() => { setEditingContactId(null); setEditContactErr(null) }} className="text-xs text-slate-400 hover:text-slate-200 transition-colors">Cancel</button>
+                      </div>
+                    </div>
+                  ) : (
+                    /* Display row */
+                    <div className="flex items-start justify-between group">
+                      <div className="flex items-start gap-3">
+                        <div className="w-7 h-7 rounded-full bg-slate-800/60 border border-slate-700/50 flex items-center justify-center shrink-0 mt-0.5">
+                          <User className="w-3.5 h-3.5 text-slate-600" />
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm text-slate-200">{c.first_name}{c.last_name ? ` ${c.last_name}` : ''}</span>
+                            {c.relationship && (
+                              <span className="text-xs text-slate-500 bg-slate-800 border border-slate-700 px-1.5 py-0.5 rounded">{c.relationship}</span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-3 mt-0.5 flex-wrap">
+                            {c.date_of_birth && <span className="text-xs text-slate-500">b. {fmtDate(c.date_of_birth)}</span>}
+                            {c.phone         && <span className="text-xs text-slate-500">{formatPhone(c.phone)}</span>}
+                            {c.email         && <span className="text-xs text-slate-500">{c.email}</span>}
+                          </div>
+                          {c.notes && <p className="text-xs text-slate-600 mt-0.5 italic">{c.notes}</p>}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0 ml-2">
+                        <button
+                          onClick={() => { setEditingContactId(c.id); setEditContactForm({ first_name: c.first_name, last_name: c.last_name ?? '', relationship: c.relationship ?? '', date_of_birth: c.date_of_birth ?? '', phone: c.phone ? formatPhone(c.phone) : '', email: c.email ?? '', notes: c.notes ?? '' }); setEditContactErr(null) }}
+                          className="text-xs text-slate-400 hover:text-slate-200 px-1.5 py-0.5 rounded hover:bg-slate-800 transition-colors"
+                        >Edit</button>
+                        {deleteConfirmId === c.id ? (
+                          <>
+                            <button onClick={() => handleDeleteContact(c.id)} disabled={deletingContactId === c.id} className="text-xs text-red-400 hover:text-red-300 px-1.5 py-0.5 rounded hover:bg-slate-800 transition-colors disabled:opacity-50">
+                              {deletingContactId === c.id ? '…' : 'Confirm'}
+                            </button>
+                            <button onClick={() => setDeleteConfirmId(null)} className="text-xs text-slate-400 hover:text-slate-200 px-1.5 py-0.5 rounded hover:bg-slate-800 transition-colors">Cancel</button>
+                          </>
+                        ) : (
+                          <button onClick={() => setDeleteConfirmId(c.id)} className="text-xs text-slate-400 hover:text-red-400 px-1.5 py-0.5 rounded hover:bg-slate-800 transition-colors">Delete</button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Empty state */}
+          {householdMembers.length === 0 && contacts.length === 0 && !showHouseholdLink && !showAddContact && (
+            <p className="px-5 py-4 text-sm text-slate-600">No household members linked.</p>
           )}
         </Section>
 
