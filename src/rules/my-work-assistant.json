@@ -53,6 +53,12 @@
             "o1": "\"finish\"", "o2": "11", "o3": "\"finish\""
           },
           {
+            "_id": "r4b",
+            "_description": "Schedule appointments: a producer chose these customers (today, 1035 review candidates) and they wait only on a call to set the time. The last step before the appointment, so it ranks with the finish line. It is phone work, so the after-hours rule above holds it back outside call hours.",
+            "i1": "\"schedule_appointment\"", "i2": "", "i3": "", "i4": "", "i5": "",
+            "o1": "\"finish\"", "o2": "11", "o3": "\"finish\""
+          },
+          {
             "_id": "r5",
             "_description": "Process servicing access: a signed form in hand starts the carrier clock, and confirmation moves the customer on.",
             "i1": "\"outreach:servicing-access\"", "i2": "", "i3": "", "i4": "", "i5": "",

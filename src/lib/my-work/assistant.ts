@@ -76,6 +76,7 @@ export const ASSISTANT_STEP_KEYS: readonly string[] = [
   'outreach',
   'operations_prep',
   'determination',
+  'schedule_appointment',
 ]
 
 /** The work function a step belongs to, so Today's Focus (set per work function)
@@ -91,10 +92,11 @@ const STEP_WORK_FUNCTION: Record<string, WorkFunctionKey> = {
   outreach: 'outreach',
   operations_prep: 'operations_prep',
   determination: 'determination',
+  schedule_appointment: 'schedule_appointment',
 }
 
 /** Live phone work: the only steps held back by call hours. */
-const CALL_STEPS = new Set(['outreach:calls-due'])
+const CALL_STEPS = new Set(['outreach:calls-due', 'schedule_appointment'])
 
 /** Normalize one step and the current conditions into the rule's facts. A retry
  * is never focus-elevated: Focus points at fresh work, not at retries. */
