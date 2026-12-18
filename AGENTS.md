@@ -159,6 +159,33 @@ description of how `main`/production behaves:
 If you are hardening production itself (for example, carrying the service-role
 guard onto `main`), do it as its own reviewed change, not silently.
 
+## Database schema changes (every tool, both developers, both branches)
+
+Every schema change is a committed SQL file in `supabase/migrations/`, created
+with `supabase migration new <short_snake_case_name>`. No exceptions, including
+on `main` and including when working against production.
+
+- NEVER change a remote schema any other way: not the Supabase dashboard or SQL
+  editor, not an MCP SQL tool (`execute_sql`, `apply_migration`), not `psql`, not
+  `supabase db query` with DDL. An untracked change is drift: the development
+  database silently lacks it, the other developer's code breaks against it, and
+  the next deploy's drift guard fails. (A hand-applied production change in
+  Dec 2026 left development missing a table and six columns for exactly this
+  reason.)
+- Write each migration idempotent (`IF NOT EXISTS`, etc.) and forward-only.
+  Never edit, rename, or renumber a migration that has been applied anywhere.
+- Commit the migration in the same commit as the code that needs it.
+- Development: pushing to `development` applies migrations to the development
+  database automatically (`.github/workflows/supabase-migrations.yml`).
+- Production: applied only by manually running that workflow with
+  `target = production` and typing `production` to confirm (a required reviewer
+  approves; a dry run prints first). Run it so the schema is in place when the
+  code that needs it deploys. Never apply migrations to production any other way.
+- If you find the production schema already differs from the files, do not fix it
+  by hand: write a reconciling idempotent migration whose definitions are read
+  from live production, and tell the other developer.
+- Full routine and one-time setup: `.kiro/steering/migration-deployment.md`.
+
 ## IPF integration (established decisions)
 
 IPF (the `bobpfromm/ipf-stewardship` repository, external to this repo) is the
