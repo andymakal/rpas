@@ -540,6 +540,14 @@ function CustomerRow({
                 </button>
               </div>
               <NextNote>{schedulingNote(row.scheduling)}</NextNote>
+              {row.scheduling?.state === 'needs_scheduling' && (
+                <Link
+                  href={`/schedule-appointments?customer_id=${row.customer_id}`}
+                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-brand px-3 text-sm font-semibold text-brand-foreground transition-colors hover:bg-brand-hover"
+                >
+                  <Send className="size-4" aria-hidden /> Open Schedule Appointments
+                </Link>
+              )}
               {row.scheduling?.state === 'declined' && (
                 <div className="flex flex-wrap items-center gap-2">
                   <button

@@ -17,7 +17,14 @@ export const dynamic = 'force-dynamic'
  * Gated to internal staff by the (internal) route group; the API routes also
  * enforce requireInternalAdmin. A My Work activity, so Back returns there.
  */
-export default function ScheduleAppointmentsPage() {
+export default async function ScheduleAppointmentsPage({
+  searchParams,
+}: {
+  // Optional deep link: ?customer_id= opens straight on that customer (e.g. from
+  // the 1035 candidate screen).
+  searchParams: Promise<{ customer_id?: string }>
+}) {
+  const { customer_id: initialCustomerId } = await searchParams
   return (
     <WorkflowPage
       heading={
@@ -27,7 +34,7 @@ export default function ScheduleAppointmentsPage() {
         />
       }
     >
-      <ScheduleAppointmentsClient />
+      <ScheduleAppointmentsClient initialCustomerId={initialCustomerId ?? null} />
     </WorkflowPage>
   )
 }

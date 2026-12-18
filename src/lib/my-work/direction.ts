@@ -520,6 +520,8 @@ const FIXED_WORKFLOW_ORDER: ActivityGroup['workFunction'][] = [
   'research',
   'outreach',
   'operations_prep',
+  'determination',
+  'schedule_appointment',
 ]
 
 /**
@@ -722,12 +724,24 @@ export function buildWorkingPlan(actionable: ActivityGroup[]): PlanStep[] {
         }
         break
       }
-      case 'schedule_appointment':
-        // Like quote follow-up, scheduling is a standing priority card in
-        // Priorities & Commitments (MyWorkClient ScheduleAppointmentsCard): a
-        // customer waiting for an appointment is a commitment, not an optional
-        // plan step. Kept out of the Assistant and Available Work.
+      case 'schedule_appointment': {
+        // Customers waiting for an appointment to be set (today: 1035 review
+        // candidates). Also a card in Priorities & Commitments; it is a plan step
+        // too so the Assistant says when someone is ready to schedule. Only shown
+        // when there is someone to call.
+        if (actionableCountOf(a) <= 0) break
+        steps.push({
+          key: 'schedule_appointment',
+          title: 'Schedule review appointments',
+          reason:
+            'A producer marked these customers as candidates. Call each one and put the appointment on the producer’s calendar.',
+          count: actionableCountOf(a),
+          actionLabel: 'Open Schedule Appointments',
+          route: primaryRouteFor(a) ?? '/schedule-appointments',
+          emphasis,
+        })
         break
+      }
       case 'quote_follow_up':
         // Quote follow-up is NOT a working-plan step. It is a standing priority
         // shown in Priorities & Commitments, directly under promised callbacks

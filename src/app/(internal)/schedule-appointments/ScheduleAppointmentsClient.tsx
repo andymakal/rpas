@@ -40,7 +40,7 @@ type Loaded = {
   producerId: string
 }
 
-export function ScheduleAppointmentsClient() {
+export function ScheduleAppointmentsClient({ initialCustomerId = null }: { initialCustomerId?: string | null }) {
   const [data, setData] = useState<Loaded | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -132,9 +132,18 @@ export function ScheduleAppointmentsClient() {
     void (async () => {
       const loaded = await fetchList()
       setLoading(false)
-      if (loaded) await pickNext(orderItems(loaded.items, new Set(), []))
+      if (!loaded) return
+      // A deep link opens that customer first, if they are on the list.
+      const linked = initialCustomerId ? loaded.items.find((i) => i.customer_id === initialCustomerId) : null
+      if (linked) {
+        const mine = await reserveOne(linked.customer_id)
+        setHeldByOther(!mine)
+        setCurrentKey(linked.key)
+        return
+      }
+      await pickNext(orderItems(loaded.items, new Set(), []))
     })()
-  }, [fetchList, pickNext, orderItems])
+  }, [fetchList, pickNext, orderItems, initialCustomerId, reserveOne])
 
   const current = useMemo(
     () => data?.items.find((i) => i.key === currentKey) ?? null,
