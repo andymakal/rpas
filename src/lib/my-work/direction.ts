@@ -722,6 +722,12 @@ export function buildWorkingPlan(actionable: ActivityGroup[]): PlanStep[] {
         }
         break
       }
+      case 'schedule_appointment':
+        // Like quote follow-up, scheduling is a standing priority card in
+        // Priorities & Commitments (MyWorkClient ScheduleAppointmentsCard): a
+        // customer waiting for an appointment is a commitment, not an optional
+        // plan step. Kept out of the Assistant and Available Work.
+        break
       case 'quote_follow_up':
         // Quote follow-up is NOT a working-plan step. It is a standing priority
         // shown in Priorities & Commitments, directly under promised callbacks

@@ -28,6 +28,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { isPermanent } from '@/lib/policies/product-type'
 import { loadHandsOffCustomerIds } from '@/lib/customers/other-specialist'
+import { agencyToday } from '@/lib/appointments/requests'
 
 /** The two Step-3 documents operations must collect. */
 export const REQUIRED_DOCUMENT_TYPES = ['carrier_statement', 'reprojection'] as const
@@ -81,6 +82,28 @@ export type PrepStatus = 'preparing' | 'ready_for_evaluation'
  * Only 'not_a_candidate' is terminal. 'candidate' is terminal FOR STEP 3 but
  * hands off to Step 4, so it is deliberately a distinct, non-Done stage.
  */
+/**
+ * Where a CANDIDATE stands on getting an appointment on the calendar (Step 4).
+ * Derived, never stored as a flag: 'scheduled' means a live calendar appointment
+ * references the review; the rest come from the scheduling columns.
+ *   needs_scheduling  nobody has set the appointment; operations should call.
+ *   retry_later       operations tried (or the customer asked to be called back)
+ *                     and the list is waiting for the retry date.
+ *   scheduled         a live appointment is on the calendar.
+ *   declined          the customer does not want one. The decision is back with the
+ *                     producer; nothing is closed automatically.
+ */
+export type SchedulingState = 'needs_scheduling' | 'retry_later' | 'scheduled' | 'declined'
+
+export type CandidateScheduling = {
+  state: SchedulingState
+  /** When the live appointment starts (an absolute instant), when scheduled. */
+  appointment_at: string | null
+  /** The retry date, when waiting to try again. */
+  next_attempt_on: string | null
+  attempts: number
+}
+
 export type WorkflowStage =
   | 'stewardship'
   | 'bob_evaluation'
@@ -141,6 +164,8 @@ export type CustomerWorkflow = {
   prep_status: PrepStatus
   determination: Determination | null
   determined_at: string | null
+  // Step 4 - appointment scheduling for a candidate; null unless a candidate.
+  scheduling: CandidateScheduling | null
   // derived
   stage: WorkflowStage
   whose_turn: 'Stewardship' | 'Bob' | 'Outreach' | 'Done'
@@ -160,6 +185,20 @@ function deriveStage(args: {
   // preparation step (carrier statements and reprojections are no longer
   // collected by the system), so nothing else gates this.
   return 'bob_evaluation'
+}
+
+function deriveScheduling(
+  review: { schedule_attempts: number | null; schedule_next_attempt_on: string | null; schedule_declined_at: string | null },
+  appointmentAt: string | null,
+): CandidateScheduling {
+  const attempts = review.schedule_attempts ?? 0
+  const base = { appointment_at: null, next_attempt_on: null, attempts }
+  if (appointmentAt) return { ...base, state: 'scheduled', appointment_at: appointmentAt }
+  if (review.schedule_declined_at) return { ...base, state: 'declined' }
+  const next = review.schedule_next_attempt_on
+  const today = agencyToday()
+  if (next && next > today) return { ...base, state: 'retry_later', next_attempt_on: next }
+  return { ...base, state: 'needs_scheduling' }
 }
 
 function whoseTurn(stage: WorkflowStage): CustomerWorkflow['whose_turn'] {
@@ -185,7 +224,11 @@ type PolicyRow = {
 }
 type DocRow = { customer_id: string | null; policy_id: string | null; document_type: string }
 type ReviewRow = {
+  id: string
   customer_id: string
+  schedule_attempts: number | null
+  schedule_next_attempt_on: string | null
+  schedule_declined_at: string | null
   prep_status: PrepStatus
   determination: Determination | null
   determined_at: string | null
@@ -314,11 +357,31 @@ export async function buildProjectWorkflow(
   {
     const { data } = await supabase
       .from('project_customer_reviews')
-      .select('customer_id, prep_status, determination, determined_at')
+      .select('id, customer_id, prep_status, determination, determined_at, schedule_attempts, schedule_next_attempt_on, schedule_declined_at')
       .eq('project_id', projectId)
     for (const r of (data ?? []) as ReviewRow[]) reviewByCustomer.set(r.customer_id, r)
   }
 
+  // 5b. Live calendar appointments that reference a candidate's review (Step 4).
+  // A cancelled or missed appointment is not live, so the customer falls back to
+  // needing scheduling without anything being reset.
+  const appointmentByReview = new Map<string, string>()
+  {
+    const reviewIds = Array.from(reviewByCustomer.values()).map(r => r.id)
+    await chunked(reviewIds, 300, async chunk => {
+      const { data } = await supabase
+        .from('calendar_blocks')
+        .select('source_id, starts_at')
+        .eq('source_type', 'project_customer_review')
+        .eq('is_current', true)
+        .in('status', ['proposed', 'confirmed', 'kept'])
+        .in('source_id', chunk)
+      for (const b of (data ?? []) as { source_id: string; starts_at: string }[]) {
+        const prev = appointmentByReview.get(b.source_id)
+        if (!prev || b.starts_at > prev) appointmentByReview.set(b.source_id, b.starts_at)
+      }
+    })
+  }
   // 6. Assemble.
   const out: CustomerWorkflow[] = []
   for (const cid of customerIds) {
@@ -377,6 +440,7 @@ export async function buildProjectWorkflow(
     const determination = review?.determination ?? null
 
     const stage = deriveStage({ step2: step2Satisfied, determination })
+    const scheduling = determination === 'candidate' && review ? deriveScheduling(review, appointmentByReview.get(review.id) ?? null) : null
 
     out.push({
       customer_id: cid,
@@ -393,6 +457,7 @@ export async function buildProjectWorkflow(
       prep_status: prepStatus,
       determination,
       determined_at: review?.determined_at ?? null,
+      scheduling,
       stage,
       whose_turn: whoseTurn(stage),
     })

@@ -94,6 +94,19 @@ export { GatewaySearchSource } from './GatewaySearchSource'
 export { FastPeopleSearchSource } from './FastPeopleSearchSource'
 
 export { DoneSkipActions } from './DoneSkipActions'
+export {
+  AppointmentFields,
+  useAppointmentDraft,
+  type AppointmentDraft,
+  type AppointmentDraftApi,
+  type AppointmentWith,
+} from './AppointmentFields'
+export {
+  ScheduleAppointmentPanel,
+  type BookedAppointment,
+  type ScheduleOutcome,
+  type ScheduleSelection,
+} from './ScheduleAppointmentPanel'
 export { SearchSelect, type SearchSelectOption } from './SearchSelect'
 
 export { CopyField } from './CopyField'

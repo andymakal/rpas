@@ -15,6 +15,11 @@ import { buildProjectWorkflow } from '@/lib/projects/review-1035'
  *     servicing access is established (Step 2 satisfied); there is no
  *     operations-preparation gate. Pass determination: null to clear it.
  *
+ *   { action: 'reopen_scheduling' }
+ *     A candidate whose customer declined an appointment goes back to the
+ *     scheduling queue. Only the producer does this; declining never closes the
+ *     review by itself.
+ *
  * The project_customer_reviews row is created lazily on first write.
  */
 export async function PATCH(
@@ -68,6 +73,15 @@ export async function PATCH(
       }
     }
     const patch: Record<string, unknown> = {
+      // A different (or cleared) determination starts Step 4 scheduling over.
+      ...(det !== wf.determination
+        ? {
+            schedule_attempts: 0,
+            schedule_last_attempt_at: null,
+            schedule_next_attempt_on: null,
+            schedule_declined_at: null,
+          }
+        : {}),
       project_id: projectId,
       customer_id: customerId,
       determination: det,
@@ -85,7 +99,23 @@ export async function PATCH(
     return await freshState(supabase, projectId, customerId)
   }
 
-  return Response.json({ error: "action must be 'set_determination'" }, { status: 400 })
+  if (body.action === 'reopen_scheduling') {
+    if (wf.determination !== 'candidate') {
+      return Response.json({ error: 'Only a candidate can go back to scheduling.' }, { status: 409 })
+    }
+    const { error } = await supabase
+      .from('project_customer_reviews')
+      .update({ schedule_declined_at: null, schedule_next_attempt_on: null, updated_at: new Date().toISOString() })
+      .eq('project_id', projectId)
+      .eq('customer_id', customerId)
+    if (error) {
+      console.error('review-1035 reopen_scheduling error:', error)
+      return Response.json({ error: error.message }, { status: 500 })
+    }
+    return await freshState(supabase, projectId, customerId)
+  }
+
+  return Response.json({ error: "action must be 'set_determination' or 'reopen_scheduling'" }, { status: 400 })
 }
 
 async function freshState(

@@ -70,6 +70,12 @@ export const ACTIVITY_GUIDANCE: Record<WorkFunctionKey, ActivityGuidance> = {
     workMode: 'calls',
     note: WORK_MODE_NOTE.calls,
   },
+  schedule_appointment: {
+    whatItIs:
+      'Calling customers who need an appointment with a producer, such as a 1035 review candidate, and putting it on the producer’s calendar. If you reach them, set the time while you are on the phone, or note when to call back. If they do not want one, say so and the decision goes back to the producer.',
+    workMode: 'calls',
+    note: WORK_MODE_NOTE.calls,
+  },
   outreach: {
     whatItIs:
       'Contacting customers to establish servicing access. Emails are quiet work you can send any time; calls are for live phone conversations.',
