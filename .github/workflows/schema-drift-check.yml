@@ -1,0 +1,73 @@
+name: Schema drift check
+# Daily read-only comparison of the PRODUCTION schema against the DEVELOPMENT
+# schema. If someone changed one database without a migration file, the two
+# differ and this job FAILS (GitHub emails the repo's watchers). It never writes
+# to either database.
+#
+# Compares: tables+columns (type, nullability), row-level-security flags,
+# policy names, and index names in the public schema.
+#
+# Secrets (repository secrets, Session-pooler connection strings):
+#   SUPABASE_DB_URL_DEVELOPMENT        already exists
+#   SUPABASE_DB_URL_PRODUCTION_READONLY a login that can only SELECT (see
+#                                       .kiro/steering/migration-deployment.md)
+# Scheduled workflows run only from the default branch (main).
+on:
+  schedule:
+    - cron: '0 12 * * *'   # 12:00 UTC daily
+  workflow_dispatch:
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require both connection strings (fail loudly, never skip)
+        env:
+          DEV: ${{ secrets.SUPABASE_DB_URL_DEVELOPMENT }}
+          PROD: ${{ secrets.SUPABASE_DB_URL_PRODUCTION_READONLY }}
+        run: |
+          if [ -z "$DEV" ] || [ -z "$PROD" ]; then
+            echo "::error::Missing SUPABASE_DB_URL_DEVELOPMENT or SUPABASE_DB_URL_PRODUCTION_READONLY. The drift check cannot run."
+            exit 1
+          fi
+      - name: Read both schemas
+        env:
+          DEV: ${{ secrets.SUPABASE_DB_URL_DEVELOPMENT }}
+          PROD: ${{ secrets.SUPABASE_DB_URL_PRODUCTION_READONLY }}
+        run: |
+          set -euo pipefail
+          read_schema() {
+            psql "$1" -v ON_ERROR_STOP=1 -At -c "
+              select 'column  ' || c.relname || '.' || a.attname || ' ' || format_type(a.atttypid, a.atttypmod) || ' ' || (not a.attnotnull)
+                from pg_attribute a
+                join pg_class c on c.oid = a.attrelid
+                join pg_namespace n on n.oid = c.relnamespace
+                where n.nspname = 'public' and c.relkind in ('r','p')
+                  and a.attnum > 0 and not a.attisdropped
+              union all
+              select 'rls     ' || c.relname || ' ' || c.relrowsecurity
+                from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                where n.nspname = 'public' and c.relkind = 'r'
+              union all
+              select 'policy  ' || tablename || ' ' || policyname || ' ' || cmd
+                from pg_policies where schemaname = 'public'
+              union all
+              select 'index   ' || tablename || ' ' || indexname
+                from pg_indexes where schemaname = 'public'
+              order by 1;" | LC_ALL=C sort
+          }
+          read_schema "$DEV"  > dev.txt
+          read_schema "$PROD" > prod.txt
+          echo "dev lines: $(wc -l < dev.txt)  prod lines: $(wc -l < prod.txt)"
+          if [ ! -s dev.txt ] || [ ! -s prod.txt ]; then
+            echo "::error::A schema read returned nothing. Check the connection strings."
+            exit 1
+          fi
+      - name: Compare
+        run: |
+          if diff -u dev.txt prod.txt > drift.diff; then
+            echo "No drift: development and production schemas match."
+          else
+            echo "::error::Schema drift between development (-) and production (+). Someone changed one database without a migration file."
+            cat drift.diff
+            exit 1
+          fi
