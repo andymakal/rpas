@@ -915,3 +915,9 @@ Added 2026-12-18. On `development` and the bobdev preview. NOT in production. Re
 - QuoteFollowUpPanel still has its own inline appointment picker; could adopt AppointmentFields later (not changed).
 - A producer with no time_zone: appointment shows on customer's clock only.
 - Promote to production by focused PR into main, then run the migrations workflow with target production.
+
+## Schedule Appointments walkthrough (2026-12-18), status
+- DONE on dev + preview: pop-up font (SearchSelect portal), coaching wording, stacked outcome buttons, decline label from host ("Doesn't want a review"), redundant help text removed, 60-minute default for reviews, no producer preselected.
+- DONE on dev: producers.company_role (producer|support|management) + producers.is_money_manager_licensed, roster seeded by name (migration 20261219000002). "With" list = ZEN rule src/rules/appointment-eligibility.json (life_review: active producer + life license). Dev result: Andy, Ashley, Bob, Lucas, Tyler.
+- NOT in production yet. Both migrations (20261219000001, 20261219000002) go with the focused PR, then the migrations workflow target=production. Kevin Dickey exists only in prod; the roster covers him.
+- OPEN: a way to edit role and licenses (Team screen is Andy's dark screen; he edited it 2026-11-21, so coordinate). Lucas: mark inactive after Jan 1 (removes him from the With list). Next feature ideas from Bob: discovery questions on the call once reached; training-based eligibility (e.g. Angie or Dulce taking reviews) = a new row in the eligibility rule plus a fact for it.
