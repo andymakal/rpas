@@ -89,22 +89,3 @@ Connect → Session pooler); they are never printed in chat or committed.
 Note: creating/editing GitHub Environments and their protection rules requires
 admin on the repo; a WRITE collaborator can set plain repo secrets but cannot
 configure the environment reviewer gate.
-
-## Schema drift check (daily, read-only)
-
-`.github/workflows/schema-drift-check.yml` compares the production and
-development schemas daily and fails (GitHub emails) if they differ. It reads only
-the system catalog, never customer data.
-
-One-time setup (owner): in the PRODUCTION Supabase SQL editor, create a login that
-can connect and read the catalog but has NO table privileges:
-
-```
-create role drift_reader login password '<generate a long random password>';
-grant connect on database postgres to drift_reader;
-```
-
-Then add the repository secret `SUPABASE_DB_URL_PRODUCTION_READONLY`: the
-production Session-pooler connection string with the user changed to
-`drift_reader.<project-ref>` and that password. The development side reuses
-`SUPABASE_DB_URL_DEVELOPMENT`. Scheduled workflows run only from `main`.
