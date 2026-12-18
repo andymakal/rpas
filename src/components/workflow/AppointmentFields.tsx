@@ -56,12 +56,14 @@ function todayIso(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-export function useAppointmentDraft(defaultWithId: string): AppointmentDraftApi {
+/** defaultWithId '' leaves the choice to the scheduler. defaultMinutes is the
+ * length to start from (a 1035 review starts at 60). */
+export function useAppointmentDraft(defaultWithId = '', defaultMinutes = DEFAULT_APPOINTMENT_MINUTES): AppointmentDraftApi {
   const blank = (): AppointmentDraft => ({
     withId: defaultWithId,
     date: '',
     clock: '',
-    durationMinutes: DEFAULT_APPOINTMENT_MINUTES,
+    durationMinutes: defaultMinutes,
   })
   const [draft, setDraft] = useState<AppointmentDraft>(blank)
   const ready = useMemo(
@@ -117,6 +119,7 @@ export function AppointmentFields({
           onChange={(e) => setWithId(e.target.value)}
           className={fieldCls}
         >
+          {draft.withId === '' && <option value="">Pick who…</option>}
           {team.map((m) => (
             <option key={m.id} value={m.id}>
               {m.id === myProducerId ? `${m.name} (me)` : m.name}

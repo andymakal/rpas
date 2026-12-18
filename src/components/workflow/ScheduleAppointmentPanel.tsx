@@ -56,6 +56,13 @@ export interface BookedAppointment {
   durationMinutes: number
 }
 
+/** The three things a reached customer can decide, one per row. */
+const OUTCOMES: { value: ScheduleOutcome; label: string; icon: typeof CalendarPlus }[] = [
+  { value: 'booked', label: 'Set the appointment', icon: CalendarPlus },
+  { value: 'later', label: 'Call back later', icon: PhoneForwarded },
+  { value: 'declined', label: "Doesn't want an appointment", icon: ThumbsDown },
+]
+
 const fieldCls =
   'mt-0.5 block rounded-lg border border-surface-border-strong px-2.5 py-1.5 text-base text-ink focus:border-brand-ring focus:outline-none focus:ring-2 focus:ring-brand-wash'
 
@@ -78,9 +85,8 @@ export function ScheduleAppointmentPanel({
   customerZoneLabel,
   source,
   appointmentTitle,
-  declineLabel = "They don't want one",
-  declineHelp,
-  notReachedHelp,
+  declineLabel = "Doesn't want an appointment",
+  defaultDurationMinutes,
   busy,
   errorText,
   note,
@@ -103,19 +109,20 @@ export function ScheduleAppointmentPanel({
   phone: string | null
   /** Who the appointment can be with. */
   team: AppointmentWith[]
+  /** '' leaves the choice to the scheduler. */
   defaultWithId: string
+  /** The appointment length to start from, in minutes. */
+  defaultDurationMinutes?: number
   myProducerId: string
   customerZoneLabel?: string | null
   /** The workflow that asked for the appointment (a reference, not an owner). */
   source: { type: string; id: string }
   /** The calendar entry's title, e.g. "1035 review: Jane Smith". */
   appointmentTitle: string
-  /** The label and consequence of "they don't want one". The host decides what
-   * it means (the system never closes anything on its own). */
+  /** The label for "they don't want it", in the host's words, e.g.
+   * "Doesn't want a review". What it means is the host's (the system never
+   * closes anything on its own). */
   declineLabel?: string
-  declineHelp?: string
-  /** What recording "didn't reach" does, e.g. "We will try again in 3 days." */
-  notReachedHelp?: string
   busy: boolean
   errorText: string | null
   /** The history note (edited in the history column), saved with the call. */
@@ -133,7 +140,7 @@ export function ScheduleAppointmentPanel({
   const [laterDate, setLaterDate] = useState(() => todayPlus(7))
   const [booking, setBooking] = useState(false)
   const [bookError, setBookError] = useState<string | null>(null)
-  const appt = useAppointmentDraft(defaultWithId)
+  const appt = useAppointmentDraft(defaultWithId, defaultDurationMinutes)
 
   useEffect(() => {
     if (!reach) {
@@ -222,40 +229,21 @@ export function ScheduleAppointmentPanel({
         <div className="space-y-4">
           <div className="space-y-2">
             <ContextLabel>What did they decide?</ContextLabel>
-            <div className="grid gap-2 sm:grid-cols-3">
-              <WorkflowButton
-                icon={CalendarPlus}
-                selected={outcome === 'booked'}
-                disabled={working}
-                className="w-full justify-center"
-                onClick={() => setOutcome(outcome === 'booked' ? null : 'booked')}
-              >
-                Set the appointment
-              </WorkflowButton>
-              <WorkflowButton
-                icon={PhoneForwarded}
-                selected={outcome === 'later'}
-                disabled={working}
-                className="w-full justify-center"
-                onClick={() => setOutcome(outcome === 'later' ? null : 'later')}
-              >
-                Call back later
-              </WorkflowButton>
-              <WorkflowButton
-                icon={ThumbsDown}
-                selected={outcome === 'declined'}
-                disabled={working}
-                className="w-full justify-center"
-                onClick={() => setOutcome(outcome === 'declined' ? null : 'declined')}
-              >
-                {declineLabel}
-              </WorkflowButton>
+            <div className="grid gap-2">
+              {OUTCOMES.map((o) => (
+                <WorkflowButton
+                  key={o.value}
+                  icon={o.icon}
+                  selected={outcome === o.value}
+                  disabled={working}
+                  className="w-full justify-start"
+                  onClick={() => setOutcome(outcome === o.value ? null : o.value)}
+                >
+                  {o.value === 'declined' ? declineLabel : o.label}
+                </WorkflowButton>
+              ))}
             </div>
-            {outcome === 'declined' && declineHelp && (
-              <p className="text-sm text-ink-secondary">{declineHelp}</p>
-            )}
           </div>
-
           {outcome === 'booked' && (
             <AppointmentFields
               api={appt}
@@ -281,9 +269,6 @@ export function ScheduleAppointmentPanel({
                 onChange={(e) => setLaterDate(e.target.value)}
                 className={cn(fieldCls)}
               />
-              <p className="mt-1 text-sm text-ink-secondary">
-                They leave your list until that day, then come back.
-              </p>
             </div>
           )}
 
@@ -299,7 +284,6 @@ export function ScheduleAppointmentPanel({
 
       {reach === 'not-reached' && (
         <div className="space-y-2">
-          {notReachedHelp && <p className="text-sm text-ink-secondary">{notReachedHelp}</p>}
           <DoneSkipActions
             canComplete
             busy={working}

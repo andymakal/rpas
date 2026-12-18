@@ -1,0 +1,74 @@
+{
+  "_comment": "Right Path APPOINTMENT ELIGIBILITY decision. Answers one question for one person: can this person take this kind of appointment? It decides over facts only (the person's role at the agency, whether they are active, and which licenses they hold); it never queries the database and names nobody. TypeScript loads the people, turns each into these facts, and lists the eligible ones in the scheduler's 'With' list. To change who can take a kind of appointment (for example, letting trained life-licensed support staff take life reviews), change a row here, not the code. Kinds today: life_review (a 1035 / life insurance review: an active producer with a life license) and investment_review (an active producer with an investment license). Anything not matched is not eligible.",
+  "nodes": [
+    {
+      "id": "input",
+      "type": "inputNode",
+      "name": "Person facts",
+      "position": { "x": 0, "y": 150 },
+      "content": {}
+    },
+    {
+      "id": "table",
+      "type": "decisionTableNode",
+      "name": "Can take this appointment",
+      "position": { "x": 300, "y": 150 },
+      "content": {
+        "hitPolicy": "first",
+        "passThrough": false,
+        "inputField": null,
+        "outputPath": null,
+        "executionMode": "single",
+        "inputs": [
+          { "id": "i1", "name": "Appointment kind", "field": "appointmentKind" },
+          { "id": "i2", "name": "Active", "field": "isActive" },
+          { "id": "i3", "name": "Role", "field": "companyRole" },
+          { "id": "i4", "name": "Life license", "field": "lifeLicensed" },
+          { "id": "i5", "name": "Investment license", "field": "investmentLicensed" },
+          { "id": "i6", "name": "Money manager license", "field": "moneyManagerLicensed" }
+        ],
+        "outputs": [
+          { "id": "o1", "name": "Eligible", "field": "eligible" },
+          { "id": "o2", "name": "Reason", "field": "reasonCode" }
+        ],
+        "rules": [
+          {
+            "_id": "r1",
+            "_description": "Nobody inactive takes an appointment.",
+            "i1": "", "i2": "false", "i3": "", "i4": "", "i5": "", "i6": "",
+            "o1": "false", "o2": "\"inactive\""
+          },
+          {
+            "_id": "r2",
+            "_description": "Life review (1035): an active producer with a life license.",
+            "i1": "\"life_review\"", "i2": "true", "i3": "\"producer\"", "i4": "true", "i5": "", "i6": "",
+            "o1": "true", "o2": "\"life_producer\""
+          },
+          {
+            "_id": "r3",
+            "_description": "Investment review: an active producer with an investment license.",
+            "i1": "\"investment_review\"", "i2": "true", "i3": "\"producer\"", "i4": "", "i5": "true", "i6": "",
+            "o1": "true", "o2": "\"investment_producer\""
+          },
+          {
+            "_id": "r9",
+            "_description": "Anything else: not eligible.",
+            "i1": "", "i2": "", "i3": "", "i4": "", "i5": "", "i6": "",
+            "o1": "false", "o2": "\"not_eligible\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "output",
+      "type": "outputNode",
+      "name": "Eligibility",
+      "position": { "x": 650, "y": 150 },
+      "content": {}
+    }
+  ],
+  "edges": [
+    { "id": "e1", "sourceId": "input", "targetId": "table", "type": "edge" },
+    { "id": "e2", "sourceId": "table", "targetId": "output", "type": "edge" }
+  ]
+}

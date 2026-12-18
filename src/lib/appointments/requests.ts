@@ -28,11 +28,15 @@ import { loadHandsOffCustomerIds } from '@/lib/customers/other-specialist'
 import { deriveCustomerZone } from '@/lib/calendar/customer-zone'
 import { FALLBACK_ACTOR_TIME_ZONE, zoneAbbreviation } from '@/lib/time'
 import { isPermanent } from '@/lib/policies/product-type'
+import { loadEligiblePeople } from './eligibility'
 
 export const PROJECT_REVIEW_SOURCE = 'project_customer_review'
 
 /** A calendar block in one of these states means the appointment is real. */
 export const LIVE_BLOCK_STATUSES = ['proposed', 'confirmed', 'kept'] as const
+
+/** A 1035 review needs time; schedule an hour unless the scheduler shortens it. */
+export const REVIEW_MINUTES = 60
 
 /** Days until we try again after a call that did not connect. */
 export const RETRY_DAYS = 3
@@ -69,8 +73,10 @@ export interface AppointmentRequest {
   reason: string
   /** When the producer's decision made this a request (for ordering). */
   requested_at: string | null
-  /** Who the appointment defaults to being with. */
+  /** Who the appointment defaults to being with (null = the scheduler picks). */
   default_with_id: string | null
+  /** The appointment length to start from, in minutes. */
+  default_duration_minutes: number
   attempts: number
   last_attempt_at: string | null
   /** The producer's own note on the determination, if any. */
@@ -83,7 +89,6 @@ export interface AppointmentRequest {
 export interface RequestTeamMember {
   id: string
   name: string
-  primary: boolean
 }
 
 export interface AppointmentRequestList {
@@ -222,46 +227,14 @@ export async function countDueAppointmentRequests(supabase: SupabaseClient): Pro
   return due.length
 }
 
-/**
- * Who a review appointment can be with: every active producer routed to the
- * determination work (the senior producers who run the review), primary first.
- */
-async function loadReviewTeam(supabase: SupabaseClient): Promise<RequestTeamMember[]> {
-  const { data: wf, error: wfErr } = await supabase
-    .from('work_functions')
-    .select('id')
-    .eq('canonical_key', 'determination')
-    .maybeSingle()
-  if (wfErr) throw new Error(`Scheduling team read failed: ${wfErr.message}`)
-  if (!wf) return []
-  const { data, error } = await supabase
-    .from('producer_work_functions')
-    .select('assignment_type, producers!inner ( id, first_name, last_name, is_active )')
-    .eq('work_function_id', wf.id)
-    .in('assignment_type', ['primary', 'support'])
-  if (error) throw new Error(`Scheduling team read failed: ${error.message}`)
-  const out = new Map<string, RequestTeamMember>()
-  for (const r of (data ?? []) as unknown as {
-    assignment_type: string
-    producers: { id: string; first_name: string | null; last_name: string | null; is_active: boolean | null }
-  }[]) {
-    const p = r.producers
-    if (!p || p.is_active === false) continue
-    const prev = out.get(p.id)
-    out.set(p.id, {
-      id: p.id,
-      name: fullName(p) || 'Unnamed',
-      primary: (prev?.primary ?? false) || r.assignment_type === 'primary',
-    })
-  }
-  return Array.from(out.values()).sort(
-    (a, b) => Number(b.primary) - Number(a.primary) || a.name.localeCompare(b.name),
-  )
-}
-
 /** Read the live list of customers who need an appointment set. */
 export async function loadAppointmentRequests(supabase: SupabaseClient): Promise<AppointmentRequestList> {
-  const [{ due, held, customers }, team] = await Promise.all([loadOpenReviewRows(supabase), loadReviewTeam(supabase)])
+  // Who a 1035 review can be with is decided by the appointment-eligibility rule
+  // (an active, life-licensed producer today), not by a list in the code.
+  const [{ due, held, customers }, team] = await Promise.all([
+    loadOpenReviewRows(supabase),
+    loadEligiblePeople(supabase, 'life_review'),
+  ])
 
   // Permanent policies, the ones the review is about.
   const policiesByCustomer = new Map<string, RequestPolicy[]>()
@@ -296,7 +269,6 @@ export async function loadAppointmentRequests(supabase: SupabaseClient): Promise
     }
   })
 
-  const defaultWith = team[0]?.id ?? null
   const now = new Date()
   const items: AppointmentRequest[] = due.map((r) => {
     const c = customers.get(r.customer_id) as CustomerRow
@@ -317,7 +289,9 @@ export async function loadAppointmentRequests(supabase: SupabaseClient): Promise
           ? 'Determined a 1035 candidate. No appointment is set yet.'
           : `Determined a 1035 candidate. ${tried} ${tried === 1 ? 'attempt' : 'attempts'} to schedule so far.`,
       requested_at: r.determined_at,
-      default_with_id: defaultWith,
+      // Nobody is preselected: the scheduler picks who, by who is available.
+      default_with_id: null,
+      default_duration_minutes: REVIEW_MINUTES,
       attempts: tried,
       last_attempt_at: r.schedule_last_attempt_at,
       producer_note: r.notes?.trim() || null,

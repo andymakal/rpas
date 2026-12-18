@@ -82,7 +82,9 @@ export function SearchSelect({
         </PopoverTrigger>
         <PopoverContent
           align="start"
-          className="w-(--radix-popover-trigger-width) min-w-72 border border-surface-border bg-surface-card p-0 text-ink"
+          // The pop-up renders outside the page (a portal), so it does not inherit
+          // the workflow font from the wrapper above; set it here.
+          className="w-(--radix-popover-trigger-width) min-w-72 border border-surface-border bg-surface-card p-0 font-workflow text-ink"
         >
           <Command>
             <CommandInput placeholder={searchPlaceholder} />

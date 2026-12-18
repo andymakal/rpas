@@ -48,7 +48,7 @@ export function describeScheduleCall(
     summary = `${request.purpose_label} scheduling call: reached ${first}. Asked to be called back.`
     description = sel.laterDate ? `They come back to the list on ${day(sel.laterDate)}.` : undefined
   } else {
-    summary = `${request.purpose_label} scheduling call: reached ${first}. Does not want one.`
+    summary = `${request.purpose_label} scheduling call: reached ${first}. Does not want a ${request.purpose_label}.`
     description = 'They leave the list and the decision goes back to the producer.'
   }
   const n = note.trim()

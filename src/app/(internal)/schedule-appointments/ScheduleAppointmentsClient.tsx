@@ -292,8 +292,6 @@ export function ScheduleAppointmentsClient({ initialCustomerId = null }: { initi
   )
 
   if (current) {
-    const withId = current.default_with_id ?? data.team[0]?.id ?? ''
-    const first = current.customer_name.split(' ')[0] || 'the customer'
     return (
       <div className="space-y-4">
         {loadError && <p className="text-sm text-status-missing-strong">{loadError}</p>}
@@ -306,20 +304,19 @@ export function ScheduleAppointmentsClient({ initialCustomerId = null }: { initi
               <ScheduleAppointmentPanel
                 key={current.key}
                 customerId={current.customer_id}
-                heading={`Set the ${current.purpose_label} appointment with ${first}`}
-                explanation={`${current.customer_name} has been chosen for a ${current.purpose_label}. Call to set a time with the producer. If you reach them, put it on the calendar now, or note when to call back. If they do not want one, say so and the decision goes back to the producer. The details you need are in the middle column.`}
+                heading={`Set the ${current.purpose_label} appointment`}
+                explanation={`${current.customer_name} is a candidate for a ${current.purpose_label}. Call and set a time for the review. If they don't want a review, record that and the producer will decide what's next.`}
                 contextLabel={`Schedule ${current.purpose_label}`}
                 reason={current.reason}
                 phone={current.phone ? formatPhoneDisplay(current.phone) : null}
                 team={data.team}
-                defaultWithId={withId}
+                defaultWithId={current.default_with_id ?? ''}
+                defaultDurationMinutes={current.default_duration_minutes}
                 myProducerId={data.producerId}
                 customerZoneLabel={current.customer_zone_label}
                 source={{ type: current.source_type, id: current.source_id }}
                 appointmentTitle={`${current.purpose_label}: ${current.customer_name}`}
-                declineLabel="They don't want one"
-                declineHelp="They leave this list and go back to the producer, who decides what happens next. Nothing is closed."
-                notReachedHelp="They stay on the list and come back in 3 days."
+                declineLabel="Doesn't want a review"
                 busy={busy}
                 errorText={actionError}
                 note={note}
