@@ -900,3 +900,18 @@ Not exercised on production yet: no staff work traffic since deploy (after
 hours). The same code ran against the identical schema on development.
 Production GitHub Environment still has no reviewer rule and no DB secret;
 production migrations remain a SQL-editor step.
+---
+# HANDOFF (newest) - Schedule Appointments (1035 Step 4) + the review process to build next
+Added 2026-12-18. On `development` and the bobdev preview. NOT in production. Re-verify live state before relying on it.
+## Built
+- Reusable pieces: `AppointmentFields` + `useAppointmentDraft`, `ScheduleAppointmentPanel` (src/components/workflow), `bookAppointment` (src/lib/calendar/book-appointment.ts, wraps POST /api/calendar/appointments). Not 1035-specific.
+- Workbench `/schedule-appointments` (3 columns, shared queue, work reservation key `schedule_appointment`). Work source adapter: `src/lib/appointments/requests.ts` (today only `project_customer_review`). Outcome route: `POST /api/schedule-appointments/[sourceType]/[sourceId]` (booked, call_later, not_reached, declined).
+- Capability `schedule_appointment` (migration 20261219000001): primary Angie, Dulce; support Gabe, Nikki, Eunice, Bob. My Work card "Schedule appointments".
+- 1035: a Candidate now appears in the queue. Scheduled is DERIVED from a live calendar_blocks row (source_type project_customer_review, source_id = project_customer_reviews.id); cancelled/missed puts the customer back. Columns added to project_customer_reviews: schedule_attempts, schedule_last_attempt_at, schedule_next_attempt_on, schedule_declined_at. Declined returns the decision to Bob (Review1035Client: Send back to scheduling / Not a candidate after all; PATCH action reopen_scheduling).
+- Verified on DEV: loader against real data for booked / cancelled / retry-held / declined / waiting. NOT verified: clicking through the screens, the POST outcome route end to end (read, type-checked, linted), the .ics download.
+- DEV test data: John La Bar is marked Candidate in dev (Q4 1035 Review) so the queue has one item.
+## Not done / next
+- The review process itself: the existing /reviews screens are Andy's dark "wall of data" form (policy_reviews). Bob wants a light workflow built for how a person runs a review. Appointment booking already carries source_type/source_id so the review can attach to the booked block.
+- QuoteFollowUpPanel still has its own inline appointment picker; could adopt AppointmentFields later (not changed).
+- A producer with no time_zone: appointment shows on customer's clock only.
+- Promote to production by focused PR into main, then run the migrations workflow with target production.
