@@ -430,7 +430,7 @@ export const REVIEW_SCHEDULING_SCRIPTS = {
     body: [
       'Hi {first_name}, this is {sender_name} with Allstate Financial Services. I\u2019m calling regarding your existing life insurance policy.',
       '',
-      'One thing many people don\u2019t realize about older life insurance policies is that even when they\u2019ve made all their scheduled payments, their coverage may not last as long as they originally expected.',
+      'One of the things we\u2019re finding with older life insurance policies is that even when customers have made all their scheduled payments, their coverage may not last as long as they originally expected.',
       '',
       'We\u2019d like to review your policy with you, make sure it\u2019s performing as intended and discuss what options you have going forward.',
       '',
@@ -459,7 +459,7 @@ export const REVIEW_SCHEDULING_SCRIPTS = {
       '',
       'Over the years, changes in interest rates, insurance costs and life insurance products have made it increasingly important to periodically review older policies.',
       '',
-      'Even when premiums have been paid consistently, a policy may perform differently than originally anticipated.',
+      'We\u2019re finding that even when customers have consistently made all their scheduled premium payments, their policies may not be performing as originally anticipated, and their coverage may not last as long as they expected.',
       '',
       'We\u2019d like to take a few minutes to review your policy with you and answer some important questions.',
       '',
