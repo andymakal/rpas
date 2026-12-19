@@ -4,8 +4,8 @@
  * under "Reached". Wording from Bob, 2026-12-18.
  *
  * {first_name} is the customer's first name; {sender_name} is the caller's. The
- * appointment options in the close ("[Option 1]", "[Option 2]") are left for
- * the caller to fill from the producer's calendar as they speak.
+ * guide carries only the substance of the call; introductions and setting the
+ * appointment itself are left to the caller's own professional judgment.
  *
  * Client-safe data; no imports beyond types and the shared interpolate.
  */
@@ -14,14 +14,6 @@ import { interpolate } from '@/lib/templates'
 
 const GUIDE: CallGuideContent = {
   talkingPoints: [
-    {
-      heading: 'Introduction',
-      points: [
-        'Introduce yourself and Allstate Financial Services.',
-        'Confirm you\u2019re speaking with the policyholder.',
-        'Explain that you\u2019re calling about their existing life insurance policy.',
-      ],
-    },
     {
       heading: 'Why we\u2019re calling',
       points: [
@@ -48,24 +40,9 @@ const GUIDE: CallGuideContent = {
         'No immediate decision is necessary.',
       ],
     },
-    {
-      heading: 'Set the appointment',
-      points: [
-        'Offer two available appointment times.',
-        'Confirm the appointment and preferred contact method.',
-      ],
-    },
   ],
   objective: 'Schedule the review.',
   script: [
-    {
-      heading: 'Introduction',
-      lines: [
-        { say: 'Hi {first_name}, this is {sender_name} with Allstate Financial Services. How are you today?' },
-        { pause: 'Allow the customer to respond.' },
-        { say: 'I\u2019m calling regarding your existing life insurance policy. Do you have a minute for me to explain why I\u2019m calling?' },
-      ],
-    },
     {
       heading: 'Reason for the call',
       lines: [
@@ -90,15 +67,6 @@ const GUIDE: CallGuideContent = {
         { say: 'It\u2019s always better to have that conversation while you still have the greatest flexibility.' },
       ],
     },
-    {
-      heading: 'Appointment close',
-      lines: [
-        { say: 'What I\u2019d like to do is schedule a time for you to sit down with one of our financial specialists and go through everything.' },
-        { say: 'Would mornings or afternoons generally work better for you?' },
-        { pause: 'Allow the customer to respond.' },
-        { say: 'I have [Option 1] or [Option 2] available. Which would work better for you?' },
-      ],
-    },
   ],
   responses: [
     {
@@ -120,10 +88,6 @@ const GUIDE: CallGuideContent = {
     {
       question: 'I\u2019m too old to change anything.',
       answer: 'Your age is actually one of the reasons a review can be particularly valuable. Even if you never change policies, it\u2019s important to understand how long your existing coverage is projected to last and what it may cost to maintain it.',
-    },
-    {
-      question: 'Just send me something.',
-      answer: 'Absolutely. Is there anything in particular you\u2019d like us to address? We can send you some information and schedule a brief follow-up to go over it and answer any questions.',
     },
     {
       question: 'I don\u2019t have time right now.',
