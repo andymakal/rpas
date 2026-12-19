@@ -39,6 +39,7 @@ import { VoicemailAttempt, useVoicemailDraft, voicemailOutcome } from './Voicema
 import { TextAttempt, useTextDraft, textOutcome } from './TextAttempt'
 import { EmailAttempt, useFollowUpEmailDraft, emailOutcome } from './EmailAttempt'
 import { AppointmentFields, useAppointmentDraft, type AppointmentWith } from './AppointmentFields'
+import { CallGuide, type CallGuideContent } from './CallGuide'
 import { bookAppointment } from '@/lib/calendar/book-appointment'
 import type { PreparedEmail } from '@/lib/email/prepared-email'
 import { cn } from '@/lib/utils'
@@ -125,6 +126,7 @@ export function ScheduleAppointmentPanel({
   appointmentTitle,
   declineLabel = "Doesn't want an appointment",
   followUp,
+  callGuide,
   defaultDurationMinutes,
   busy,
   errorText,
@@ -160,6 +162,9 @@ export function ScheduleAppointmentPanel({
   appointmentTitle: string
   /** The voicemail, text and email for a call that does not connect. */
   followUp: FollowUpTouches
+  /** What to say once the customer picks up (talking points, script, common
+   * responses), in this screen's own words. Omit for none. */
+  callGuide?: CallGuideContent
   /** The label for "they don't want it", in the host's words, e.g.
    * "Doesn't want a review". What it means is the host's (the system never
    * closes anything on its own). */
@@ -300,6 +305,7 @@ export function ScheduleAppointmentPanel({
 
       {reach === 'reached' && (
         <div className="space-y-4">
+          {callGuide && <CallGuide content={callGuide} />}
           <div className="space-y-2">
             <ContextLabel>What did they decide?</ContextLabel>
             <div className="grid gap-2">

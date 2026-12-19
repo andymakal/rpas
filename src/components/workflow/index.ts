@@ -96,6 +96,14 @@ export { FastPeopleSearchSource } from './FastPeopleSearchSource'
 export { DoneSkipActions } from './DoneSkipActions'
 export { PreparedEmailButton, EmailRecipients } from './PreparedEmailButton'
 export {
+  CallGuide,
+  type CallGuideContent,
+  type CallGuideLine,
+  type CallGuidePointGroup,
+  type CallGuideResponse,
+  type CallGuideScriptSection,
+} from './CallGuide'
+export {
   AppointmentFields,
   useAppointmentDraft,
   type AppointmentDraft,

@@ -31,6 +31,7 @@ import {
 import { formatPhoneDisplay } from '@/lib/contact-input'
 import { REVIEW_SCHEDULING_SCRIPTS, interpolate } from '@/lib/templates'
 import { customerEmail } from '@/lib/email/prepared-email'
+import { reviewSchedulingCallGuide } from '@/lib/call-guides/review-scheduling'
 import { useWorkReservation } from '@/lib/reservations/useWorkReservation'
 import type { AppointmentRequest, RequestTeamMember } from '@/lib/appointments/requests'
 import type { NextHistoryEntryPreview } from '@/lib/stewardship/customer-history'
@@ -357,6 +358,10 @@ export function ScheduleAppointmentsClient({ initialCustomerId = null }: { initi
                 onBooked={onBooked}
                 onCallLater={(date, n) => void record({ action: 'call_later', date, note: n })}
                 followUp={followUpTouchesFor(current, data.caller)}
+                callGuide={reviewSchedulingCallGuide({
+                  first_name: current.first_name ?? 'there',
+                  sender_name: data.caller.first_name ?? 'our office',
+                })}
                 onNotReached={(a: NotReachedAttempt) =>
                   void record({
                     action: 'not_reached',
