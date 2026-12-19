@@ -29,7 +29,8 @@ import {
   type SearchSelectOption,
 } from '@/components/workflow'
 import { formatPhoneDisplay } from '@/lib/contact-input'
-import { REVIEW_SCHEDULING_SCRIPTS, buildMailto, interpolate } from '@/lib/templates'
+import { REVIEW_SCHEDULING_SCRIPTS, interpolate } from '@/lib/templates'
+import { customerEmail } from '@/lib/email/prepared-email'
 import { useWorkReservation } from '@/lib/reservations/useWorkReservation'
 import type { AppointmentRequest, RequestTeamMember } from '@/lib/appointments/requests'
 import type { NextHistoryEntryPreview } from '@/lib/stewardship/customer-history'
@@ -61,7 +62,12 @@ function followUpTouchesFor(req: AppointmentRequest, caller: Caller): FollowUpTo
     textScript: interpolate(s.hearsay_text.body, vars),
     canText: req.can_text,
     textOptedOut: req.sms_opt_out,
-    emailMailto: buildMailto(req.email, s.follow_up_email.subject, interpolate(s.follow_up_email.body, vars)),
+    email: customerEmail({
+      to: req.email,
+      copies: req.email_copies,
+      subject: s.follow_up_email.subject,
+      body: interpolate(s.follow_up_email.body, vars),
+    }),
     canEmail: req.can_email,
   }
 }

@@ -94,6 +94,7 @@ export { GatewaySearchSource } from './GatewaySearchSource'
 export { FastPeopleSearchSource } from './FastPeopleSearchSource'
 
 export { DoneSkipActions } from './DoneSkipActions'
+export { PreparedEmailButton, EmailRecipients } from './PreparedEmailButton'
 export {
   AppointmentFields,
   useAppointmentDraft,

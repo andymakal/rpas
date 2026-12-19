@@ -31,6 +31,7 @@ import { isPermanent } from '@/lib/policies/product-type'
 import { loadEligiblePeople } from './eligibility'
 import { resolveContactOptions } from '@/lib/stewardship/contact-options'
 import { readUnusableChannelsByCustomer } from '@/lib/stewardship/attempt-history'
+import { loadEmailCopies } from '@/lib/email/email-copies'
 
 export const PROJECT_REVIEW_SOURCE = 'project_customer_review'
 
@@ -74,6 +75,8 @@ export interface AppointmentRequest {
   can_text: boolean
   can_email: boolean
   sms_opt_out: boolean
+  /** Who is copied on an email to this customer (their LSP and agency). */
+  email_copies: string[]
   /** The customer's zone abbreviation for the time picker, e.g. "ET". */
   customer_zone_label: string | null
   /** What the appointment is for, plain: "1035 review". */
@@ -293,7 +296,10 @@ export async function loadAppointmentRequests(supabase: SupabaseClient): Promise
       return [id, { email: c.email, phone: c.phone }] as const
     }),
   )
-  const unusableByCustomer = await readUnusableChannelsByCustomer(supabase, dueCustomerIds, current)
+  const [unusableByCustomer, copiesByCustomer] = await Promise.all([
+    readUnusableChannelsByCustomer(supabase, dueCustomerIds, current),
+    loadEmailCopies(supabase, dueCustomerIds),
+  ])
   const optionsByCustomer = new Map<string, { canText: boolean; canEmail: boolean }>()
   for (const id of dueCustomerIds) {
     const c = customers.get(id) as CustomerRow
@@ -322,6 +328,7 @@ export async function loadAppointmentRequests(supabase: SupabaseClient): Promise
       can_text: optionsByCustomer.get(r.customer_id)?.canText ?? false,
       can_email: optionsByCustomer.get(r.customer_id)?.canEmail ?? false,
       sms_opt_out: c.sms_opt_out === true,
+      email_copies: copiesByCustomer.get(r.customer_id) ?? [],
       customer_zone_label: zone ? zoneAbbreviation(zone, now) : null,
       purpose_label: '1035 review',
       reason:

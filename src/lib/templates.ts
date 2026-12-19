@@ -543,8 +543,12 @@ export function buildMailto(
   to:      string | null | undefined,
   subject: string,
   body:    string,
+  /** Optional addresses to copy (CC). Blank entries are ignored. */
+  cc?:     readonly (string | null | undefined)[],
 ): string {
+  const ccList = (cc ?? []).map((a) => (a ?? '').trim()).filter(Boolean)
   const parts = [
+    ...(ccList.length ? [`cc=${ccList.map(encodeURIComponent).join(',')}`] : []),
     `subject=${encodeURIComponent(subject)}`,
     `body=${encodeURIComponent(body)}`,
   ]

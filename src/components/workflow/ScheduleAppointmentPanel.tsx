@@ -40,6 +40,7 @@ import { TextAttempt, useTextDraft, textOutcome } from './TextAttempt'
 import { EmailAttempt, useFollowUpEmailDraft, emailOutcome } from './EmailAttempt'
 import { AppointmentFields, useAppointmentDraft, type AppointmentWith } from './AppointmentFields'
 import { bookAppointment } from '@/lib/calendar/book-appointment'
+import type { PreparedEmail } from '@/lib/email/prepared-email'
 import { cn } from '@/lib/utils'
 
 export type ScheduleOutcome = 'booked' | 'later' | 'declined'
@@ -68,7 +69,8 @@ export interface FollowUpTouches {
   canText: boolean
   /** The customer opted out of texting (changes the grayed wording). */
   textOptedOut: boolean
-  emailMailto: string
+  /** The prepared follow-up email, with the customer's standard copies. */
+  email: PreparedEmail
   canEmail: boolean
 }
 
@@ -392,7 +394,7 @@ export function ScheduleAppointmentPanel({
           />
           <EmailAttempt
             draft={emailDraft}
-            mailto={followUp.emailMailto}
+            email={followUp.email}
             available={followUp.canEmail}
             unavailableBody="No usable email on file, so a follow-up email can’t be sent."
             disabled={working}

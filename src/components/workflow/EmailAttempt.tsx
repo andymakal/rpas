@@ -3,7 +3,8 @@
 /**
  * EmailAttempt — the follow-up-email channel Lego for the didn't-reach call
  * flow. See `.kiro/steering/ui-composition-vocabulary.md`: a self-contained
- * Lego that owns the "open prepared email" action, the "Did you send the
+ * Lego that owns the "open prepared email" action (the shared
+ * PreparedEmailButton, so it shows who the email goes to and who is copied), the "Did you send the
  * follow-up email?" Yes/No, the reasons offered on No, and the history fragment
  * it emits. A host supplies the context-driven mailto and the availability, and
  * reads the resolved `ChannelOutcome`.
@@ -15,8 +16,9 @@
 
 import { useState } from 'react'
 import { Mail } from 'lucide-react'
+import type { PreparedEmail } from '@/lib/email/prepared-email'
+import { PreparedEmailButton } from './PreparedEmailButton'
 import { ChannelUnavailable } from '@/app/(internal)/stewardship/call/ChannelUnavailable'
-import { WorkflowButton } from './primitives'
 import {
   ChannelSection, ChannelYesNo, ChannelReasonPicker, resolveChannelOutcome,
   type ChannelOutcome, type ChannelReason,
@@ -67,14 +69,15 @@ export function emailOutcome(draft: FollowUpEmailDraft, available: boolean): Cha
 
 export function EmailAttempt({
   draft,
-  mailto,
+  email,
   available,
   unavailableBody,
   disabled,
 }: {
   draft: FollowUpEmailDraft
-  /** The pre-composed mailto: link (context-driven, built by the host). */
-  mailto: string
+  /** The prepared email (context-driven, built by the host with customerEmail
+   * so the customer's standard copies apply). */
+  email: PreparedEmail
   available: boolean
   unavailableBody: string
   disabled?: boolean
@@ -83,9 +86,7 @@ export function EmailAttempt({
     <ChannelSection icon={Mail} title="Follow-up email">
       {available ? (
         <>
-          <a href={mailto} className="block">
-            <WorkflowButton icon={Mail}>Open prepared follow-up email</WorkflowButton>
-          </a>
+          <PreparedEmailButton email={email} label="Open prepared follow-up email" disabled={disabled} />
           <ChannelYesNo
             question="Did you send the follow-up email?"
             value={draft.sent}

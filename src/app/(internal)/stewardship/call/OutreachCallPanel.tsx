@@ -32,7 +32,8 @@ import {
 import { hasExactTime, commitmentSummary, resolveDueDate } from '@/lib/calendar/callback-precision'
 import { deriveCustomerZone } from '@/lib/calendar/customer-zone'
 import { zoneAbbreviation, createTimeContext } from '@/lib/time'
-import { buildMailto, SERVICING_CALL_SCRIPTS, interpolate } from '@/lib/templates'
+import { SERVICING_CALL_SCRIPTS, interpolate } from '@/lib/templates'
+import { customerEmail } from '@/lib/email/prepared-email'
 import { formatPhoneDisplay } from '@/lib/contact-input'
 import { type CallSelection } from '@/lib/stewardship/customer-history'
 import type { Detail, Holding } from '../types'
@@ -239,11 +240,12 @@ export function OutreachCallPanel({
   }
   const voicemailScript = interpolate(SERVICING_CALL_SCRIPTS.voicemail.body, scriptVars)
   const textScript = interpolate(SERVICING_CALL_SCRIPTS.hearsay_text.body, scriptVars)
-  const followUpMailto = buildMailto(
-    c.email,
-    SERVICING_CALL_SCRIPTS.follow_up_email.subject,
-    interpolate(SERVICING_CALL_SCRIPTS.follow_up_email.body, scriptVars),
-  )
+  const followUpEmail = customerEmail({
+    to: c.email,
+    copies: detail.email_copies,
+    subject: SERVICING_CALL_SCRIPTS.follow_up_email.subject,
+    body: interpolate(SERVICING_CALL_SCRIPTS.follow_up_email.body, scriptVars),
+  })
 
   // Channel availability. A channel is shown as AVAILABLE only when it can
   // actually be completed; otherwise it is shown explicitly as unavailable, so
@@ -600,7 +602,7 @@ export function OutreachCallPanel({
 
           <EmailAttempt
             draft={emailDraft}
-            mailto={followUpMailto}
+            email={followUpEmail}
             available={canEmail}
             unavailableBody="No usable email on file, so a follow-up email can’t be sent. Add or correct the email in Contact Research to make this available."
             disabled={busy}

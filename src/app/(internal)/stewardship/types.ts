@@ -158,6 +158,8 @@ export type Detail = BoardItem & {
    * unavailable rather than an unresolved placeholder. Supplied by the GET route
    * from the established producer source. */
   call_actor?: { first_name: string | null; callback_phone: string | null } | null
+  /** Who is copied on an email to this customer (their LSP and agency). */
+  email_copies?: string[]
   /** The active 1035 project whose consolidated Contact Research task owns this
    * customer. The Research Needed task links here instead of hosting its own
    * correction screen, so contact research is one surface. Null when not in an
