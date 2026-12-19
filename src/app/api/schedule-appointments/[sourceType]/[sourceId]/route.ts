@@ -171,7 +171,7 @@ export async function POST(
     } else if (body.action === 'declined') {
       updates.schedule_declined_at = now
       updates.schedule_next_attempt_on = null
-      lead = '1035 review scheduling call: reached, does not want a review appointment. Returned to the producer to decide'
+      lead = '1035 review scheduling call: reached, does not want a review appointment'
     } else {
       return Response.json({ error: 'Unknown action' }, { status: 400 })
     }

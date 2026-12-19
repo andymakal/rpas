@@ -32,29 +32,29 @@ export function describeScheduleCall(
   const first = request.customer_name.split(' ')[0] || 'the customer'
   let summary: string
   let description: string | undefined
+  // History records what happened with the customer, never internal workflow
+  // (when they return to a list, who decides next). Prompts to the operator are
+  // not history either, so an unfinished choice simply shows less.
   if (sel.reach === 'not-reached') {
     // The touches read exactly as the channel Legos phrase them
     // ("Voicemail · Texted · Emailed"), so the preview matches what is recorded.
     const touches = sel.notReachedFragments.join(' · ')
     summary = `${request.purpose_label} scheduling call: ${sel.badNumber ? 'bad number' : 'not reached'}.`
-    description = [touches ? `${touches}.` : null, 'They come back to the list in 3 days.'].filter(Boolean).join(' ')
-  } else if (!sel.outcome) {
-    summary = `${request.purpose_label} scheduling call: reached ${first}.`
-    description = 'Pick what they decided.'
+    description = touches ? `${touches}.` : undefined
   } else if (sel.outcome === 'booked') {
     summary = `${request.purpose_label} scheduling call: reached ${first}. Appointment set.`
     description =
       sel.apptDate && sel.apptClock
-        ? `${day(sel.apptDate)} at ${clockLabel(sel.apptClock)}${sel.apptWithName ? ` with ${sel.apptWithName}` : ''}. It goes on their calendar.`
-        : 'Pick the date and time.'
+        ? `${day(sel.apptDate)} at ${clockLabel(sel.apptClock)}${sel.apptWithName ? ` with ${sel.apptWithName}` : ''}.`
+        : undefined
   } else if (sel.outcome === 'later') {
     summary = `${request.purpose_label} scheduling call: reached ${first}. Asked to be called back.`
-    description = sel.laterDate ? `They come back to the list on ${day(sel.laterDate)}.` : undefined
-  } else {
+    description = sel.laterDate ? `Call back on ${day(sel.laterDate)}.` : undefined
+  } else if (sel.outcome === 'declined') {
     summary = `${request.purpose_label} scheduling call: reached ${first}. Does not want a ${request.purpose_label}.`
-    description = 'They leave the list and the decision goes back to the producer.'
-  }
-  const n = note.trim()
+  } else {
+    summary = `${request.purpose_label} scheduling call: reached ${first}.`
+  }  const n = note.trim()
   return { summary, description, note: n || undefined }
 }
 

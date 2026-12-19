@@ -443,16 +443,22 @@ export const REVIEW_SCHEDULING_SCRIPTS = {
       'What day and time work best for you?',
     ].join(' '),
   },
+  // The email can say more than a voicemail or text, so it explains WHY we want
+  // to meet: a permanent policy issued years ago may no longer be the best fit,
+  // and a review is how we find out. It promises nothing and never names the
+  // exchange ("1035") itself; the producer explains options at the review.
   follow_up_email: {
-    subject: 'Scheduling Your Life Insurance Review',
+    subject: 'A Review of Your Life Insurance Policy',
     body: [
       'Hi {first_name},',
       '',
-      'This is {sender_name} with Allstate Financial Services.',
+      'This is {sender_name} with Allstate Financial Services. I tried to reach you by phone and wanted to follow up.',
       '',
-      'We\u2019d like to set up a time to review your life insurance policy with you. What day and time work best for you?',
+      'Your life insurance policy was issued some years ago, and a lot has changed since then. Policy costs, interest rates and the coverage available today can be quite different from when you first bought it, and your own needs may have changed too.',
       '',
-      'You can also reach us at {phone}.',
+      'We\u2019d like to set up a time to review your policy with you, at no cost. We\u2019ll go over how it is performing, make sure it still fits what you need, and let you know if there is a better option available to you.',
+      '',
+      'What day and time work best for you? You can reply to this email or call us at {phone}.',
       '',
       '',
     ].join('\n'),
