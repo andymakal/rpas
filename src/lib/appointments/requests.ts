@@ -85,6 +85,12 @@ export interface AppointmentRequest {
   reason: string
   /** When the producer's decision made this a request (for ordering). */
   requested_at: string | null
+  /** True when it is time to call (no retry date, or the date has arrived).
+   * False while waiting for a retry date; still listed so anyone can call again
+   * early ("Trying again later"). */
+  due: boolean
+  /** The retry date, when waiting for one. */
+  next_attempt_on: string | null
   /** Who the appointment defaults to being with (null = the scheduler picks). */
   default_with_id: string | null
   /** The appointment length to start from, in minutes. */
@@ -105,7 +111,7 @@ export interface RequestTeamMember {
 
 export interface AppointmentRequestList {
   items: AppointmentRequest[]
-  /** Requests waiting for their retry date (not shown until due). */
+  /** How many items are waiting for a retry date (the not-due items in items). */
   heldCount: number
   /** Who an appointment can be with. */
   team: RequestTeamMember[]
@@ -255,7 +261,10 @@ export async function loadAppointmentRequests(supabase: SupabaseClient): Promise
 
   // Permanent policies, the ones the review is about.
   const policiesByCustomer = new Map<string, RequestPolicy[]>()
-  await chunked(Array.from(new Set(due.map((r) => r.customer_id))), async (chunk) => {
+  // Every open request is listed: due ones to work now, and the ones waiting for
+  // a retry date, so a caller can still open one and try again early.
+  const open = [...due, ...held]
+  await chunked(Array.from(new Set(open.map((r) => r.customer_id))), async (chunk) => {
     const { data, error } = await supabase
       .from('service_policies')
       .select(
@@ -289,7 +298,7 @@ export async function loadAppointmentRequests(supabase: SupabaseClient): Promise
   // Follow-up touches each customer can take (voicemail is always possible on a
   // working number; text and email depend on the contact facts). Value-scoped
   // unusable channels mean a replaced bad number or bounced email counts again.
-  const dueCustomerIds = Array.from(new Set(due.map((r) => r.customer_id)))
+  const dueCustomerIds = Array.from(new Set(open.map((r) => r.customer_id)))
   const current = new Map(
     dueCustomerIds.map((id) => {
       const c = customers.get(id) as CustomerRow
@@ -312,7 +321,8 @@ export async function loadAppointmentRequests(supabase: SupabaseClient): Promise
   }
 
   const now = new Date()
-  const items: AppointmentRequest[] = due.map((r) => {
+  const today = agencyToday()
+  const items: AppointmentRequest[] = open.map((r) => {
     const c = customers.get(r.customer_id) as CustomerRow
     const zone = deriveCustomerZone(c.state)?.timeZone ?? null
     const tried = r.schedule_attempts ?? 0
@@ -336,6 +346,8 @@ export async function loadAppointmentRequests(supabase: SupabaseClient): Promise
           ? 'Determined a 1035 candidate. No appointment is set yet.'
           : `Determined a 1035 candidate. ${tried} ${tried === 1 ? 'attempt' : 'attempts'} to schedule so far.`,
       requested_at: r.determined_at,
+      due: !r.schedule_next_attempt_on || r.schedule_next_attempt_on <= today,
+      next_attempt_on: r.schedule_next_attempt_on,
       // Nobody is preselected: the scheduler picks who, by who is available.
       default_with_id: null,
       default_duration_minutes: REVIEW_MINUTES,
@@ -347,7 +359,12 @@ export async function loadAppointmentRequests(supabase: SupabaseClient): Promise
     }
   })
 
-  // Longest-waiting first: the oldest decision is the one most overdue.
-  items.sort((a, b) => (a.requested_at ?? '').localeCompare(b.requested_at ?? ''))
+  // Due first, longest-waiting first (the oldest decision is the most overdue);
+  // then the ones waiting for a retry date, soonest retry first.
+  items.sort((a, b) => {
+    if (a.due !== b.due) return a.due ? -1 : 1
+    if (!a.due) return (a.next_attempt_on ?? '').localeCompare(b.next_attempt_on ?? '')
+    return (a.requested_at ?? '').localeCompare(b.requested_at ?? '')
+  })
   return { items, heldCount: held.length, team }
 }

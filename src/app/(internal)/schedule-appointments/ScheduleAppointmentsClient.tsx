@@ -40,6 +40,13 @@ import { ScheduleHistoryColumn } from './ScheduleHistoryColumn'
 
 type Caller = { first_name: string | null; callback_phone: string | null }
 
+type View = 'due' | 'later'
+
+/** The customers in one view: due now, or waiting for a retry date. */
+function inView(items: AppointmentRequest[], view: View): AppointmentRequest[] {
+  return items.filter((i) => (view === 'due' ? i.due : !i.due))
+}
+
 type Loaded = {
   items: AppointmentRequest[]
   heldCount: number
@@ -88,6 +95,10 @@ export function ScheduleAppointmentsClient({ initialCustomerId = null }: { initi
   const [note, setNote] = useState('')
   const [selection, setSelection] = useState<ScheduleSelection | null>(null)
   const [contactPreview, setContactPreview] = useState<NextHistoryEntryPreview | null>(null)
+  // Which customers the screen works through: those due now, or those waiting
+  // for a retry date (opened early to try again before that day).
+  const [view, setView] = useState<View>('due')
+  const viewRef = useRef<View>('due')
 
   const { reserveNext, reserveOne, release } = useWorkReservation({
     activity: 'schedule_appointment',
@@ -170,14 +181,33 @@ export function ScheduleAppointmentsClient({ initialCustomerId = null }: { initi
       // A deep link opens that customer first, if they are on the list.
       const linked = initialCustomerId ? loaded.items.find((i) => i.customer_id === initialCustomerId) : null
       if (linked) {
+        // Open on the view the linked customer is in.
+        const v: View = linked.due ? 'due' : 'later'
+        viewRef.current = v
+        setView(v)
         const mine = await reserveOne(linked.customer_id)
         setHeldByOther(!mine)
         setCurrentKey(linked.key)
         return
       }
-      await pickNext(orderItems(loaded.items, new Set(), []))
+      await pickNext(orderItems(inView(loaded.items, 'due'), new Set(), []))
     })()
   }, [fetchList, pickNext, orderItems, initialCustomerId, reserveOne])
+
+  /** Switch between due now and trying again later: a fresh session in that view. */
+  async function switchView(next: View) {
+    if (next === viewRef.current || !data) return
+    viewRef.current = next
+    setView(next)
+    setActionError(null)
+    await release()
+    const fresh = new Set<string>()
+    setHandled(fresh)
+    setSkipOrder([])
+    setWorkedCount(0)
+    const loaded = await fetchList()
+    if (loaded) await pickNext(orderItems(inView(loaded.items, next), fresh, []))
+  }
 
   const current = useMemo(
     () => data?.items.find((i) => i.key === currentKey) ?? null,
@@ -227,7 +257,7 @@ export function ScheduleAppointmentsClient({ initialCustomerId = null }: { initi
     setWorkedCount((n) => n + 1)
     await release()
     const loaded = await fetchList()
-    if (loaded) await pickNext(orderItems(loaded.items, nextHandled, skipOrder))
+    if (loaded) await pickNext(orderItems(inView(loaded.items, viewRef.current), nextHandled, skipOrder))
   }
 
   async function record(body: Record<string, unknown>) {
@@ -262,7 +292,7 @@ export function ScheduleAppointmentsClient({ initialCustomerId = null }: { initi
     setActionError(null)
     await release()
     const loaded = await fetchList()
-    if (loaded) await pickNext(orderItems(loaded.items, handled, nextSkips))
+    if (loaded) await pickNext(orderItems(inView(loaded.items, viewRef.current), handled, nextSkips))
   }
 
   async function checkAgain() {
@@ -272,7 +302,7 @@ export function ScheduleAppointmentsClient({ initialCustomerId = null }: { initi
     setLoading(true)
     const loaded = await fetchList()
     setLoading(false)
-    if (loaded) await pickNext(orderItems(loaded.items, new Set(), []))
+    if (loaded) await pickNext(orderItems(inView(loaded.items, viewRef.current), new Set(), []))
   }
 
   if (loading) return <p className="text-base text-ink-supporting">Loading…</p>
@@ -287,35 +317,52 @@ export function ScheduleAppointmentsClient({ initialCustomerId = null }: { initi
   }
   if (!data) return null
 
-  const position = current ? data.items.findIndex((i) => i.key === current.key) + 1 : 0
+  const visible = inView(data.items, view)
+  const dueCount = data.items.filter((i) => i.due).length
+  const laterCount = data.items.length - dueCount
+  const position = current ? visible.findIndex((i) => i.key === current.key) + 1 : 0
 
   const finder = (
     <section className="space-y-3 rounded-2xl border border-brand-subtle bg-surface-card p-4 font-workflow">
       <ContextLabel>Who to call</ContextLabel>
-      {data.items.length > 0 && (
+      <div className="grid grid-cols-2 gap-2">
+        <WorkflowButton
+          size="sm"
+          selected={view === 'due'}
+          disabled={busy}
+          className="w-full justify-center whitespace-normal leading-tight"
+          onClick={() => void switchView('due')}
+        >
+          Due now ({dueCount})
+        </WorkflowButton>
+        <WorkflowButton
+          size="sm"
+          selected={view === 'later'}
+          disabled={busy}
+          className="w-full justify-center whitespace-normal leading-tight"
+          onClick={() => void switchView('later')}
+        >
+          Trying again later ({laterCount})
+        </WorkflowButton>
+      </div>
+      {visible.length > 0 && (
         <>
           <SearchSelect
             id="sched-find"
             label="Find a customer"
-            options={requestOptions(data.items)}
+            options={requestOptions(visible)}
             value={currentKey}
             onSelect={(key) => void openPicked(key)}
-            placeholder={`Search or pick from ${data.items.length} ${data.items.length === 1 ? 'customer' : 'customers'}`}
+            placeholder={`Search or pick from ${visible.length} ${visible.length === 1 ? 'customer' : 'customers'}`}
             searchPlaceholder="Name, phone, email…"
             emptyText="Nobody on the list matches."
             disabled={busy}
           />
           <p className="text-sm text-ink-supporting">
-            {position > 0 ? `Customer ${position} of ${data.items.length}. ` : ''}
-            Waiting longest first.
+            {position > 0 ? `Customer ${position} of ${visible.length}. ` : ''}
+            {view === 'due' ? 'Waiting longest first.' : 'Soonest call-back date first. You can call any of them early.'}
           </p>
         </>
-      )}
-      {data.heldCount > 0 && (
-        <p className="text-sm text-ink-supporting">
-          {data.heldCount} {data.heldCount === 1 ? 'customer is' : 'customers are'} waiting for a call-back date
-          and will return to this list on that day.
-        </p>
       )}
       {heldByOther && current && (
         <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -399,6 +446,9 @@ export function ScheduleAppointmentsClient({ initialCustomerId = null }: { initi
   // Nobody open: the finish line.
   return (
     <div className="max-w-2xl space-y-4">
+      {/* The same Who to call box, so the other view (and anyone in it) is
+          always one click away, even when this view is empty. */}
+      {finder}
       {loadError && <p className="text-sm text-status-missing-strong">{loadError}</p>}
       {allHeld ? (
         <WorkCompleteState
@@ -411,13 +461,19 @@ export function ScheduleAppointmentsClient({ initialCustomerId = null }: { initi
       ) : (
         <WorkCompleteState
           done={workedCount > 0}
-          title="Nobody left to schedule."
+          title={view === 'due' ? 'Nobody due to schedule right now.' : 'Nobody waiting for a call-back date.'}
           body={
-            workedCount > 0
-              ? `You worked ${workedCount} ${workedCount === 1 ? 'customer' : 'customers'}.${data.heldCount > 0 ? ` ${data.heldCount} more come back on their call-back dates.` : ''}`
-              : data.heldCount > 0
-                ? `${data.heldCount} ${data.heldCount === 1 ? 'customer comes' : 'customers come'} back on their call-back dates.`
-                : 'Nothing is waiting right now.'
+            [
+              workedCount > 0 ? `You worked ${workedCount} ${workedCount === 1 ? 'customer' : 'customers'}.` : null,
+              view === 'due' && laterCount > 0
+                ? `${laterCount} ${laterCount === 1 ? 'customer is' : 'customers are'} waiting for a call-back date. Open Trying again later to call early.`
+                : null,
+              view === 'later' && dueCount > 0
+                ? `${dueCount} ${dueCount === 1 ? 'customer is' : 'customers are'} due now.`
+                : null,
+            ]
+              .filter(Boolean)
+              .join(' ') || 'Nothing is waiting right now.'
           }
           onCheckAgain={() => void checkAgain()}
           footerIcon={CalendarClock}
@@ -428,6 +484,12 @@ export function ScheduleAppointmentsClient({ initialCustomerId = null }: { initi
   )
 }
 
+/** 'YYYY-MM-DD' to "Mon, Dec 21" with no time-zone shift. */
+function shortDay(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+}
+
 /** The list as search options: name on top, how long they have waited below;
  * phone and email searchable but hidden. */
 function requestOptions(items: AppointmentRequest[]): SearchSelectOption[] {
@@ -436,7 +498,13 @@ function requestOptions(items: AppointmentRequest[]): SearchSelectOption[] {
     return {
       value: i.key,
       label: i.customer_name,
-      detail: [i.purpose_label, i.attempts === 0 ? 'Not tried yet' : `${i.attempts} tried`].join(' · '),
+      detail: [
+        i.purpose_label,
+        i.attempts === 0 ? 'Not tried yet' : `${i.attempts} tried`,
+        !i.due && i.next_attempt_on ? `Call back ${shortDay(i.next_attempt_on)}` : null,
+      ]
+        .filter(Boolean)
+        .join(' · '),
       keywords: [phoneDigits, i.phone ? formatPhoneDisplay(i.phone) : '', i.email ?? ''].filter(Boolean),
     }
   })

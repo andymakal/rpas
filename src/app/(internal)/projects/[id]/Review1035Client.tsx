@@ -540,7 +540,7 @@ function CustomerRow({
                 </button>
               </div>
               <NextNote>{schedulingNote(row.scheduling)}</NextNote>
-              {row.scheduling?.state === 'needs_scheduling' && (
+              {(row.scheduling?.state === 'needs_scheduling' || row.scheduling?.state === 'retry_later') && (
                 <Link
                   href={`/schedule-appointments?customer_id=${row.customer_id}`}
                   className="inline-flex h-9 items-center gap-2 rounded-lg bg-brand px-3 text-sm font-semibold text-brand-foreground transition-colors hover:bg-brand-hover"
