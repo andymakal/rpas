@@ -56,6 +56,15 @@ export interface CallGuideContent {
 
 type Tab = 'points' | 'script' | 'responses'
 
+/** Each tab has its own color, carried into its panel, so the three read apart at
+ * a glance: teal talking points, blue script, amber common responses. Design
+ * tokens only. */
+const TONE: Record<Tab, { chip: string; icon: string; underline: string; heading: string }> = {
+  points: { chip: 'bg-brand-subtle', icon: 'text-brand-icon', underline: 'border-brand', heading: 'text-brand-subtle-foreground' },
+  script: { chip: 'bg-tag-info-fill', icon: 'text-tag-info-icon', underline: 'border-tag-info-icon', heading: 'text-tag-info-text' },
+  responses: { chip: 'bg-status-known-fill', icon: 'text-status-known-foreground', underline: 'border-status-known', heading: 'text-status-known-strong' },
+}
+
 export function CallGuide({ content, className }: { content: CallGuideContent; className?: string }) {
   const [open, setOpen] = useState<Tab | null>(null)
   const tabs: { key: Tab; label: string; icon: typeof FileText; show: boolean }[] = [
@@ -87,11 +96,13 @@ export function CallGuide({ content, className }: { content: CallGuideContent; c
               className={cn(
                 '-mb-px flex items-center gap-2 border-b-2 px-2 py-2.5 text-left text-base font-semibold transition-colors',
                 selected
-                  ? 'border-brand text-ink'
+                  ? cn(TONE[t.key].underline, 'text-ink')
                   : 'border-transparent text-ink-secondary hover:border-surface-border-strong hover:text-ink',
               )}
             >
-              <Icon className={cn('size-5 shrink-0', selected ? 'text-brand' : 'text-ink-supporting')} aria-hidden />
+              <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-full', TONE[t.key].chip)}>
+                <Icon className={cn('size-[18px]', TONE[t.key].icon)} aria-hidden />
+              </span>
               {t.label}
             </button>
           )
@@ -102,7 +113,7 @@ export function CallGuide({ content, className }: { content: CallGuideContent; c
         <div role="tabpanel" className="space-y-4 pt-4">
           {content.talkingPoints.map((g) => (
             <section key={g.heading}>
-              <h4 className="text-base font-semibold text-ink">{g.heading}</h4>
+              <h4 className={cn('text-base font-semibold', TONE.points.heading)}>{g.heading}</h4>
               <ul className="mt-1 list-disc space-y-1 pl-5 text-base text-ink-secondary">
                 {g.points.map((p) => (
                   <li key={p}>{p}</li>
@@ -123,12 +134,12 @@ export function CallGuide({ content, className }: { content: CallGuideContent; c
         <div role="tabpanel" className="space-y-5 pt-4">
           {content.script.map((s) => (
             <section key={s.heading} className="space-y-2">
-              <h4 className="text-sm font-semibold uppercase tracking-[0.06em] text-ink-supporting">{s.heading}</h4>
+              <h4 className={cn('text-sm font-semibold uppercase tracking-[0.06em]', TONE.script.heading)}>{s.heading}</h4>
               {s.lines.map((line, i) =>
                 'say' in line ? (
                   <p key={i} className="text-lg leading-relaxed text-ink">{line.say}</p>
                 ) : (
-                  <p key={i} className="border-l-2 border-brand pl-3 text-sm italic text-ink-supporting">
+                  <p key={i} className="border-l-2 border-tag-info-icon pl-3 text-sm italic text-ink-supporting">
                     {line.pause}
                   </p>
                 ),
@@ -153,20 +164,25 @@ export function CallGuide({ content, className }: { content: CallGuideContent; c
 function ResponseItem({ response }: { response: CallGuideResponse }) {
   const [open, setOpen] = useState(false)
   return (
-    <div className="rounded-xl border border-surface-border bg-surface-card">
+    <div className={cn('rounded-xl border bg-surface-card', open ? 'border-status-known-border' : 'border-surface-border')}>
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-base font-semibold text-ink hover:bg-surface-muted"
       >
-        <span>&ldquo;{response.question}&rdquo;</span>
+        <span className="flex items-center gap-2">
+          <MessageCircleQuestion className="size-4 shrink-0 text-status-known-foreground" aria-hidden />
+          &ldquo;{response.question}&rdquo;
+        </span>
         <ChevronDown
           className={cn('size-4 shrink-0 text-ink-supporting transition-transform', open && 'rotate-180')}
           aria-hidden
         />
       </button>
-      {open && <p className="px-3 pb-3 text-base leading-relaxed text-ink-secondary">{response.answer}</p>}
+      {open && (
+        <p className="mx-3 mb-3 rounded-lg bg-status-known-soft px-3 py-2 text-base leading-relaxed text-ink">{response.answer}</p>
+      )}
     </div>
   )
 }
