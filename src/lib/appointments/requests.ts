@@ -244,10 +244,19 @@ async function loadOpenReviewRows(supabase: SupabaseClient): Promise<{
   }
 }
 
-/** How many requests are due to work right now. Used by My Work. */
+/** How many requests are due to work right now. */
 export async function countDueAppointmentRequests(supabase: SupabaseClient): Promise<number> {
   const { due } = await loadOpenReviewRows(supabase)
   return due.length
+}
+
+/** Due now, and waiting for a call-back date. Used by My Work, so the card is
+ * there whenever anyone is on the list, not only when someone is due. */
+export async function countAppointmentRequests(
+  supabase: SupabaseClient,
+): Promise<{ due: number; waiting: number }> {
+  const { due, held } = await loadOpenReviewRows(supabase)
+  return { due: due.length, waiting: held.length }
 }
 
 /** Read the live list of customers who need an appointment set. */

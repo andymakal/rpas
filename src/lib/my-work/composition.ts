@@ -32,7 +32,7 @@ import { activeProjectsWithWorkflow, onboardingCompleteForPolicies, verifyBlocke
 import { isEverlakeCarrier } from '@/lib/policies/everlake-carrier'
 import { loadHandsOffCustomerIds } from '@/lib/customers/other-specialist'
 import { countQuotes } from '@/lib/quote-follow-up/worklist'
-import { countDueAppointmentRequests } from '@/lib/appointments/requests'
+import { countAppointmentRequests } from '@/lib/appointments/requests'
 import { buildContactReview, summarizeContactReview } from '@/lib/projects/contact-review'
 import { deriveOnboardingPopulation } from '@/lib/stewardship/derived-onboarding'
 import {
@@ -1987,13 +1987,15 @@ export async function getMyWork(options: MyWorkOptions): Promise<MyWorkState> {
   {
     const a = acc.get('schedule_appointment')
     if (a) {
-      const due = await countDueAppointmentRequests(supabase)
+      const { due, waiting } = await countAppointmentRequests(supabase)
       const agencyWide = new Set<string>()
       const eligible = isEligibleFor(profile, 'schedule_appointment')
       const status = activityCapabilityStatus('schedule_appointment', agencyWide)
       const canPickUp = eligible || status === 'assist'
       const available = canPickUp ? due : 0
-      a.total += due
+      // Total includes customers waiting for a call-back date, so the card stays
+      // visible; only the due ones are available work right now.
+      a.total += due + waiting
       a.availableToMe += available
       if (eligible) {
         a.eligible += available
@@ -2002,7 +2004,7 @@ export async function getMyWork(options: MyWorkOptions): Promise<MyWorkState> {
       a.sources.push({
         kind: 'stewardship',
         label: 'Appointments to schedule',
-        count: due,
+        count: due + waiting,
         route: '/schedule-appointments',
         projectId: null,
         ownedByMe: 0,
