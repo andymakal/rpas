@@ -35,6 +35,12 @@ at the stable alias.
 Confirm after aliasing: `vercel inspect https://bobdev.therightpathagency.com`
 must report the deployment id/url you just created.
 
+`scripts/deploy-preview.ps1` runs this whole sequence (deploy, wait for Ready,
+alias, confirm) and stops loudly at any failed step. Prefer it to the manual
+commands. It also renews the Vercel CLI sign-in first: the CLI's token expires
+every 8 hours, and an expired token makes the first command fail with "Not
+authorized" (often after the deployment was already created) while it renews.
+
 ## The sequence, once work is complete and verified
 
 1. Commit it with a clear, scoped message.
