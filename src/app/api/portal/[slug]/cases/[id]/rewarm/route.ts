@@ -1,6 +1,8 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { NextRequest, NextResponse } from 'next/server'
 
+const SYSTEM_AUTHOR_ID = '1a153da7-a0f8-4742-82c1-8a0ed5969268'
+
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ slug: string; id: string }> }
@@ -41,7 +43,7 @@ export async function POST(
     // Verify case belongs to this agency
     const { data: existing } = await supabase
       .from('cases')
-      .select('id, notes, internal_status, customers!customer_id ( first_name, last_name )')
+      .select('id, customer_id, notes, internal_status, customers!customer_id ( first_name, last_name )')
       .eq('id', id)
       .eq('agency_id', agency.id)
       .eq('is_test', false)
@@ -85,6 +87,18 @@ export async function POST(
 
     if (updateError) {
       return NextResponse.json({ error: updateError.message }, { status: 500 })
+    }
+
+    if (existing.customer_id) {
+      const { error: noteError } = await supabase.from('customer_notes').insert({
+        customer_id: existing.customer_id,
+        case_id:     id,
+        section:     'triage',
+        author_id:   SYSTEM_AUTHOR_ID,
+        author_name: `${body.lsp_name?.trim() || 'Agency'} (re-warm)`,
+        body:        body.note.trim(),
+      })
+      if (noteError) console.error('portal note insert failed', noteError)
     }
 
     // Notify the RP team

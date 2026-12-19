@@ -342,8 +342,9 @@ export default async function CaseDetailPage({
   // Fetch case notes
   const { data: notesRaw } = await supabase
     .from('customer_notes')
-    .select('id, section, author_name, body, created_at')
+    .select('id, section, author_name, body, created_at, edited_at, edited_by_name')
     .eq('case_id', id)
+    .is('deleted_at', null)
     .order('created_at', { ascending: false })
   const caseNotes: CaseNote[] = (notesRaw ?? []) as CaseNote[]
 

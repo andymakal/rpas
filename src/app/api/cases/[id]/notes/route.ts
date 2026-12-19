@@ -10,8 +10,9 @@ export async function GET(
   const supabase = createAdminClient()
   const { data, error } = await supabase
     .from('customer_notes')
-    .select('id, section, author_name, body, created_at')
+    .select('id, section, author_name, body, created_at, edited_at, edited_by_name')
     .eq('case_id', id)
+    .is('deleted_at', null)
     .order('created_at', { ascending: false })
   if (error) return Response.json({ error: error.message }, { status: 500 })
   return Response.json({ data })

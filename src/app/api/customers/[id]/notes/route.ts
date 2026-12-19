@@ -11,8 +11,9 @@ export async function GET(
 
   const { data, error } = await supabase
     .from('customer_notes')
-    .select('id, section, author_name, body, created_at, case_id, service_request_id, policy_review_id')
+    .select('id, section, author_name, body, created_at, edited_at, edited_by_name, case_id, service_request_id, policy_review_id')
     .eq('customer_id', id)
+    .is('deleted_at', null)
     .order('created_at', { ascending: false })
 
   if (error) return Response.json({ error: error.message }, { status: 500 })

@@ -85,6 +85,7 @@ export type CustomerDetail = {
 }
 
 export type LinkedCase = {
+  quote_notes: string | null
   id:               string
   internal_status:  string
   created_at:       string
@@ -175,6 +176,8 @@ export type CustomerNote = {
   author_name:         string
   body:                string
   created_at:          string
+  edited_at?:          string | null
+  edited_by_name?:     string | null
   case_id:             string | null
   service_request_id:  string | null
   policy_review_id:    string | null
@@ -223,7 +226,7 @@ export default async function CustomerCardPage({
     .from('cases')
     .select(`
       id, internal_status, created_at, placed_at, face_amount, annual_premium, policy_number,
-      touches, last_contact_at,
+      touches, last_contact_at, quote_notes,
       agencies ( name, display_name ),
       stage_translations ( agency_label, is_won, is_lost, tier, is_active_case ),
       products ( name, carriers ( short_name ) )
@@ -390,8 +393,9 @@ export default async function CustomerCardPage({
   // Fetch customer notes (running compliance log)
   const { data: notesRaw, error: notesError } = await supabase
     .from('customer_notes')
-    .select('id, section, author_name, body, created_at, case_id, service_request_id, policy_review_id')
+    .select('id, section, author_name, body, created_at, edited_at, edited_by_name, case_id, service_request_id, policy_review_id')
     .eq('customer_id', id)
+    .is('deleted_at', null)
     .order('created_at', { ascending: false })
 
   if (notesError) {

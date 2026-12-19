@@ -2,32 +2,9 @@
 
 import { useState } from 'react'
 import { Send, Copy, Check, MessageSquare } from 'lucide-react'
+import { NoteItem, SECTION_STYLES, type NoteEntry } from '@/components/NoteItem'
 
-export type NoteEntry = {
-  id: string
-  section: 'triage' | 'producer' | 'underwriting'
-  author_name: string
-  body: string
-  created_at: string
-}
-
-const SECTION_STYLES = {
-  triage: {
-    border: 'border-l-blue-500',
-    badge:  'bg-blue-500/10 text-blue-400 border-blue-500/30',
-    pill:   'bg-blue-500/20 border-blue-500 text-blue-300',
-  },
-  producer: {
-    border: 'border-l-emerald-500',
-    badge:  'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
-    pill:   'bg-emerald-500/20 border-emerald-500 text-emerald-300',
-  },
-  underwriting: {
-    border: 'border-l-amber-500',
-    badge:  'bg-amber-500/10 text-amber-400 border-amber-500/30',
-    pill:   'bg-amber-500/20 border-amber-500 text-amber-300',
-  },
-} as const
+export type { NoteEntry }
 
 export function NotesLog({
   initialNotes,
@@ -70,7 +47,8 @@ export function NotesLog({
         month: '2-digit', day: '2-digit', year: 'numeric',
         hour: 'numeric', minute: '2-digit', hour12: true,
       })
-      return `[${ts}] ${n.section.toUpperCase()} — ${n.author_name}\n${n.body}`
+      const edited = n.edited_at ? ` (edited ${new Date(n.edited_at).toLocaleDateString('en-US')})` : ''
+      return `[${ts}] ${n.section.toUpperCase()} — ${n.author_name}${edited}\n${n.body}`
     }).join('\n\n')
     navigator.clipboard.writeText(text)
     setCopied(true)
@@ -143,24 +121,14 @@ export function NotesLog({
         <div className="px-5 py-6 text-center text-slate-600 text-sm">No notes yet</div>
       ) : (
         <div className="divide-y divide-slate-800/60">
-          {notes.map(n => {
-            const dt = new Date(n.created_at)
-            const dateStr = dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-            const timeStr = dt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
-            const ss = SECTION_STYLES[n.section]
-            return (
-              <div key={n.id} className={`px-5 py-4 border-l-4 ${ss.border}`}>
-                <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                  <span className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded border capitalize ${ss.badge}`}>
-                    {n.section}
-                  </span>
-                  <span className="text-xs font-medium text-slate-300">{n.author_name}</span>
-                  <span suppressHydrationWarning className="text-xs text-slate-600">{dateStr} · {timeStr}</span>
-                </div>
-                <p className="text-sm text-slate-300 whitespace-pre-wrap leading-relaxed">{n.body}</p>
-              </div>
-            )
-          })}
+          {notes.map(n => (
+            <NoteItem
+              key={n.id}
+              note={n}
+              onSaved={u => setNotes(prev => prev.map(x => x.id === u.id ? u : x))}
+              onDeleted={id => setNotes(prev => prev.filter(x => x.id !== id))}
+            />
+          ))}
         </div>
       )}
     </div>

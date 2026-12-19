@@ -1,4 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin'
+import { createClient }      from '@/lib/supabase/server'
 import { NextRequest }        from 'next/server'
 
 /**
@@ -104,13 +105,16 @@ export async function POST(
 
   // Add note to case if provided
   if (body.notes?.trim()) {
-    await supabase.from('customer_notes').insert({
+    const { data: { user } } = await (await createClient()).auth.getUser()
+    const { error: noteError } = await supabase.from('customer_notes').insert({
+      author_id:   user?.id ?? '1a153da7-a0f8-4742-82c1-8a0ed5969268',
       customer_id: policy.customer_id,
       case_id:     newCase.id,
       section:     'producer',
       author_name: body.assigned_to?.trim() || 'System',
       body:        `Opened from annual review (${reviewId.slice(0, 8)}…): ${body.notes.trim()}`,
     })
+    if (noteError) console.error('open-case: note insert failed', noteError)
   }
 
   // Notification

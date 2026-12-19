@@ -1,8 +1,8 @@
 'use client'
-
 import { useState, useRef, useEffect, useCallback, Fragment } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { NoteItem } from '@/components/NoteItem'
 import {
   ArrowLeft, Phone, Mail, MapPin, User,
   Shield, CheckCircle, ShieldOff, FileQuestion, Send,
@@ -1260,7 +1260,8 @@ export function CustomerCardClient({
       const dt = new Date(n.created_at)
       const dateStr = dt.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })
       const timeStr = dt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
-      return `[${dateStr} ${timeStr}] ${n.section.toUpperCase()} — ${n.author_name}\n${n.body}`
+      const edited = n.edited_at ? ` (edited ${new Date(n.edited_at).toLocaleDateString('en-US')})` : ''
+      return `[${dateStr} ${timeStr}] ${n.section.toUpperCase()} — ${n.author_name}${edited}\n${n.body}`
     })
     const text = `NOTES — ${customerName}\nGenerated: ${today}\n\n${lines.join('\n\n')}`
     navigator.clipboard.writeText(text).then(() => {
@@ -3537,47 +3538,48 @@ export function CustomerCardClient({
             </button>
           </div>
 
+          {/* Quote notes live on the case; edit them on the referral */}
+          {cases.filter(c => c.quote_notes?.trim()).map(c => (
+            <div key={c.id} className="px-5 py-4 border-l-4 border-l-slate-600 border-b border-b-slate-800/60">
+              <div className="flex items-center gap-2 mb-1.5">
+                <span className="text-xs font-medium text-slate-300">Quote notes</span>
+                <a href={`/referrals/${c.id}`} className="inline-flex items-center px-1.5 py-0.5 text-xs rounded bg-slate-800 text-slate-500 hover:text-slate-300 border border-slate-700 transition-colors">
+                  via Referral
+                </a>
+              </div>
+              <p className="text-sm text-slate-300 whitespace-pre-wrap leading-relaxed">{c.quote_notes}</p>
+            </div>
+          ))}
+
           {/* Feed */}
           {notes.length === 0 ? (
             <div className="px-5 py-6 text-center text-slate-600 text-sm">No notes yet</div>
           ) : (
             <div className="divide-y divide-slate-800/60">
-              {notes.map(n => {
-                const dt = new Date(n.created_at)
-                const dateStr = dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-                const timeStr = dt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
-                const sectionStyle =
-                  n.section === 'triage'       ? { border: 'border-l-blue-500',    badge: 'bg-blue-500/10 text-blue-400 border-blue-500/30' }
-                  : n.section === 'producer'   ? { border: 'border-l-emerald-500', badge: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' }
-                  :                              { border: 'border-l-amber-500',   badge: 'bg-amber-500/10 text-amber-400 border-amber-500/30' }
-                return (
-                  <div key={n.id} className={`px-5 py-4 border-l-4 ${sectionStyle.border}`}>
-                    <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                      <span className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded border capitalize ${sectionStyle.badge}`}>
-                        {n.section}
-                      </span>
-                      <span className="text-xs font-medium text-slate-300">{n.author_name}</span>
-                      <span suppressHydrationWarning className="text-xs text-slate-600">{dateStr} · {timeStr}</span>
-                      {n.case_id && (
-                        <a href={`/cases/${n.case_id}`} className="inline-flex items-center px-1.5 py-0.5 text-xs rounded bg-slate-800 text-slate-500 hover:text-slate-300 border border-slate-700 transition-colors">
-                          via Case
-                        </a>
-                      )}
-                      {n.service_request_id && (
-                        <a href={`/service/${n.service_request_id}`} className="inline-flex items-center px-1.5 py-0.5 text-xs rounded bg-slate-800 text-slate-500 hover:text-slate-300 border border-slate-700 transition-colors">
-                          via Service Request
-                        </a>
-                      )}
-                      {n.policy_review_id && (
-                        <a href={`/reviews/${n.policy_review_id}`} className="inline-flex items-center px-1.5 py-0.5 text-xs rounded bg-slate-800 text-slate-500 hover:text-slate-300 border border-slate-700 transition-colors">
-                          via Review
-                        </a>
-                      )}
-                    </div>
-                    <p className="text-sm text-slate-300 whitespace-pre-wrap leading-relaxed">{n.body}</p>
-                  </div>
-                )
-              })}
+              {notes.map(n => (
+                <NoteItem
+                  key={n.id}
+                  note={n}
+                  onSaved={u => setNotes(prev => prev.map(x => x.id === u.id ? { ...x, ...u } : x))}
+                  onDeleted={id => setNotes(prev => prev.filter(x => x.id !== id))}
+                >
+                  {n.case_id && (
+                    <a href={`/cases/${n.case_id}`} className="inline-flex items-center px-1.5 py-0.5 text-xs rounded bg-slate-800 text-slate-500 hover:text-slate-300 border border-slate-700 transition-colors">
+                      via Case
+                    </a>
+                  )}
+                  {n.service_request_id && (
+                    <a href={`/service/${n.service_request_id}`} className="inline-flex items-center px-1.5 py-0.5 text-xs rounded bg-slate-800 text-slate-500 hover:text-slate-300 border border-slate-700 transition-colors">
+                      via Service Request
+                    </a>
+                  )}
+                  {n.policy_review_id && (
+                    <a href={`/reviews/${n.policy_review_id}`} className="inline-flex items-center px-1.5 py-0.5 text-xs rounded bg-slate-800 text-slate-500 hover:text-slate-300 border border-slate-700 transition-colors">
+                      via Review
+                    </a>
+                  )}
+                </NoteItem>
+              ))}
             </div>
           )}
         </Section>

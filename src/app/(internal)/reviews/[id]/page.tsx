@@ -138,8 +138,9 @@ export default async function ReviewPrepPage(
       .order('first_name'),
     supabase
       .from('customer_notes')
-      .select('id, section, author_name, body, created_at')
+      .select('id, section, author_name, body, created_at, edited_at, edited_by_name')
       .eq('policy_review_id', id)
+      .is('deleted_at', null)
       .order('created_at', { ascending: false }),
     customerId
       ? supabase
