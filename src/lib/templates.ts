@@ -419,6 +419,68 @@ export const SERVICING_CALL_SCRIPTS = {
 
 } as const
 
+// ── Review scheduling scripts ─────────────────────────────────────────────────
+// The didn't-reach touches for the call that sets a review appointment (today, a
+// 1035 review candidate). Same variables and same rules as the servicing-agent
+// scripts above: the employee does the sending, the callback number is the
+// office line, and the customer never hears internal terms such as "1035".
+export const REVIEW_SCHEDULING_SCRIPTS = {
+  voicemail: {
+    label: 'Voicemail script',
+    body: [
+      'Hi {first_name}, this is {sender_name} with Allstate Financial Services. I\u2019m calling regarding your existing life insurance policy.',
+      '',
+      'One of the things we\u2019re finding with older life insurance policies is that even when customers have made all their scheduled payments, their coverage may not last as long as they originally expected.',
+      '',
+      'We\u2019d like to review your policy with you, make sure it\u2019s performing as intended and discuss what options you have going forward.',
+      '',
+      'While this isn\u2019t an emergency, it is time-sensitive. It\u2019s always better to have this conversation while you still have the greatest flexibility.',
+      '',
+      'Please give me a call back this week at {phone}. Again, this is {sender_name} with Allstate Financial Services at {phone}. Thank you.',
+    ].join('\n'),
+  },
+  hearsay_text: {
+    label: 'Hearsay text',
+    body: [
+      'Hi {first_name}, this is {sender_name} with Allstate Financial Services.',
+      'I left you a voicemail regarding your existing life insurance policy.',
+      'We\u2019d like to review how it\u2019s performing, how long your coverage is projected to last and what options are available to you.',
+      'It\u2019s important to complete this review while you still have the greatest flexibility.',
+      'When would be a good time to talk this week?',
+    ].join(' '),
+  },
+  // No sign-off: the employee sends from Outlook, which adds their signature.
+  follow_up_email: {
+    subject: 'Important Review of Your Existing Life Insurance Policy',
+    body: [
+      'Hi {first_name},',
+      '',
+      'I\u2019m reaching out regarding your existing life insurance policy.',
+      '',
+      'Over the years, changes in interest rates, insurance costs and life insurance products have made it increasingly important to periodically review older policies.',
+      '',
+      'We\u2019re finding that even when customers have consistently made all their scheduled premium payments, their policies may not be performing as originally anticipated, and their coverage may not last as long as they expected.',
+      '',
+      'We\u2019d like to take a few minutes to review your policy with you and answer some important questions.',
+      '',
+      '- Is your policy performing as originally expected?',
+      '- How long is your current coverage projected to last?',
+      '- Will your current premium be sufficient to maintain your coverage?',
+      '- Are there opportunities to improve your coverage, guarantees or benefits using the value you\u2019ve already accumulated?',
+      '',
+      'We may find that your existing policy continues to be your best option. Either way, we want you to understand where you stand and what choices are available to you.',
+      '',
+      'While this isn\u2019t an emergency, it is time-sensitive. Your age, health and accumulated policy value can all affect the options available to you in the future.',
+      '',
+      'The best time to discover that your life insurance policy needs attention is while you still have the ability to do something about it.',
+      '',
+      'Please give me a call this week at {phone}, or reply to this email with a convenient time to reach you.',
+      '',
+      '',
+    ].join('\n'),
+  },
+} as const
+
 // ── Appointment type config ───────────────────────────────────────────────────
 //
 // Used in the confirmation / reminder email UI to fill {appointment_type}
@@ -481,8 +543,12 @@ export function buildMailto(
   to:      string | null | undefined,
   subject: string,
   body:    string,
+  /** Optional addresses to copy (CC). Blank entries are ignored. */
+  cc?:     readonly (string | null | undefined)[],
 ): string {
+  const ccList = (cc ?? []).map((a) => (a ?? '').trim()).filter(Boolean)
   const parts = [
+    ...(ccList.length ? [`cc=${ccList.map(encodeURIComponent).join(',')}`] : []),
     `subject=${encodeURIComponent(subject)}`,
     `body=${encodeURIComponent(body)}`,
   ]

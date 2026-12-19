@@ -42,6 +42,13 @@ type PolicyAccess = {
   documents_addressed: boolean
 }
 
+type SchedulingState = 'needs_scheduling' | 'retry_later' | 'scheduled' | 'declined'
+type CandidateScheduling = {
+  state: SchedulingState
+  appointment_at: string | null
+  next_attempt_on: string | null
+  attempts: number
+}
 type CustomerWorkflow = {
   customer_id: string
   first_name: string | null
@@ -55,6 +62,7 @@ type CustomerWorkflow = {
   documents_complete: boolean
   determination: Determination | null
   determined_at: string | null
+  scheduling: CandidateScheduling | null
   stage: Stage
   whose_turn: 'Stewardship' | 'Bob' | 'Outreach' | 'Done'
 }
@@ -69,7 +77,7 @@ type Summary = {
 const STAGE_LABEL: Record<Stage, string> = {
   stewardship: 'Needs servicing access',
   bob_evaluation: 'Ready for producer evaluation',
-  ready_for_outreach: 'Candidate · awaiting Step 4 outreach',
+  ready_for_outreach: 'Candidate · setting the appointment',
   complete: 'Not a candidate · 1035 review complete',
 }
 
@@ -94,7 +102,7 @@ const STAGE_STEPS: {
 }[] = [
   { stage: 'stewardship', label: 'Needs servicing access', blurb: 'Worked on the shared Stewardship board', icon: ShieldQuestion, tone: 'action' },
   { stage: 'bob_evaluation', label: 'Ready for determination', blurb: 'Awaiting the Candidate / Not a candidate decision', icon: UserCheck, tone: 'action' },
-  { stage: 'ready_for_outreach', label: 'Candidate · awaiting Step 4', blurb: 'Determined a candidate; Step 4 outreach not built yet', icon: Send, tone: 'waiting' },
+  { stage: 'ready_for_outreach', label: 'Candidate · scheduling', blurb: 'Determined a candidate; operations is setting the appointment', icon: Send, tone: 'waiting' },
   { stage: 'complete', label: 'Not a candidate · complete', blurb: '1035 review finished at Step 3', icon: CheckCircle2, tone: 'waiting' },
 ]
 
@@ -367,6 +375,22 @@ function StepProgress({ summary, total }: { summary: Summary | null; total: numb
 
 /** A concise one-line detail for a customer in a step's list: enough to orient
  * (policy count + the current readiness) without expanding the whole card. */
+/** What happens next for a candidate, in plain words, from where scheduling stands. */
+function schedulingNote(s: CandidateScheduling | null): string {
+  switch (s?.state) {
+    case 'scheduled':
+      return s.appointment_at
+        ? `Appointment set for ${new Date(s.appointment_at).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. It is on the calendar.`
+        : 'An appointment is set and on the calendar.'
+    case 'retry_later':
+      return `Operations is trying again${s.next_attempt_on ? ` on ${s.next_attempt_on}` : ''}.`
+    case 'declined':
+      return 'The customer does not want an appointment. Your decision: send them back to scheduling, or mark them not a candidate.'
+    default:
+      return 'Step 3 is complete. Operations will call the customer and set the appointment on the calendar.'
+  }
+}
+
 function customerStepDetail(r: CustomerWorkflow): string {
   const policies = `${r.permanent_count} permanent ${r.permanent_count === 1 ? 'policy' : 'policies'}`
   switch (r.stage) {
@@ -375,7 +399,7 @@ function customerStepDetail(r: CustomerWorkflow): string {
     case 'bob_evaluation':
       return `${policies} · awaiting determination`
     case 'ready_for_outreach':
-      return `${policies} · candidate`
+      return `${policies} · candidate · ${{ needs_scheduling: 'needs an appointment', retry_later: 'trying again', scheduled: 'appointment set', declined: 'declined, your decision' }[r.scheduling?.state ?? 'needs_scheduling']}`
     case 'complete':
       return `${policies} · not a candidate`
   }
@@ -515,9 +539,35 @@ function CustomerRow({
                   Undo
                 </button>
               </div>
-              <NextNote>
-                Step 3 is complete. Next: Step 4 Outreach &amp; Scheduling (not available yet).
-              </NextNote>
+              <NextNote>{schedulingNote(row.scheduling)}</NextNote>
+              {(row.scheduling?.state === 'needs_scheduling' || row.scheduling?.state === 'retry_later') && (
+                <Link
+                  href={`/schedule-appointments?customer_id=${row.customer_id}`}
+                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-brand px-3 text-sm font-semibold text-brand-foreground transition-colors hover:bg-brand-hover"
+                >
+                  <Send className="size-4" aria-hidden /> Open Schedule Appointments
+                </Link>
+              )}
+              {row.scheduling?.state === 'declined' && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => patch({ action: 'reopen_scheduling' })}
+                    className="inline-flex h-9 items-center gap-2 rounded-lg bg-brand px-3 text-sm font-semibold text-brand-foreground transition-colors hover:bg-brand-hover disabled:opacity-50"
+                  >
+                    <Send className="size-4" aria-hidden /> Send back to scheduling
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => patch({ action: 'set_determination', determination: 'not_a_candidate' })}
+                    className="inline-flex h-9 items-center gap-2 rounded-lg border border-surface-border-strong px-3 text-sm font-semibold text-ink-secondary transition-colors hover:bg-surface-muted disabled:opacity-50"
+                  >
+                    <X className="size-4" aria-hidden /> Not a candidate after all
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

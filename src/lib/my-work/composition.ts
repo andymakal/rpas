@@ -32,6 +32,7 @@ import { activeProjectsWithWorkflow, onboardingCompleteForPolicies, verifyBlocke
 import { isEverlakeCarrier } from '@/lib/policies/everlake-carrier'
 import { loadHandsOffCustomerIds } from '@/lib/customers/other-specialist'
 import { countQuotes } from '@/lib/quote-follow-up/worklist'
+import { countAppointmentRequests } from '@/lib/appointments/requests'
 import { buildContactReview, summarizeContactReview } from '@/lib/projects/contact-review'
 import { deriveOnboardingPopulation } from '@/lib/stewardship/derived-onboarding'
 import {
@@ -1973,6 +1974,43 @@ export async function getMyWork(options: MyWorkOptions): Promise<MyWorkState> {
         availableToMe: available,
         claimedByOthers,
         notEligible,
+        dueToMe: 0,
+      })
+    }
+  }
+  // 4d. SCHEDULE APPOINTMENTS. Customers waiting for an appointment to be set
+  // (today: 1035 review candidates with no appointment on the calendar). A shared
+  // queue with no per-person owner, so every due customer is "available" to
+  // anyone routed to the activity; nobody is forced onto one. The source is
+  // STANDING (always emitted) so the step stays reachable at zero and its screen
+  // can show the all-caught-up state. Counts mirror /api/schedule-appointments.
+  {
+    const a = acc.get('schedule_appointment')
+    if (a) {
+      const { due, waiting } = await countAppointmentRequests(supabase)
+      const agencyWide = new Set<string>()
+      const eligible = isEligibleFor(profile, 'schedule_appointment')
+      const status = activityCapabilityStatus('schedule_appointment', agencyWide)
+      const canPickUp = eligible || status === 'assist'
+      const available = canPickUp ? due : 0
+      // Total includes customers waiting for a call-back date, so the card stays
+      // visible; only the due ones are available work right now.
+      a.total += due + waiting
+      a.availableToMe += available
+      if (eligible) {
+        a.eligible += available
+        if (itemFocusElevated('schedule_appointment', agencyWide)) a.focusEligible += available
+      }
+      a.sources.push({
+        kind: 'stewardship',
+        label: 'Appointments to schedule',
+        count: due + waiting,
+        route: '/schedule-appointments',
+        projectId: null,
+        ownedByMe: 0,
+        availableToMe: available,
+        claimedByOthers: 0,
+        notEligible: canPickUp ? 0 : due,
         dueToMe: 0,
       })
     }

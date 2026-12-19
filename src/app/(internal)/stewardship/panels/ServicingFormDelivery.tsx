@@ -27,11 +27,11 @@
 
 import { type ReactNode, useEffect, useState } from 'react'
 import { Check, CircleAlert, ExternalLink, FileText, FileCheck, SkipForward } from 'lucide-react'
-import { WorkflowButton, CallMentorCap } from '@/components/workflow'
-import { buildMailto } from '@/lib/templates'
+import { WorkflowButton, CallMentorCap, EmailRecipients } from '@/components/workflow'
+import { customerEmail, openPreparedEmail } from '@/lib/email/prepared-email'
 import type { Detail, Holding } from '../types'
 import {
-  streetLine, saEmailBody, saFollowUpEmailBody, SA_SUBJECT, openMailto,
+  streetLine, saEmailBody, saFollowUpEmailBody, SA_SUBJECT,
   EVERLAKE_CARRIER_PATTERN,
 } from '../shared'
 import { FormAttachmentDirective } from './FormAttachmentDirective'
@@ -145,7 +145,7 @@ export function ServicingFormDelivery({
   const emailBody = emailOnly
     ? saEmailBody(detail.customer.first_name)
     : saFollowUpEmailBody(detail.customer.first_name)
-  const mailto = buildMailto(detail.customer.email, SA_SUBJECT, emailBody)
+  const email = customerEmail({ to: detail.customer.email, copies: detail.email_copies, subject: SA_SUBJECT, body: emailBody })
 
   function chooseMethod(next: 'email' | 'postal') {
     if (next === method) return
@@ -195,7 +195,7 @@ export function ServicingFormDelivery({
       }
       setPreparing(false)
     }
-    if (method === 'email') openMailto(mailto)
+    if (method === 'email') openPreparedEmail(email)
   }
 
   const genLabel = preparing
@@ -268,6 +268,7 @@ export function ServicingFormDelivery({
           {method === 'postal' ? 'Already has packet' : 'Already has form'}
         </WorkflowButton>
       </div>
+      {method === 'email' && !alreadyHasForm && <EmailRecipients email={email} />}
       {!canGenerate && (
         <p className="text-sm text-ink-supporting">No request policy numbers to put on the form yet.</p>
       )}

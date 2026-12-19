@@ -18,9 +18,9 @@ import {
 import {
   carrierEmailSubject, carrierEmailMessage, uniqueCarriers, resolveCarrierRecipient,
 } from '@/lib/stewardship/carrier-email'
-import { buildMailto } from '@/lib/templates'
+import { openPreparedEmail, type PreparedEmail } from '@/lib/email/prepared-email'
 import type { Detail, Holding } from '../types'
-import { fullName, shortDate, openMailto } from '../shared'
+import { fullName, shortDate } from '../shared'
 import { FormCoverage } from './FormCoverage'
 import { CarrierAction } from './CarrierAction'
 
@@ -196,11 +196,13 @@ function ServicingAccessSubmit({
   // address. (When carrier addresses are later stored, pass them here and the
   // draft is pre-addressed automatically.)
   const carrierRecipient = resolveCarrierRecipient(carriers)
-  const carrierMailto = buildMailto(
-    carrierRecipient ?? '',
-    carrierEmailSubject(carriers),
-    carrierEmailMessage({ carriers, policyNumbers, customerName: name }),
-  )
+  // An email to the carrier, not the customer, so it carries no customer copies.
+  const carrierEmail: PreparedEmail = {
+    to: carrierRecipient ?? null,
+    cc: [],
+    subject: carrierEmailSubject(carriers),
+    body: carrierEmailMessage({ carriers, policyNumbers, customerName: name }),
+  }
   if (!received) {
     return (
       <div className="space-y-3">
@@ -251,7 +253,7 @@ function ServicingAccessSubmit({
           confirmLabel="Email Sent"
           confirmedNote="Submitted to the carrier. Waiting for Carrier, with the seven-day follow-up started."
           hint="Confirming Email Sent submits the authorization and starts the seven-day carrier follow-up."
-          onLaunch={() => { openMailto(carrierMailto) }}
+          onLaunch={() => { openPreparedEmail(carrierEmail) }}
           onConfirmed={() => act(
             { type: 'submit-to-carrier' },
             'Submitted. Moved to Waiting for Carrier; seven-day follow-up started.',

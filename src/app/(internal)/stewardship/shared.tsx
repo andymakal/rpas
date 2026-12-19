@@ -14,6 +14,7 @@
 import { Clock } from 'lucide-react'
 import { WorkflowButton, NextNote, CallContextCard } from '@/components/workflow'
 import { canTextGivenFacts } from '@/lib/sms-availability'
+import { openMailtoLink } from '@/lib/email/prepared-email'
 import type { Customer, Detail } from './types'
 
 /**
@@ -29,15 +30,8 @@ import type { Customer, Detail } from './types'
  * running, so the "Back to My Work" link always works afterward. Guarded for SSR.
  */
 export function openMailto(mailto: string): void {
-  if (typeof document === 'undefined') return
-  const a = document.createElement('a')
-  a.href = mailto
-  // No target/_blank: a mailto opened in a new tab leaves an empty tab behind in
-  // some browsers; a same-document anchor click hands off and keeps the SPA.
-  a.rel = 'noopener'
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
+  // One implementation, shared with the PreparedEmailButton Lego.
+  openMailtoLink(mailto)
 }
 
 export const SA_SUBJECT = 'Regarding Your Life Insurance Policy'

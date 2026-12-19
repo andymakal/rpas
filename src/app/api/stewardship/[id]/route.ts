@@ -9,6 +9,7 @@ import { buildCustomerHistory, type HistoryTouchRow } from '@/lib/stewardship/cu
 import { loadCustomerTouchRows } from '@/lib/stewardship/customer-touch-rows'
 import { resolveNextCallDate } from '@/lib/stewardship/call-cadence'
 import { resolveContactOptions } from '@/lib/stewardship/contact-options'
+import { loadEmailCopies } from '@/lib/email/email-copies'
 import { type EmailAvailability } from '@/lib/email-availability'
 import { OUTCOME_MARKERS, REACHED_MARKER, buildUnusableMarker, type OutreachChannel } from '@/lib/stewardship/outreach-attempts'
 import { retireUndeliverableEmail } from '@/lib/stewardship/email-undeliverable'
@@ -540,6 +541,9 @@ export async function GET(
       // employee has no usable callback number; the workbench then renders the
       // callback-dependent channels as unavailable rather than a placeholder.
       call_actor: callActor,
+      // Who is copied on an email to this customer (their LSP and agency, when on
+      // file): the one copy rule every prepared customer email applies.
+      email_copies: (await loadEmailCopies(supabase, [customerId])).get(customerId) ?? [],
       // The situation-specific call content (why you're calling, the talk path,
       // and the mentoring) for THIS customer's (project type, phase) coordinate.
       // Resolved from the call-context catalog with identity filled; the panel

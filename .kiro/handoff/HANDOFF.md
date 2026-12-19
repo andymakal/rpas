@@ -900,3 +900,25 @@ Not exercised on production yet: no staff work traffic since deploy (after
 hours). The same code ran against the identical schema on development.
 Production GitHub Environment still has no reviewer rule and no DB secret;
 production migrations remain a SQL-editor step.
+---
+# HANDOFF (newest) - Schedule Appointments (1035 Step 4) + the review process to build next
+Added 2026-12-18. On `development` and the bobdev preview. NOT in production. Re-verify live state before relying on it.
+## Built
+- Reusable pieces: `AppointmentFields` + `useAppointmentDraft`, `ScheduleAppointmentPanel` (src/components/workflow), `bookAppointment` (src/lib/calendar/book-appointment.ts, wraps POST /api/calendar/appointments). Not 1035-specific.
+- Workbench `/schedule-appointments` (3 columns, shared queue, work reservation key `schedule_appointment`). Work source adapter: `src/lib/appointments/requests.ts` (today only `project_customer_review`). Outcome route: `POST /api/schedule-appointments/[sourceType]/[sourceId]` (booked, call_later, not_reached, declined).
+- Capability `schedule_appointment` (migration 20261219000001): primary Angie, Dulce; support Gabe, Nikki, Eunice, Bob. My Work card "Schedule appointments".
+- 1035: a Candidate now appears in the queue. Scheduled is DERIVED from a live calendar_blocks row (source_type project_customer_review, source_id = project_customer_reviews.id); cancelled/missed puts the customer back. Columns added to project_customer_reviews: schedule_attempts, schedule_last_attempt_at, schedule_next_attempt_on, schedule_declined_at. Declined returns the decision to Bob (Review1035Client: Send back to scheduling / Not a candidate after all; PATCH action reopen_scheduling).
+- Verified on DEV: loader against real data for booked / cancelled / retry-held / declined / waiting. NOT verified: clicking through the screens, the POST outcome route end to end (read, type-checked, linted), the .ics download.
+- DEV test data: John La Bar is marked Candidate in dev (Q4 1035 Review) so the queue has one item.
+## Not done / next
+- The review process itself: the existing /reviews screens are Andy's dark "wall of data" form (policy_reviews). Bob wants a light workflow built for how a person runs a review. Appointment booking already carries source_type/source_id so the review can attach to the booked block.
+- QuoteFollowUpPanel still has its own inline appointment picker; could adopt AppointmentFields later (not changed).
+- A producer with no time_zone: appointment shows on customer's clock only.
+- Promote to production by focused PR into main, then run the migrations workflow with target production.
+
+## Schedule Appointments walkthrough (2026-12-18), status
+- DONE on dev + preview: pop-up font (SearchSelect portal), coaching wording, stacked outcome buttons, decline label from host ("Doesn't want a review"), redundant help text removed, 60-minute default for reviews, no producer preselected.
+- DONE on dev: producers.company_role (producer|support|management) + producers.is_money_manager_licensed, roster seeded by name (migration 20261219000002). "With" list = ZEN rule src/rules/appointment-eligibility.json (life_review: active producer + life license). Dev result: Andy, Ashley, Bob, Lucas, Tyler.
+- NOT in production yet. Both migrations (20261219000001, 20261219000002) go with the focused PR, then the migrations workflow target=production. Kevin Dickey exists only in prod; the roster covers him.
+- OPEN: a way to edit role and licenses (Team screen is Andy's dark screen; he edited it 2026-11-21, so coordinate). Lucas: mark inactive after Jan 1 (removes him from the With list). Next feature ideas from Bob: discovery questions on the call once reached; training-based eligibility (e.g. Angie or Dulce taking reviews) = a new row in the eligibility rule plus a fact for it.
+- Email (2026-12-18): every LIGHT-screen email now goes through one piece: PreparedEmail model + customerEmail() + openPreparedEmail() (src/lib/email/prepared-email.ts), PreparedEmailButton / EmailRecipients Lego, and the copy rule loader loadEmailCopies (src/lib/email/email-copies.ts: LSP from policy/case agent or case lsp_email, agency contact + manager email). Used by: follow-up email (servicing call + scheduling), authorization-form email (incl. introductory emails), carrier email (no copies). NOT converted: Andy's dark screens (cases, referrals, scorecard) still build their own mailto links. Dev data: 2 of 142 Q4 1035 customers have copies on file.

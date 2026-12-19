@@ -329,6 +329,7 @@ export function MyWorkClient({
               <PrioritiesColumn
               state={filteredState}
               quotes={state.activities.find((a) => a.workFunction === 'quote_follow_up') ?? null}
+              scheduling={state.activities.find((a) => a.workFunction === 'schedule_appointment') ?? null}
             />
             </div>
             <div className="lg:col-span-5">
@@ -494,17 +495,24 @@ function WorkFilters({
 function PrioritiesColumn({
   state,
   quotes,
+  scheduling,
 }: {
   state: MyWorkState
   /** The Quote Follow-Up activity from the UNFILTERED state: a standing
    * priority, so the Project / Work type filters never hide it. */
   quotes: ActivityGroup | null
+  /** The Schedule Appointments activity, also from the UNFILTERED state. */
+  scheduling: ActivityGroup | null
 }) {
   // The quotes this person can work: their own and the unassigned ones, plus
   // teammates' quotes for support staff (routed to help with anyone's).
   const quoteCount = quotes
     ? quotes.ownedCount + quotes.availableCount + (quotes.routedAs === 'support' ? quotes.claimedByOthersCount : 0)
     : 0
+  // Customers waiting for an appointment to be set (a shared queue, so every
+  // due customer is available to anyone routed to the activity).
+  const scheduleCount = scheduling ? scheduling.availableCount : 0
+  const scheduleWaiting = scheduling ? Math.max(scheduling.totalCount - scheduling.availableCount, 0) : 0
   // Genuine commitments the system DOES record today: date-only promised
   // callbacks that have come due. Keyed off dueCount, NOT off the band: a due
   // callback on a focus-elevated activity is classified by ZEN into the `focus`
@@ -540,6 +548,10 @@ function PrioritiesColumn({
       {/* Quote follow-up: a standing top priority for everyone, directly under
           promised callbacks. A quote we gave is a commitment to follow up. */}
       {quotes && quoteCount > 0 && <QuoteFollowUpCard activity={quotes} count={quoteCount} />}
+      {/* Customers waiting for an appointment to be set: a commitment we owe. */}
+      {scheduling && scheduleCount + scheduleWaiting > 0 && (
+        <ScheduleAppointmentsCard activity={scheduling} due={scheduleCount} waiting={scheduleWaiting} />
+      )}
 
       {/* Focus-elevated work, when management has directed attention at work the
           employee can actually do. */}
@@ -563,7 +575,7 @@ function PrioritiesColumn({
       {/* When nothing in this column needs attention, say so plainly without
           implying the system has established there is no OTHER work. Ordinary
           available work being present is NOT a reason to flag attention. */}
-      {dueTotal === 0 && quoteCount === 0 && focusActivities.length === 0 && state.appointments.length === 0 && (
+      {dueTotal === 0 && quoteCount === 0 && scheduleCount + scheduleWaiting === 0 && focusActivities.length === 0 && state.appointments.length === 0 && (
         <div className="rounded-xl border border-surface-border bg-surface-card p-3">
           <p className="flex items-center gap-2 text-sm text-ink-secondary">
             <CheckCircle2 className="size-4 shrink-0 text-status-confirmed" aria-hidden />
@@ -597,6 +609,34 @@ function QuoteFollowUpCard({ activity, count }: { activity: ActivityGroup; count
       count={count}
       steer={steer}
       route={primaryRoute(activity) ?? '/quote-follow-up'}
+    />
+  )
+}
+/** Appointments waiting to be set, in Priorities & Commitments: a customer a
+ * producer chose for an appointment is a commitment we owe a call. */
+function ScheduleAppointmentsCard({
+  activity,
+  due,
+  waiting,
+}: {
+  activity: ActivityGroup
+  due: number
+  waiting: number
+}) {
+  // Amber when someone is due now; teal when everyone is waiting for a
+  // call-back date (still one click away, to call early).
+  const steer =
+    waiting > 0
+      ? `${due} due now · ${waiting} waiting for a call-back date`
+      : 'Customers waiting for an appointment to be set'
+  return (
+    <PriorityCard
+      tone={due > 0 ? 'attention' : 'focus'}
+      icon={CalendarClock}
+      label="Schedule appointments"
+      count={due}
+      steer={steer}
+      route={primaryRoute(activity) ?? '/schedule-appointments'}
     />
   )
 }
