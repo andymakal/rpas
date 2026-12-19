@@ -23,21 +23,47 @@ import {
   WorkCompleteState,
   WorkflowButton,
   type BookedAppointment,
+  type FollowUpTouches,
+  type NotReachedAttempt,
   type ScheduleSelection,
   type SearchSelectOption,
 } from '@/components/workflow'
 import { formatPhoneDisplay } from '@/lib/contact-input'
+import { REVIEW_SCHEDULING_SCRIPTS, buildMailto, interpolate } from '@/lib/templates'
 import { useWorkReservation } from '@/lib/reservations/useWorkReservation'
 import type { AppointmentRequest, RequestTeamMember } from '@/lib/appointments/requests'
 import type { NextHistoryEntryPreview } from '@/lib/stewardship/customer-history'
 import { ScheduleInfoColumn } from './ScheduleInfoColumn'
 import { ScheduleHistoryColumn } from './ScheduleHistoryColumn'
 
+type Caller = { first_name: string | null; callback_phone: string | null }
+
 type Loaded = {
   items: AppointmentRequest[]
   heldCount: number
   team: RequestTeamMember[]
   producerId: string
+  caller: Caller
+}
+
+/** The voicemail, text and email for a call that does not connect, filled in
+ * with the customer's first name, the caller's name and the office number. */
+function followUpTouchesFor(req: AppointmentRequest, caller: Caller): FollowUpTouches {
+  const vars = {
+    first_name: req.first_name ?? 'there',
+    sender_name: caller.first_name ?? 'our office',
+    phone: caller.callback_phone ? formatPhoneDisplay(caller.callback_phone) : '',
+  }
+  const s = REVIEW_SCHEDULING_SCRIPTS
+  return {
+    voicemailScript: interpolate(s.voicemail.body, vars),
+    canVoicemail: !!caller.callback_phone,
+    textScript: interpolate(s.hearsay_text.body, vars),
+    canText: req.can_text,
+    textOptedOut: req.sms_opt_out,
+    emailMailto: buildMailto(req.email, s.follow_up_email.subject, interpolate(s.follow_up_email.body, vars)),
+    canEmail: req.can_email,
+  }
 }
 
 export function ScheduleAppointmentsClient({ initialCustomerId = null }: { initialCustomerId?: string | null }) {
@@ -74,6 +100,7 @@ export function ScheduleAppointmentsClient({ initialCustomerId = null }: { initi
         heldCount: (json.data.heldCount ?? 0) as number,
         team: (json.data.team ?? []) as RequestTeamMember[],
         producerId: json.data.producer_id as string,
+        caller: (json.data.caller ?? { first_name: null, callback_phone: null }) as Caller,
       }
       setData(loaded)
       setLoadError(null)
@@ -323,7 +350,17 @@ export function ScheduleAppointmentsClient({ initialCustomerId = null }: { initi
                 onSelectionChange={setSelection}
                 onBooked={onBooked}
                 onCallLater={(date, n) => void record({ action: 'call_later', date, note: n })}
-                onNotReached={(n) => void record({ action: 'not_reached', note: n })}
+                followUp={followUpTouchesFor(current, data.caller)}
+                onNotReached={(a: NotReachedAttempt) =>
+                  void record({
+                    action: 'not_reached',
+                    note: a.note,
+                    voicemail: a.voicemail,
+                    text: a.text,
+                    email: a.email,
+                    bad_number: a.badNumber,
+                  })
+                }
                 onDeclined={(n) => void record({ action: 'declined', note: n })}
                 onSkip={() => void onSkip()}
               />

@@ -12,7 +12,12 @@
  *
  *   Reached     -> Set the appointment (who, date, time, length), Call back
  *                  later (pick a date), or They don't want one.
- *   Didn't reach -> Record it. The host decides when to try again.
+ *   Didn't reach -> The same three follow-up touches as every outreach call:
+ *                  voicemail, text and email (the shared channel Legos), each
+ *                  answered Yes or No-with-a-reason, plus a bad-number check that
+ *                  grays the phone touches. Record is grayed until every touch
+ *                  that can be used is answered. The host decides when to try
+ *                  again.
  *
  * The panel books the appointment itself (calendar spine, with the
  * double-booking guard) so a conflict shows right here, then tells the host
@@ -23,13 +28,16 @@
  */
 
 import { useEffect, useState } from 'react'
-import { CalendarPlus, CircleCheck, CircleX, PhoneForwarded, ThumbsDown } from 'lucide-react'
+import { CalendarPlus, CircleCheck, CircleX, PhoneForwarded, PhoneOff, ThumbsDown } from 'lucide-react'
 import { ActionPanel, ContextLabel, WorkflowButton } from './primitives'
 import { BinaryChoice } from './BinaryChoice'
 import { CallButton } from './CallButton'
 import { CallContextCard } from './CallContextCard'
 import { CallMentorCap } from './CallMentorCap'
 import { DoneSkipActions } from './DoneSkipActions'
+import { VoicemailAttempt, useVoicemailDraft, voicemailOutcome } from './VoicemailAttempt'
+import { TextAttempt, useTextDraft, textOutcome } from './TextAttempt'
+import { EmailAttempt, useFollowUpEmailDraft, emailOutcome } from './EmailAttempt'
 import { AppointmentFields, useAppointmentDraft, type AppointmentWith } from './AppointmentFields'
 import { bookAppointment } from '@/lib/calendar/book-appointment'
 import { cn } from '@/lib/utils'
@@ -44,6 +52,34 @@ export interface ScheduleSelection {
   apptClock: string | null
   apptWithName: string | null
   laterDate: string | null
+  /** Didn't reach: the number is marked bad. */
+  badNumber: boolean
+  /** Didn't reach: what each follow-up touch will say in history. */
+  notReachedFragments: string[]
+}
+
+/** The follow-up touches for a call that does not connect, supplied by the host
+ * (its own scripts and the customer's contact facts). */
+export interface FollowUpTouches {
+  voicemailScript: string
+  /** A voicemail names the office callback number, so it needs one. */
+  canVoicemail: boolean
+  textScript: string
+  canText: boolean
+  /** The customer opted out of texting (changes the grayed wording). */
+  textOptedOut: boolean
+  emailMailto: string
+  canEmail: boolean
+}
+
+/** What a didn't-reach attempt recorded: which touches were completed. */
+export interface NotReachedAttempt {
+  voicemail: boolean
+  text: boolean
+  email: boolean
+  badNumber: boolean
+  /** The history note, with any typed No reasons folded in. */
+  note: string
 }
 
 /** What was booked, handed to the host after the calendar accepts it. */
@@ -86,6 +122,7 @@ export function ScheduleAppointmentPanel({
   source,
   appointmentTitle,
   declineLabel = "Doesn't want an appointment",
+  followUp,
   defaultDurationMinutes,
   busy,
   errorText,
@@ -119,6 +156,8 @@ export function ScheduleAppointmentPanel({
   source: { type: string; id: string }
   /** The calendar entry's title, e.g. "1035 review: Jane Smith". */
   appointmentTitle: string
+  /** The voicemail, text and email for a call that does not connect. */
+  followUp: FollowUpTouches
   /** The label for "they don't want it", in the host's words, e.g.
    * "Doesn't want a review". What it means is the host's (the system never
    * closes anything on its own). */
@@ -131,7 +170,7 @@ export function ScheduleAppointmentPanel({
   /** The calendar accepted the appointment. The host records the rest. */
   onBooked: (booked: BookedAppointment, note: string) => void
   onCallLater: (date: string, note: string) => void
-  onNotReached: (note: string) => void
+  onNotReached: (attempt: NotReachedAttempt) => void
   onDeclined: (note: string) => void
   onSkip: () => void
 }) {
@@ -141,6 +180,23 @@ export function ScheduleAppointmentPanel({
   const [booking, setBooking] = useState(false)
   const [bookError, setBookError] = useState<string | null>(null)
   const appt = useAppointmentDraft(defaultWithId, defaultDurationMinutes)
+  // Didn't reach: the three follow-up touches and the bad-number check.
+  const voicemailDraft = useVoicemailDraft()
+  const textDraft = useTextDraft()
+  const emailDraft = useFollowUpEmailDraft()
+  const [badNumber, setBadNumber] = useState(false)
+  const canVoicemail = followUp.canVoicemail && !badNumber
+  const canText = followUp.canText && !badNumber
+  const vmOut = voicemailOutcome(voicemailDraft, canVoicemail)
+  const textOut = textOutcome(textDraft, canText, followUp.textOptedOut ? 'opted-out' : 'not-textable')
+  const emailOut = emailOutcome(emailDraft, followUp.canEmail)
+  const touchesComplete = vmOut.complete && textOut.complete && emailOut.complete
+  function resetNotReached() {
+    voicemailDraft.reset()
+    textDraft.reset()
+    emailDraft.reset()
+    setBadNumber(false)
+  }
 
   useEffect(() => {
     if (!reach) {
@@ -154,8 +210,22 @@ export function ScheduleAppointmentPanel({
       apptClock: appt.draft.clock || null,
       apptWithName: team.find((m) => m.id === appt.draft.withId)?.name ?? null,
       laterDate: outcome === 'later' ? laterDate : null,
+      badNumber: reach === 'not-reached' && badNumber,
+      notReachedFragments:
+        reach === 'not-reached' ? [vmOut.fragment, textOut.fragment, emailOut.fragment].filter(Boolean) : [],
     })
-  }, [reach, outcome, appt.draft, laterDate, team, onSelectionChange])
+  }, [reach, outcome, appt.draft, laterDate, team, onSelectionChange, badNumber, vmOut.fragment, textOut.fragment, emailOut.fragment])
+
+  function recordNotReached() {
+    const parts = [note.trim(), vmOut.note, textOut.note, emailOut.note].filter(Boolean)
+    onNotReached({
+      voicemail: vmOut.touch,
+      text: textOut.touch,
+      email: emailOut.touch,
+      badNumber,
+      note: parts.join(' \u00b7 '),
+    })
+  }
 
   const working = busy || booking
   const reachedReady =
@@ -221,6 +291,7 @@ export function ScheduleAppointmentPanel({
           setReach(v)
           setOutcome(null)
           setBookError(null)
+          resetNotReached()
         }}
         disabled={working}
       />
@@ -283,17 +354,58 @@ export function ScheduleAppointmentPanel({
       )}
 
       {reach === 'not-reached' && (
-        <div className="space-y-2">
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-medium text-ink-secondary">Is this a working number?</span>
+            <WorkflowButton selected={!badNumber} disabled={working} onClick={() => setBadNumber(false)}>
+              Yes
+            </WorkflowButton>
+            <WorkflowButton icon={PhoneOff} selected={badNumber} disabled={working} onClick={() => setBadNumber(true)}>
+              Bad number
+            </WorkflowButton>
+          </div>
+          <VoicemailAttempt
+            draft={voicemailDraft}
+            scriptLabel="Voicemail script"
+            scriptBody={followUp.voicemailScript}
+            available={canVoicemail}
+            unavailableBody={
+              badNumber
+                ? 'This number is marked bad, so a voicemail can’t be left. The email below is still available.'
+                : 'No office callback number is set, so the voicemail can’t name a number to call back.'
+            }
+            disabled={working}
+          />
+          <TextAttempt
+            draft={textDraft}
+            scriptLabel="Hearsay text"
+            scriptBody={followUp.textScript}
+            available={canText}
+            unavailableBody={
+              badNumber
+                ? 'This number is marked bad, so a text can’t be sent. The email below is still available.'
+                : followUp.textOptedOut
+                  ? 'The customer opted out of texting.'
+                  : 'No number on file that can take a text.'
+            }
+            disabled={working}
+          />
+          <EmailAttempt
+            draft={emailDraft}
+            mailto={followUp.emailMailto}
+            available={followUp.canEmail}
+            unavailableBody="No usable email on file, so a follow-up email can’t be sent."
+            disabled={working}
+          />
           <DoneSkipActions
-            canComplete
+            canComplete={touchesComplete}
             busy={working}
-            doneLabel="Record not reached"
-            onDone={() => onNotReached(note.trim())}
+            doneLabel="Record this attempt"
+            onDone={recordNotReached}
             onSkip={onSkip}
           />
         </div>
       )}
-
       {reach === null && (
         <DoneSkipActions canComplete={false} busy={working} onDone={() => {}} onSkip={onSkip} />
       )}

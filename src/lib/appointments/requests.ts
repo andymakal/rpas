@@ -29,6 +29,8 @@ import { deriveCustomerZone } from '@/lib/calendar/customer-zone'
 import { FALLBACK_ACTOR_TIME_ZONE, zoneAbbreviation } from '@/lib/time'
 import { isPermanent } from '@/lib/policies/product-type'
 import { loadEligiblePeople } from './eligibility'
+import { resolveContactOptions } from '@/lib/stewardship/contact-options'
+import { readUnusableChannelsByCustomer } from '@/lib/stewardship/attempt-history'
 
 export const PROJECT_REVIEW_SOURCE = 'project_customer_review'
 
@@ -63,8 +65,15 @@ export interface AppointmentRequest {
   source_id: string
   customer_id: string
   customer_name: string
+  first_name: string | null
   phone: string | null
   email: string | null
+  /** Which follow-up touches can be used when the call does not connect,
+   * decided by the shared contact-options rule (with any recorded bad number or
+   * bounced email subtracted, and a texting opt-out honored). */
+  can_text: boolean
+  can_email: boolean
+  sms_opt_out: boolean
   /** The customer's zone abbreviation for the time picker, e.g. "ET". */
   customer_zone_label: string | null
   /** What the appointment is for, plain: "1035 review". */
@@ -117,7 +126,12 @@ type CustomerRow = {
   last_name: string | null
   phone: string | null
   email: string | null
+  street: string | null
+  address_line1: string | null
+  city: string | null
   state: string | null
+  zip: string | null
+  sms_opt_out: boolean | null
   is_test: boolean
 }
 
@@ -206,7 +220,7 @@ async function loadOpenReviewRows(supabase: SupabaseClient): Promise<{
   await chunked(customerIds.filter((id) => !handsOff.has(id)), async (chunk) => {
     const { data: rows, error: cErr } = await supabase
       .from('customers')
-      .select('id, first_name, last_name, phone, email, state, is_test')
+      .select('id, first_name, last_name, phone, email, street, address_line1, city, state, zip, sms_opt_out, is_test')
       .in('id', chunk)
     if (cErr) throw new Error(`Scheduling customers read failed: ${cErr.message}`)
     for (const c of (rows ?? []) as CustomerRow[]) if (!c.is_test) customers.set(c.id, c)
@@ -269,6 +283,28 @@ export async function loadAppointmentRequests(supabase: SupabaseClient): Promise
     }
   })
 
+  // Follow-up touches each customer can take (voicemail is always possible on a
+  // working number; text and email depend on the contact facts). Value-scoped
+  // unusable channels mean a replaced bad number or bounced email counts again.
+  const dueCustomerIds = Array.from(new Set(due.map((r) => r.customer_id)))
+  const current = new Map(
+    dueCustomerIds.map((id) => {
+      const c = customers.get(id) as CustomerRow
+      return [id, { email: c.email, phone: c.phone }] as const
+    }),
+  )
+  const unusableByCustomer = await readUnusableChannelsByCustomer(supabase, dueCustomerIds, current)
+  const optionsByCustomer = new Map<string, { canText: boolean; canEmail: boolean }>()
+  for (const id of dueCustomerIds) {
+    const c = customers.get(id) as CustomerRow
+    const o = await resolveContactOptions(
+      { phone: c.phone, email: c.email, street: c.street, address_line1: c.address_line1, city: c.city, state: c.state, zip: c.zip },
+      Array.from(unusableByCustomer.get(id) ?? []),
+      c.sms_opt_out === true,
+    )
+    optionsByCustomer.set(id, { canText: o.canText, canEmail: o.canEmail })
+  }
+
   const now = new Date()
   const items: AppointmentRequest[] = due.map((r) => {
     const c = customers.get(r.customer_id) as CustomerRow
@@ -280,8 +316,12 @@ export async function loadAppointmentRequests(supabase: SupabaseClient): Promise
       source_id: r.id,
       customer_id: r.customer_id,
       customer_name: fullName(c) || 'Unnamed customer',
+      first_name: c.first_name,
       phone: c.phone,
       email: c.email,
+      can_text: optionsByCustomer.get(r.customer_id)?.canText ?? false,
+      can_email: optionsByCustomer.get(r.customer_id)?.canEmail ?? false,
+      sms_opt_out: c.sms_opt_out === true,
       customer_zone_label: zone ? zoneAbbreviation(zone, now) : null,
       purpose_label: '1035 review',
       reason:

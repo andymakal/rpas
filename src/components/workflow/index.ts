@@ -104,6 +104,8 @@ export {
 export {
   ScheduleAppointmentPanel,
   type BookedAppointment,
+  type FollowUpTouches,
+  type NotReachedAttempt,
   type ScheduleOutcome,
   type ScheduleSelection,
 } from './ScheduleAppointmentPanel'

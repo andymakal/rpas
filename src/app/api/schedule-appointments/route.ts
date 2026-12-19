@@ -3,6 +3,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { requireInternalAdmin } from '@/lib/stewardship/auth'
 import { resolveProducerForUser } from '@/lib/capabilities/resolve'
 import { loadAppointmentRequests } from '@/lib/appointments/requests'
+import { normalizePhoneInput } from '@/lib/contact-input'
+import { OFFICE_CALLBACK_PHONE } from '@/lib/constants/office-callback'
 
 /**
  * GET /api/schedule-appointments
@@ -27,7 +29,15 @@ export async function GET() {
   }
   try {
     const list = await loadAppointmentRequests(createAdminClient())
-    return Response.json({ data: { ...list, producer_id: producer.id } })
+    // Who is calling, for the follow-up scripts: the caller's first name and the
+    // office callback number (never a personal number), the same caller identity
+    // the servicing-agent call uses.
+    const office = normalizePhoneInput(OFFICE_CALLBACK_PHONE)
+    const caller = {
+      first_name: (producer.first_name ?? '').trim() || null,
+      callback_phone: office.status === 'valid' ? office.value : null,
+    }
+    return Response.json({ data: { ...list, producer_id: producer.id, caller } })
   } catch (e) {
     return Response.json(
       { error: e instanceof Error ? e.message : 'Could not load the appointments to schedule.' },

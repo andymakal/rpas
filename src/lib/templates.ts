@@ -419,6 +419,46 @@ export const SERVICING_CALL_SCRIPTS = {
 
 } as const
 
+// ── Review scheduling scripts ─────────────────────────────────────────────────
+// The didn't-reach touches for the call that sets a review appointment (today, a
+// 1035 review candidate). Same variables and same rules as the servicing-agent
+// scripts above: the employee does the sending, the callback number is the
+// office line, and the customer never hears internal terms such as "1035".
+export const REVIEW_SCHEDULING_SCRIPTS = {
+  voicemail: {
+    label: 'Voicemail script',
+    body: [
+      'Hi {first_name}, this is {sender_name} calling from Allstate Financial Services.',
+      '',
+      'I\u2019m calling to set up a time to review your life insurance policy with you. Please give me a call back at {phone} so we can find a time that works.',
+      '',
+      'Again, that\u2019s {phone}.',
+    ].join('\n'),
+  },
+  hearsay_text: {
+    label: 'Hearsay text',
+    body: [
+      'Hi {first_name}, this is {sender_name} with Allstate Financial Services.',
+      'We\u2019d like to set up a time to review your life insurance policy with you.',
+      'What day and time work best for you?',
+    ].join(' '),
+  },
+  follow_up_email: {
+    subject: 'Scheduling Your Life Insurance Review',
+    body: [
+      'Hi {first_name},',
+      '',
+      'This is {sender_name} with Allstate Financial Services.',
+      '',
+      'We\u2019d like to set up a time to review your life insurance policy with you. What day and time work best for you?',
+      '',
+      'You can also reach us at {phone}.',
+      '',
+      '',
+    ].join('\n'),
+  },
+} as const
+
 // ── Appointment type config ───────────────────────────────────────────────────
 //
 // Used in the confirmation / reminder email UI to fill {appointment_type}

@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { requireInternalAdmin } from '@/lib/stewardship/auth'
 import { resolveProducerForUser } from '@/lib/capabilities/resolve'
 import { clockLabel } from '@/lib/calendar/callback-precision'
+import { OUTCOME_MARKERS, REACHED_MARKER, buildUnusableMarker } from '@/lib/stewardship/outreach-attempts'
 import {
   LIVE_BLOCK_STATUSES,
   PROJECT_REVIEW_SOURCE,
@@ -30,8 +31,15 @@ import {
  *   { action: 'call_later', date, note? }
  *     They are reached but asked for another day. Held until that date.
  *
- *   { action: 'not_reached', note? }
- *     The call did not connect. Held for RETRY_DAYS, then due again.
+ *   { action: 'not_reached', note?, voicemail?, text?, email?, bad_number? }
+ *     The call did not connect. Like every outreach call, the attempt carries
+ *     the follow-up touches the caller completed (voicemail, text, email); each
+ *     is written as its own history row at the SAME instant as the call, so the
+ *     history shows one attempt with its touches. A bad number is written with
+ *     the same value-scoped marker the servicing call uses, so history reads
+ *     "Bad Number". (It does not yet send the customer to Contact Research; the
+ *     shared channel-usability read counts only servicing-onboarding rows.)
+ *     Held for RETRY_DAYS, then due again.
  *
  *   { action: 'declined', note? }
  *     They do not want an appointment. The request leaves the queue and the
@@ -43,6 +51,10 @@ import {
  */
 type Body = {
   action?: 'booked' | 'call_later' | 'not_reached' | 'declined'
+  voicemail?: boolean
+  text?: boolean
+  email?: boolean
+  bad_number?: boolean
   note?: string
   date?: string
   clock?: string
@@ -153,7 +165,9 @@ export async function POST(
       lead = `1035 review scheduling call: reached, asked to be called back on ${dayLabel(body.date)}`
     } else if (body.action === 'not_reached') {
       updates.schedule_next_attempt_on = agencyToday(RETRY_DAYS)
-      lead = '1035 review scheduling call: not reached'
+      lead = body.bad_number === true
+        ? '1035 review scheduling call: not reached, bad number'
+        : '1035 review scheduling call: not reached'
     } else if (body.action === 'declined') {
       updates.schedule_declined_at = now
       updates.schedule_next_attempt_on = null
@@ -184,13 +198,39 @@ export async function POST(
     .eq('id', user.id)
     .maybeSingle()
   const touchedBy = profile?.display_name ?? user.email?.split('@')[0] ?? null
-  const { error: touchErr } = await supabase.from('case_touches').insert({
-    customer_id: review.customer_id,
-    touch_type: 'call',
-    notes: note ? `${lead}. ${note}` : `${lead}.`,
-    touched_at: now,
-    touched_by: touchedBy,
-  })
+
+  // The call, plus (for a call that did not connect) each follow-up touch the
+  // caller completed, all at one instant so history groups them as one attempt.
+  // Markers follow the shared convention: [reached] for a connected call,
+  // [no-contact] for one that did not, a value-scoped unusable marker for a bad
+  // number. The employee's note sits between the sentence and the marker.
+  let callMarker = body.action === 'not_reached' ? OUTCOME_MARKERS.no_contact : REACHED_MARKER
+  if (body.action === 'not_reached' && body.bad_number === true) {
+    const { data: cust } = await supabase.from('customers').select('phone').eq('id', review.customer_id).maybeSingle()
+    callMarker = buildUnusableMarker('call', (cust as { phone: string | null } | null)?.phone ?? null)
+  }
+  const callText = note ? `${lead}. ${note}` : `${lead}.`
+  const rows: { customer_id: string; touch_type: string; notes: string | null; touched_at: string; touched_by: string | null }[] = [
+    { customer_id: review.customer_id, touch_type: 'call', notes: `${callText} ${callMarker}`, touched_at: now, touched_by: touchedBy },
+  ]
+  if (body.action === 'not_reached') {
+    // The touch rows carry no note of their own: the call row above says what the
+    // attempt was, and history groups the touches under it.
+    const touches: ('voicemail' | 'text' | 'email')[] = ['voicemail', 'text', 'email']
+    for (const t of touches) {
+      if (body[t] !== true) continue
+      // A phone touch cannot be completed on a bad number.
+      if (body.bad_number === true && t !== 'email') continue
+      rows.push({
+        customer_id: review.customer_id,
+        touch_type: t,
+        notes: null,
+        touched_at: now,
+        touched_by: touchedBy,
+      })
+    }
+  }
+  const { error: touchErr } = await supabase.from('case_touches').insert(rows)
   if (touchErr) {
     console.error('schedule-appointments touch insert failed:', touchErr)
     return Response.json(

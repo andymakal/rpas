@@ -33,8 +33,11 @@ export function describeScheduleCall(
   let summary: string
   let description: string | undefined
   if (sel.reach === 'not-reached') {
-    summary = `${request.purpose_label} scheduling call: not reached.`
-    description = 'They stay on the list and come back in 3 days.'
+    // The touches read exactly as the channel Legos phrase them
+    // ("Voicemail · Texted · Emailed"), so the preview matches what is recorded.
+    const touches = sel.notReachedFragments.join(' · ')
+    summary = `${request.purpose_label} scheduling call: ${sel.badNumber ? 'bad number' : 'not reached'}.`
+    description = [touches ? `${touches}.` : null, 'They come back to the list in 3 days.'].filter(Boolean).join(' ')
   } else if (!sel.outcome) {
     summary = `${request.purpose_label} scheduling call: reached ${first}.`
     description = 'Pick what they decided.'
