@@ -34,8 +34,8 @@ export function CopyField({
   size?: 'lg' | 'md'
   /** Where the "Copied" confirmation shows. 'button' (default): the Copy button
    * itself turns teal and reads "Copied". 'below': the button stays put and a
-   * narrow green "Copied" strip appears under the field (its space is reserved,
-   * so the controls below never shift). */
+   * narrow green "Copied" strip appears just under the field, overlaying the
+   * gap below it, so it adds no height and nothing beneath it moves. */
   copiedNotice?: 'button' | 'below'
   className?: string
 }) {
@@ -54,7 +54,7 @@ export function CopyField({
     timer.current = setTimeout(() => setCopied(false), 2000)
   }, [hasValue, text])
 
-  return (
+  const field = (
     <div className={`flex flex-wrap items-center gap-3 ${className ?? ''}`}>
       <div>
         <p className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-supporting">{label}</p>
@@ -76,16 +76,22 @@ export function CopyField({
       >
         {copied && copiedNotice === 'button' ? 'Copied' : 'Copy'}
       </WorkflowButton>
-      {copiedNotice === 'below' && (
-        <div className="basis-full h-8" aria-live="polite">
-          {copied && (
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-status-confirmed-border bg-status-confirmed-fill px-3 py-1 text-sm font-semibold text-status-confirmed-strong">
-              <Check className="size-4" aria-hidden />
-              Copied
-            </span>
-          )}
-        </div>
-      )}
+    </div>
+  )
+  if (copiedNotice !== 'below') return field
+  // The strip hangs just below the field's border, over the gap before the next
+  // block, so it takes no height of its own and nothing below it moves.
+  return (
+    <div className="relative pb-2">
+      {field}
+      <div className="absolute left-0 top-full -mt-1" aria-live="polite">
+        {copied && (
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-status-confirmed-border bg-status-confirmed-fill px-3 text-sm font-semibold leading-5 text-status-confirmed-strong">
+            <Check className="size-4" aria-hidden />
+            Copied
+          </span>
+        )}
+      </div>
     </div>
   )
 }
