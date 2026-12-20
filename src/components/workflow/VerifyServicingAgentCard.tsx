@@ -28,6 +28,7 @@ import { CallMentorCap } from './CallMentorCap'
 import { DoneSkipActions } from './DoneSkipActions'
 import { CopyField } from './CopyField'
 import { BinaryChoice } from './BinaryChoice'
+import { DecisionArea } from './DecisionArea'
 
 /** The how-to shown in the mentoring cap. */
 const MENTORING =
@@ -86,13 +87,9 @@ export function VerifyServicingAgentCard({
         label="Policy number"
         value={policyNumber}
         mono
-        copiedNotice="below"
-        copyButton="brand"
         className="rounded-xl border border-surface-border bg-surface-muted/40 p-4"
       />
-      {/* The decision area: a pale teal region (no extra border) groups the
-          question with its answers and the commit action. */}
-      <div className="space-y-4 rounded-xl bg-brand-subtle p-4">
+      <DecisionArea>
         <BinaryChoice
           question="Does Everlake show we are the servicing agent?"
           options={[
@@ -111,7 +108,7 @@ export function VerifyServicingAgentCard({
           onDone={() => { if (choice) onRecord(choice === 'yes') }}
           onSkip={onSkip}
         />
-      </div>
+      </DecisionArea>
       {errorText && <p className="text-sm text-status-missing-strong">{errorText}</p>}
     </ActionPanel>
   )

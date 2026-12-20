@@ -257,13 +257,19 @@ Rules that follow:
   than body text (`BinaryChoice` with `questionStyle="prompt"`). Information
   stays dark slate so a question reads as different from a fact.
 - Group the question, its answers, and the commit action on one pale teal region
-  (`bg-brand-subtle`, rounded, padded) with NO added border. Do not nest heavy
+  (the `DecisionArea` Lego, `bg-brand-subtle`, rounded, padded) with NO added border.
+  The question itself is the `QuestionPrompt` Lego. Do not nest heavy
   borders to show grouping; the tint is the grouping.
 - Answers stay neutral until one is selected; the selected answer and the enabled
   commit button turn bright teal. A disabled commit button is the pale teal
   treatment, never gray.
+- A copy button is just a copy button. Use the one `CopyField` Lego everywhere a
+  value can be copied (layout `field` for a prominent value, `inline` for compact
+  lists): teal-outlined Copy button, then a soft green "Copied" chip. Do not
+  write another copy control or call `navigator.clipboard` in a light-theme
+  screen.
 - Confirmation is soft green and appears without moving the controls below it
-  (`CopyField` with `copiedNotice="below"` hangs its strip over the gap).
+  (the `CopyField` chip hangs over the gap under the field).
 - Never use blue as a workflow accent (it belongs to the dark theme). Never use
   purple outside mentoring. Never add a second bright accent.
 - Selection and state are never color alone: pair with an icon or text, and keep

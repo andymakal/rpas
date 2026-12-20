@@ -5,7 +5,7 @@ import { isPermanentPolicyReviewTypeName } from '@/lib/projects/workflows'
 import { WorkflowPage, WorkflowPageHeader, WorkflowBackLink } from '@/components/workflow'
 import { ContactReviewClient } from '../ContactReviewClient'
 
-export const metadata: Metadata = { title: 'Contact Research' }
+export const metadata: Metadata = { title: 'Find Missing Contact Information' }
 
 export const dynamic = 'force-dynamic'
 
@@ -52,11 +52,11 @@ export default async function ProjectContactReviewPage({
   return (
     <WorkflowPage
       heading={
-        // "Contact Research" is the page title. The project scope is preserved
+        // "Find Missing Contact Information" is the page title (the same words My Work uses). The project scope is preserved
         // through the project id passed to the client below; it is deliberately
         // not shown in the heading.
         <WorkflowPageHeader
-          title="Contact Research"
+          title="Find Missing Contact Information"
           back={<WorkflowBackLink href="/my-work">Back to My Work</WorkflowBackLink>}
         />
       }

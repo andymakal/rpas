@@ -40,6 +40,11 @@ where exists (select 1 from proj);
 -- ===== RESET =====
 -- update service_policies set sa_status = 'unknown' where policy_number like 'DEMO-%';
 
+-- ===== CONTACT RESEARCH VARIETY (for the Find Missing Contact Information comparison) =====
+-- update customers set phone='2155550101', city='Philadelphia', state='PA' where last_name='Demo-Sample' and first_name='Maria';
+-- update customers set email='james.demo@example.com', city='Pittsburgh', state='PA' where last_name='Demo-Sample' and first_name='James';
+-- update customers set city='Erie', state='PA' where last_name='Demo-Sample' and first_name='Priya';
+
 -- ===== REMOVE =====
 -- delete from project_customers where project_id in (select id from projects where name = 'DEMO: Verify Servicing Agent');
 -- delete from service_policies where policy_number like 'DEMO-%';
