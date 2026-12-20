@@ -1,44 +1,44 @@
 'use client'
-
 /**
  * VerifyServicingAgentCard — the self-contained "verify servicing agent" Lego.
  *
- * One policy at a time: show the policy number with a Copy button, ask "Are we
- * the servicing agent?", and commit the answer. A host supplies the current
- * policy, the remaining-to-check count, and the save/skip intent handlers; the
- * card carries NO data fetching and NO knowledge of where the policies come
- * from, so it sits on any surface (a My Work verify screen, a project surface,
- * an inbound-call lookup) unchanged.
+ * One policy at a time: the count left, whose policy it is, the policy number
+ * with a Copy button, the question "Does Everlake show we are the servicing
+ * agent?", and Save and Next. A host supplies the current policy, the
+ * remaining-to-check count, and the save/skip intent handlers; the card carries
+ * NO data fetching and NO knowledge of where the policies come from, so it sits
+ * on any surface unchanged.
  *
- * It is pure COMPOSITION of smaller Legos — CopyField (the policy number + Copy),
- * BinaryChoice (the Yes/No toggle), CallMentorCap (the how-to), and
- * DoneSkipActions (commit / abandon) — so every piece of behavior lives in one
- * shared place and this card only wires them together and holds the pending
- * choice. The interaction guarantees come from those Legos: Yes/No only
- * SELECTS (toggle on/off, switchable), and only Done COMMITS (grayed until a
- * choice is made), so a stray click never records a wrong answer.
+ * It is pure COMPOSITION of smaller Legos: CallMentorCap (the how-to, opened on
+ * demand), CopyField (policy number + Copy), BinaryChoice (the answer toggle)
+ * and DoneSkipActions (commit / abandon). The interaction guarantees come from
+ * those Legos: the answers only SELECT (toggle on/off, switchable) and only
+ * Save and Next COMMITS (grayed until an answer is chosen), so a stray click
+ * never records a wrong answer.
  *
- * The count is stated as how many are LEFT to check (counting DOWN the
- * unverified); an empty remaining count is the finish line.
+ * Color follows the workflow visual rules: the question is deep teal (the app's
+ * voice), the customer and policy facts are dark slate (information), the Copy
+ * button is teal (the first action), and the question, answers and commit
+ * action sit together on a pale teal decision region.
  */
-
 import { useEffect, useState } from 'react'
 import { CircleCheck, CircleX } from 'lucide-react'
 import { ActionPanel } from './primitives'
-import { Divider } from './Divider'
 import { CallMentorCap } from './CallMentorCap'
 import { DoneSkipActions } from './DoneSkipActions'
 import { CopyField } from './CopyField'
 import { BinaryChoice } from './BinaryChoice'
 
-/** The how-to shown in the mentoring cap (shared by both layouts). */
-export const VERIFY_SERVICING_AGENT_MENTORING =
+/** The how-to shown in the mentoring cap. */
+const MENTORING =
   'Copy the policy number, search it in the Everlake Agent Portal Contract Look-Up, then record ' +
   'whether a contract was found. If a contract comes up we are the servicing agent; if Everlake ' +
   'can’t find it, we are not.'
 
 export function VerifyServicingAgentCard({
   policyNumber,
+  customerName,
+  carrier,
   remaining,
   busy = false,
   errorText = null,
@@ -47,6 +47,9 @@ export function VerifyServicingAgentCard({
 }: {
   /** The policy number to verify (shown large, with a Copy button). */
   policyNumber: string | null
+  /** Whose policy this is, shown above the policy number. */
+  customerName: string | null
+  carrier: string | null
   /** How many policies are still unverified (counts DOWN to zero). */
   remaining: number
   /** Whether a save is in flight (disables the controls). */
@@ -60,16 +63,11 @@ export function VerifyServicingAgentCard({
   onSkip: () => void
 }) {
   const [choice, setChoice] = useState<'yes' | 'no' | null>(null)
-
   // Clear the pending choice whenever the policy changes, so a selection never
   // carries from one policy to the next.
   useEffect(() => { setChoice(null) }, [policyNumber])
-
   return (
     <ActionPanel>
-      {/* Count DOWN (how many are still to check) beside the mentoring cap. The
-          page title already says "Verify Servicing Agent", so the card does not
-          repeat it. The how-to lives in the cap, opened on demand. */}
       <CallMentorCap
         heading={
           <>
@@ -78,38 +76,42 @@ export function VerifyServicingAgentCard({
           </>
         }
       >
-        {VERIFY_SERVICING_AGENT_MENTORING}
+        {MENTORING}
       </CallMentorCap>
-
+      <div>
+        <p className="text-xl font-semibold text-ink">{customerName ?? 'Customer name not on file'}</p>
+        {carrier && <p className="text-base font-medium text-ink-secondary">{carrier}</p>}
+      </div>
       <CopyField
         label="Policy number"
         value={policyNumber}
         mono
+        copiedNotice="below"
+        copyButton="brand"
         className="rounded-xl border border-surface-border bg-surface-muted/40 p-4"
       />
-
-      <Divider className="my-2" />
-
-      <BinaryChoice
-        question="Are we the servicing agent?"
-        options={[
-          { value: 'yes', label: 'Yes, we are', icon: CircleCheck },
-          { value: 'no', label: 'No, we are not', icon: CircleX },
-        ]}
-        value={choice}
-        onChange={setChoice}
-        disabled={busy}
-      />
-
-      {/* Done commits the selected answer (grayed until a choice is made); Skip
-          leaves it unresolved and moves on. */}
-      <DoneSkipActions
-        canComplete={choice !== null}
-        busy={busy}
-        onDone={() => { if (choice) onRecord(choice === 'yes') }}
-        onSkip={onSkip}
-      />
-
+      {/* The decision area: a pale teal region (no extra border) groups the
+          question with its answers and the commit action. */}
+      <div className="space-y-4 rounded-xl bg-brand-subtle p-4">
+        <BinaryChoice
+          question="Does Everlake show we are the servicing agent?"
+          options={[
+            { value: 'yes', label: 'Contract found: we are', icon: CircleCheck },
+            { value: 'no', label: 'Not found: we aren’t', icon: CircleX },
+          ]}
+          value={choice}
+          onChange={setChoice}
+          disabled={busy}
+          questionStyle="prompt"
+        />
+        <DoneSkipActions
+          canComplete={choice !== null}
+          busy={busy}
+          doneLabel="Save and Next"
+          onDone={() => { if (choice) onRecord(choice === 'yes') }}
+          onSkip={onSkip}
+        />
+      </div>
       {errorText && <p className="text-sm text-status-missing-strong">{errorText}</p>}
     </ActionPanel>
   )

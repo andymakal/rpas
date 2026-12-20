@@ -125,7 +125,6 @@ export { CopyField } from './CopyField'
 export { BinaryChoice, type BinaryOption } from './BinaryChoice'
 
 export { VerifyServicingAgentCard } from './VerifyServicingAgentCard'
-export { VerifyServicingAgentCardB } from './VerifyServicingAgentCardB'
 export { VersionToggle } from './VersionToggle'
 
 export { PolicyCard } from './PolicyCard'

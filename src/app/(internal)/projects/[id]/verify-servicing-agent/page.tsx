@@ -1,8 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { WorkflowPage, WorkflowPageHeader, WorkflowBackLink, VersionToggle } from '@/components/workflow'
-import { resolveScreenVersion, versionSwitchingEnabled } from '@/lib/screen-versions'
+import { WorkflowPage, WorkflowPageHeader, WorkflowBackLink } from '@/components/workflow'
 import { VerifyServicingAgentClient } from './VerifyServicingAgentClient'
 
 export const metadata: Metadata = { title: 'Verify Servicing Agent' }
@@ -24,13 +23,10 @@ export const dynamic = 'force-dynamic'
  */
 export default async function VerifyServicingAgentPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
   const { id } = await params
-  const version = resolveScreenVersion((await searchParams).v)
   const supabase = createAdminClient()
 
   const { data } = await supabase
@@ -53,11 +49,10 @@ export default async function VerifyServicingAgentPage({
         <WorkflowPageHeader
           title="Verify Servicing Agent"
           back={<WorkflowBackLink href="/my-work">Back to My Work</WorkflowBackLink>}
-          actions={versionSwitchingEnabled() ? <VersionToggle current={version} /> : undefined}
         />
       }
     >
-      <VerifyServicingAgentClient projectId={id} version={version} />
+      <VerifyServicingAgentClient projectId={id} />
     </WorkflowPage>
   )
 }

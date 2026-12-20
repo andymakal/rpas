@@ -22,13 +22,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  WorkflowButton,
-  VerifyServicingAgentCard,
-  VerifyServicingAgentCardB,
-  StatusPanel,
-} from '@/components/workflow'
-import type { ScreenVersion } from '@/lib/screen-versions'
+import { WorkflowButton, VerifyServicingAgentCard, StatusPanel } from '@/components/workflow'
 
 type Policy = {
   id: string
@@ -38,14 +32,7 @@ type Policy = {
   carrier: string | null
 }
 
-export function VerifyServicingAgentClient({
-  projectId,
-  version = 'a',
-}: {
-  projectId: string
-  /** Which layout to render (see @/lib/screen-versions). Data and saves are identical. */
-  version?: ScreenVersion
-}) {
+export function VerifyServicingAgentClient({ projectId }: { projectId: string }) {
   const [policies, setPolicies] = useState<Policy[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -159,20 +146,11 @@ export function VerifyServicingAgentClient({
         <StatusPanel tone="done" title="All policies verified.">
           Every policy in this project has been checked.
         </StatusPanel>
-      ) : current && version === 'b' ? (
-        <VerifyServicingAgentCardB
-          policyNumber={current.policy_number}
-          customerName={current.customer_name}
-          carrier={current.carrier}
-          remaining={remaining}
-          busy={busy}
-          errorText={saveError}
-          onRecord={(isSA) => void record(isSA)}
-          onSkip={skip}
-        />
       ) : current ? (
         <VerifyServicingAgentCard
           policyNumber={current.policy_number}
+          customerName={current.customer_name}
+          carrier={current.carrier}
           remaining={remaining}
           busy={busy}
           errorText={saveError}
