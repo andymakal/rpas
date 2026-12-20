@@ -1966,7 +1966,7 @@ export async function getMyWork(options: MyWorkOptions): Promise<MyWorkState> {
       }
       a.sources.push({
         kind: 'stewardship',
-        label: 'Quotes to follow up',
+        label: 'Quotes to follow up on',
         count: counts.total,
         route: '/quote-follow-up',
         projectId: null,

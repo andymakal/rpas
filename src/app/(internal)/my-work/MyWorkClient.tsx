@@ -605,7 +605,7 @@ function QuoteFollowUpCard({ activity, count }: { activity: ActivityGroup; count
     <PriorityCard
       tone="attention"
       icon={Phone}
-      label="Follow up on quotes"
+      label="Quotes to follow up on"
       count={count}
       steer={steer}
       route={primaryRoute(activity) ?? '/quote-follow-up'}
@@ -633,7 +633,7 @@ function ScheduleAppointmentsCard({
     <PriorityCard
       tone={due > 0 ? 'attention' : 'focus'}
       icon={CalendarClock}
-      label="Schedule appointments"
+      label="Appointments to schedule"
       count={due}
       steer={steer}
       route={primaryRoute(activity) ?? '/schedule-appointments'}
@@ -722,10 +722,16 @@ function CommitmentsSummary({
           <CalendarClock className="size-4" />
         </span>
         <p className={cn('text-2xl font-semibold leading-tight tracking-tight', active ? t.label : 'text-ink')}>
-          {active
-            ? `${dueTotal} promised callback${dueTotal === 1 ? '' : 's'} due`
-            : 'No promised callbacks due'}
+          Promised callbacks due
         </p>
+        <span
+          className={cn(
+            'rounded-full px-2.5 py-0.5 text-sm font-bold tabular-nums',
+            active ? t.chip : 'bg-surface-muted text-ink-supporting',
+          )}
+        >
+          {dueTotal}
+        </span>
       </div>
 
       {active && (
@@ -799,8 +805,11 @@ function AppointmentsCard({ appointments }: { appointments: MyWorkAppointment[] 
           <CalendarClock className="size-4" />
         </span>
         <p className={cn('text-2xl font-semibold leading-tight tracking-tight', t.label)}>
-          {appointments.length} appointment{appointments.length === 1 ? '' : 's'}
+          Appointments
         </p>
+        <span className={cn('rounded-full px-2.5 py-0.5 text-sm font-bold tabular-nums', t.chip)}>
+          {appointments.length}
+        </span>
       </div>
       <ul className="mt-2.5 space-y-2 pl-10">
         {appointments.map((ap) => (
