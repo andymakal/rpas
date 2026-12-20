@@ -47,7 +47,8 @@ export function BinaryChoice<T extends string>({
   onChange: (next: T | null) => void
   disabled?: boolean
   /** How the question reads. 'label' (default): small uppercase label. 'prompt':
-   * larger, dark, semibold sentence case, for when the question IS the decision. */
+   * larger, deep-teal (the app's voice), semibold sentence case, for when the
+   * question IS the decision. */
   questionStyle?: 'label' | 'prompt'
 }) {
   const [a, b] = options
@@ -55,7 +56,7 @@ export function BinaryChoice<T extends string>({
     <div className="space-y-2">
       {question && (
         questionStyle === 'prompt' ? (
-          <p className="text-lg font-semibold text-ink">{question}</p>
+          <p className="text-lg font-semibold text-ink-heading">{question}</p>
         ) : (
           <p className="text-sm font-semibold uppercase tracking-wide text-ink-supporting">{question}</p>
         )

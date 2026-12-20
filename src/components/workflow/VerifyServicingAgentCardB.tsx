@@ -67,24 +67,28 @@ export function VerifyServicingAgentCardB({
         copyButton="brand"
         className="rounded-xl border border-surface-border bg-surface-muted/40 p-4"
       />
-      <BinaryChoice
-        question="Does Everlake show we are the servicing agent?"
-        options={[
-          { value: 'yes', label: 'Contract found: we are', icon: CircleCheck },
-          { value: 'no', label: 'Not found: we aren’t', icon: CircleX },
-        ]}
-        value={choice}
-        onChange={setChoice}
-        disabled={busy}
-        questionStyle="prompt"
-      />
-      <DoneSkipActions
-        canComplete={choice !== null}
-        busy={busy}
-        doneLabel="Save and Next"
-        onDone={() => { if (choice) onRecord(choice === 'yes') }}
-        onSkip={onSkip}
-      />
+      {/* The decision area: a pale teal region (no extra border) groups the question
+          with its answers and the commit action. */}
+      <div className="space-y-4 rounded-xl bg-brand-subtle p-4">
+        <BinaryChoice
+          question="Does Everlake show we are the servicing agent?"
+          options={[
+            { value: 'yes', label: 'Contract found: we are', icon: CircleCheck },
+            { value: 'no', label: 'Not found: we aren’t', icon: CircleX },
+          ]}
+          value={choice}
+          onChange={setChoice}
+          disabled={busy}
+          questionStyle="prompt"
+        />
+        <DoneSkipActions
+          canComplete={choice !== null}
+          busy={busy}
+          doneLabel="Save and Next"
+          onDone={() => { if (choice) onRecord(choice === 'yes') }}
+          onSkip={onSkip}
+        />
+      </div>
       {errorText && <p className="text-sm text-status-missing-strong">{errorText}</p>}
     </ActionPanel>
   )
