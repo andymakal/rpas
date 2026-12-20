@@ -15,6 +15,7 @@ import { ActionPanel } from './primitives'
 import { CallMentorCap } from './CallMentorCap'
 import { DoneSkipActions } from './DoneSkipActions'
 import { QuestionPrompt } from './QuestionPrompt'
+import { DecisionArea } from './DecisionArea'
 
 const MENTORING =
   'Search for the customer, then type what you find into the contact card; each value saves as ' +
@@ -79,8 +80,7 @@ export function ContactResearchActionPanelB({
           {errorText}
         </p>
       )}
-      {/* The decision area: a pale teal region groups the question with its actions. */}
-      <div className="space-y-4 rounded-xl bg-brand-subtle p-4">
+      <DecisionArea>
         <QuestionPrompt>Finished researching?</QuestionPrompt>
         <DoneSkipActions
           canComplete
@@ -89,7 +89,7 @@ export function ContactResearchActionPanelB({
           onDone={onDone}
           onSkip={onSkip}
         />
-      </div>
+      </DecisionArea>
     </ActionPanel>
   )
 }

@@ -127,6 +127,7 @@ export { BinaryChoice, type BinaryOption } from './BinaryChoice'
 export { VerifyServicingAgentCard } from './VerifyServicingAgentCard'
 export { VersionToggle } from './VersionToggle'
 export { QuestionPrompt } from './QuestionPrompt'
+export { DecisionArea } from './DecisionArea'
 export { ContactResearchActionPanelB } from './ContactResearchActionPanelB'
 
 export { PolicyCard } from './PolicyCard'

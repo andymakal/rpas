@@ -257,7 +257,8 @@ Rules that follow:
   than body text (`BinaryChoice` with `questionStyle="prompt"`). Information
   stays dark slate so a question reads as different from a fact.
 - Group the question, its answers, and the commit action on one pale teal region
-  (`bg-brand-subtle`, rounded, padded) with NO added border. Do not nest heavy
+  (the `DecisionArea` Lego, `bg-brand-subtle`, rounded, padded) with NO added border.
+  The question itself is the `QuestionPrompt` Lego. Do not nest heavy
   borders to show grouping; the tint is the grouping.
 - Answers stay neutral until one is selected; the selected answer and the enabled
   commit button turn bright teal. A disabled commit button is the pale teal
