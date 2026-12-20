@@ -87,6 +87,7 @@ export function EmailAttempt({
       {available ? (
         <>
           {/* Call screens show the customer's email on the contact card, so only copies are listed here. */}
+          <PreparedEmailButton email={email} label="Open prepared follow-up email" disabled={disabled} copiesOnly />
           <ChannelYesNo
             question="Did you send the follow-up email?"
             value={draft.sent}
