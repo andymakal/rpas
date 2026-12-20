@@ -40,7 +40,7 @@ import {
   CustomerContactCard, type CustomerContact,
   CustomerHistoryCard, NextHistoryEntry,
   QueueEmptyState, OperationalTag, ContactSearch, DoneSkipActions,
-  ContactResearchActionPanelB,
+  ContactResearchActionPanelB, SearchSelect, type SearchSelectOption,
 } from '@/components/workflow'
 import type { ScreenVersion } from '@/lib/screen-versions'
 import {
@@ -174,6 +174,9 @@ export function ContactReviewClient({
   // design: the requirement is "not during the current review session", and the
   // durable truth is simply whether the customer still lacks contact info.
   const [handled, setHandled] = useState<Set<string>>(new Set())
+  // Customers whose research the worker FINISHED this session (Researched, Next).
+  // They are left out of the Pick a customer list; skipped customers stay in it.
+  const [finished, setFinished] = useState<Set<string>>(new Set())
 
   // Temporary reservation coordination: opening and Next Customer / Nothing
   // Usable & Next ask the server for the next AVAILABLE customer, so two employees
@@ -351,6 +354,7 @@ export function ContactReviewClient({
         const next = fresh.filter(r => !r.researched_unsuccessfully
           && (r.status === 'needs_research' || r.status === 'no_usable_contact'))
         setHandled(new Set())
+        setFinished(new Set())
         if (next.length === 0) { setOpenId(null); setShowingList(true); return }
         void reserveNext(next.map(r => r.customer_id)).then(r => {
           if (r) setOpenId(r)
@@ -359,6 +363,41 @@ export function ContactReviewClient({
       })
     })
   }, [workQueue, handled, release, reserveNext, reload])
+
+  // Pick a customer (Version B): every customer still needing research, A to Z
+  // by last name, so the worker can go straight to a specific person instead of
+  // taking them in order. Skipped customers stay pickable; ones finished this
+  // session do not. Each option shows what is still missing.
+  const pickOptions = useMemo<SearchSelectOption[]>(() => {
+    return rows
+      .filter(r => !r.researched_unsuccessfully && !finished.has(r.customer_id))
+      .map(r => ({
+        value: r.customer_id,
+        label: [(r.last_name ?? '').trim(), (r.first_name ?? '').trim()].filter(Boolean).join(', ') || displayName(r),
+        detail: [
+          !r.has_email && 'email',
+          !r.has_phone && 'phone',
+          !usableAddress(r) && 'address',
+        ].filter(Boolean).join(', ') || undefined,
+        sortKey: [(r.last_name ?? '').trim(), (r.first_name ?? '').trim()].join(' ').toLowerCase(),
+      }))
+      .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
+      .map(({ sortKey: _sortKey, ...option }) => option)
+  }, [rows, finished])
+
+  // Open the customer the worker picked. Releases the one held now so a teammate
+  // is not blocked by it, takes the new one, and puts the person back in play if
+  // they were skipped earlier this session.
+  const pickCustomer = useCallback((customerId: string) => {
+    if (customerId === openId) return
+    setHandled(prev => {
+      if (!prev.has(customerId)) return prev
+      const next = new Set(prev)
+      next.delete(customerId)
+      return next
+    })
+    void release().then(() => openWithReservation(customerId))
+  }, [openId, release, openWithReservation])
 
   // Hold the spinner until the direct-open decision has run on a fresh landing
   // (no deep-link, not yet showing the list), so the intermediate list never
@@ -392,6 +431,8 @@ export function ContactReviewClient({
         customer={openCustomer}
         version={version}
         remaining={isReopened ? undefined : workQueue.length}
+        pickOptions={pickOptions}
+        onPick={pickCustomer}
         onContactChange={(updated) => {
           // The shared card persisted a contact change for this customer. Fold
           // the authoritative record back into the local rows so the list and
@@ -432,6 +473,7 @@ export function ContactReviewClient({
             : prev)
         }}
         onDoneNext={() => {
+          setFinished(prev => new Set(prev).add(openCustomer.customer_id))
           // Done & Next: research is complete for this customer. The card has
           // already written any found values straight to the customer record;
           // the task component additionally records unsuccessful research for
@@ -487,13 +529,16 @@ export function ContactReviewClient({
 // ─────────────────────────────────────────────────────────────────────────────
 
 function ContactReviewTask({
-  projectId, customer, version, remaining, onDoneNext, onSkipped, onContactChange,
+  projectId, customer, version, remaining, pickOptions, onPick, onDoneNext, onSkipped, onContactChange,
 }: {
   projectId: string
   customer: ContactReviewCustomer
   version: ScreenVersion
   /** Customers still to research (this one included); undefined for a deliberate reopen. */
   remaining?: number
+  /** Version B's Pick a customer list, and what to do when one is picked. */
+  pickOptions: SearchSelectOption[]
+  onPick: (customerId: string) => void
   /** Done & Next — research is complete; the session advances. Called AFTER any
    * unsuccessful research for still-missing fields has been recorded durably. */
   onDoneNext: () => void
@@ -606,6 +651,19 @@ function ContactReviewTask({
           <ContactResearchActionPanelB
             missing={missingList}
             remaining={remaining}
+            picker={
+              <SearchSelect
+                id="cr-pick"
+                label="Pick a customer"
+                options={pickOptions}
+                value={customer.customer_id}
+                onSelect={onPick}
+                placeholder={`Search or pick from ${pickOptions.length} ${pickOptions.length === 1 ? 'customer' : 'customers'}`}
+                searchPlaceholder="Name"
+                emptyText="No customer matches."
+                disabled={busy || cardPending}
+              />
+            }
             notice={
               customer.status === 'no_usable_contact' && customer.researched_unsuccessfully ? (
                 <OperationalTag tone="exception">

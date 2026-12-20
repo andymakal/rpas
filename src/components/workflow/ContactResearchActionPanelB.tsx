@@ -30,6 +30,7 @@ function list(items: string[]): string {
 export function ContactResearchActionPanelB({
   missing,
   remaining,
+  picker,
   notice,
   children,
   errorText = null,
@@ -44,6 +45,8 @@ export function ContactResearchActionPanelB({
   /** How many customers are still to research, this one included. Omit when the
    * open customer is not part of the routine list (a deliberate reopen). */
   remaining?: number
+  /** A Pick a customer control, shown under the count and above the search sources. */
+  picker?: ReactNode
   /** An exception note shown under the direction (e.g. earlier research found nothing). */
   notice?: ReactNode
   /** The search sources. */
@@ -68,6 +71,7 @@ export function ContactResearchActionPanelB({
           </p>
         )}
       </div>
+      {picker}
       {notice}
       {children}
       {errorText && (
