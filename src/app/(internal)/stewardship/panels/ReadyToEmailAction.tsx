@@ -9,13 +9,12 @@
 
 import { Check } from 'lucide-react'
 import { ActionPanel, NextNote, OperationalTag } from '@/components/workflow'
-import type { ScreenVersion } from '@/lib/screen-versions'
 import type { Detail, Holding } from '../types'
 import { ServicingFormDelivery } from './ServicingFormDelivery'
 
 export function ReadyToEmailAction({
   detail, request, name, busy, noteBox, act, hasNextInActivity = false, onSkip,
-  version = 'a', introHeader = null, historyNote = '',
+  introHeader = null, historyNote = '',
 }: {
   detail: Detail
   request: Holding[]
@@ -30,11 +29,8 @@ export function ReadyToEmailAction({
    * flow). Only the introductory-EMAIL path offers it; the reached-by-phone
    * authorization branch below never does. */
   onSkip?: () => void
-  /** Which layout the introductory-email send uses (see @/lib/screen-versions).
-   * Behavior is identical; 'b' is the calm layout. */
-  version?: ScreenVersion
-  /** Version B only: the direction, mentoring cap, count, and customer picker the
-   * host (Send Introductory Emails) builds, shown at the top of the panel. */
+  /** The count, mentoring cap, and customer picker the host (Send Introductory
+   * Emails) builds, shown at the top of the panel. */
   introHeader?: React.ReactNode
   /** The optional history note typed in the history column. It is saved WITH the
    * send, on the same history entry. */
@@ -86,17 +82,15 @@ export function ReadyToEmailAction({
   // confirm records the completed send in history, preserves the existing
   // follow-up scheduling, removes this customer from the activity, and opens the
   // next customer automatically.
-  const heading = `Send an introductory email to ${name}.`
-  // "— Next customer" only when another customer remains to advance to;
-  // otherwise it is simply the completion confirmation.
-  const nextSuffix = hasNextInActivity ? ' \u2014 Next customer' : ''
-  const calm = version === 'b'
+  // The page title already says what the work is, and the contact card names the
+  // customer, so the panel carries no heading of its own.
+  void hasNextInActivity
   return (
-    <ActionPanel heading={calm ? undefined : heading}>
-      {calm && introHeader}
+    <ActionPanel>
+      {introHeader}
       {noteBox}
       <ServicingFormDelivery
-        layout={calm ? 'calm' : 'classic'}
+        layout="calm"
         detail={detail}
         request={request}
         name={name}
@@ -106,7 +100,7 @@ export function ReadyToEmailAction({
         // channel to email and hide the delivery chooser. The confirm still
         // records the send and advances to the next customer.
         emailOnly
-        confirmLabelFor={() => `Form attached and email sent${nextSuffix}`}
+        confirmLabelFor={() => 'Yes, next'}
         onConfirm={() => act(
           { type: 'email-sent', note: historyNote.trim() || undefined },
           'Introductory email recorded.',

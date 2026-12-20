@@ -28,7 +28,6 @@ import { Loader2, Mail } from 'lucide-react'
 import {
   WorkCompleteState, SearchSelect, WorkPanelHeader, type SearchSelectOption,
 } from '@/components/workflow'
-import type { ScreenVersion } from '@/lib/screen-versions'
 import { useWorkReservation } from '@/lib/reservations/useWorkReservation'
 import { reserveNextDirectCandidate, type DirectReserveResult } from '@/lib/reservations/reserveNextDirectCandidate'
 import { StewardshipTask } from '../StewardshipClient'
@@ -53,22 +52,6 @@ function fullName(c: PopulationCustomer): string {
   return `${c.first_name ?? ''} ${c.last_name ?? ''}`.trim() || 'this customer'
 }
 
-/**
- * The single live count shown beneath the page title: how many eligible
- * customers still need an introductory email. It is derived from the same
- * eligible-work population the screen already holds, so it updates in step with
- * processing — a send removes a customer and lowers it; a skip leaves it
- * unchanged. Pluralized naturally.
- */
-function EligibleCount({ count }: { count: number }) {
-  return (
-    <p className="text-lg text-ink-secondary" aria-live="polite">
-      <span className="font-semibold text-ink">{count}</span>{' '}
-      {count === 1 ? 'customer still needs' : 'customers still need'} introductory emails
-    </p>
-  )
-}
-
 /** The how-to behind the mentoring cap (Version B's panel header). */
 const MENTORING =
   'Click Generate form and open email. The filled form downloads and Outlook opens with the ' +
@@ -78,10 +61,7 @@ const MENTORING =
 export function IntroductoryEmailsClient({
   projectId = null,
   actorTimeZone = null,
-  version = 'a',
 }: {
-  /** Which layout to render (see @/lib/screen-versions). Data and sends are identical. */
-  version?: ScreenVersion
   /** When set, the session is scoped to this project's introductory-email
    * population (carried to the server fetch exactly as the board does). */
   projectId?: string | null
@@ -377,13 +357,10 @@ export function IntroductoryEmailsClient({
             and drops the count; skipping leaves the count unchanged because the
             skipped customer still needs the email. It refreshes from the same
             eligible-work data as customers are processed. */}
-        {version === 'a' && <EligibleCount count={remaining.length} />}
         <StewardshipTask
           key={openId}
           itemId={openId}
-          version={version}
           introHeader={
-            version === 'b' ? (
               <>
                 <WorkPanelHeader
                   mentoring={MENTORING}
@@ -406,7 +383,6 @@ export function IntroductoryEmailsClient({
                 />
                 {pickNote && <p className="text-sm text-ink-secondary">{pickNote}</p>}
               </>
-            ) : null
           }          // Chromeless: the page already supplies WorkflowPage + the "Back to My
           // Work" link, so the task must NOT render its own "All queues" header.
           hideBackHeader

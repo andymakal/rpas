@@ -39,7 +39,6 @@ import {
   type InteractionSelection,
 } from '@/lib/stewardship/customer-history'
 import { isCallbackDue } from '@/lib/daily-direction/business-calendar'
-import type { ScreenVersion } from '@/lib/screen-versions'
 import type { AgencyOption } from './page'
 import {
   type BoardItem, type Holding, type Detail,
@@ -912,14 +911,10 @@ function ProjectOnboardingNote({ project }: { project: { id: string; name: strin
 export function StewardshipTask({
   itemId, onBack, hasNextInActivity = false, onAdvanceToNext, onSkip, onComplete, hideBackHeader = false, forceCall = false,
   forceServicingAccess = false, forceCustomerInteraction = false, forceUnableToCall = false,
-  version = 'a', introHeader = null,
+  introHeader = null,
 }: {
-  /** Which layout the Send Introductory Emails screen uses (see
-   * @/lib/screen-versions). Only that screen's task reads it; every other
-   * stewardship caller leaves it at 'a'. Behavior is identical either way. */
-  version?: ScreenVersion
-  /** Version B of Send Introductory Emails: the direction, mentoring cap, count
-   * and customer picker built by the screen, shown at the top of the left panel. */
+  /** Send Introductory Emails: the count, mentoring cap and customer picker built
+   * by the screen, shown at the top of the left panel. */
   introHeader?: React.ReactNode
   itemId: string
   onBack: () => void
@@ -1148,7 +1143,7 @@ export function StewardshipTask({
         // Panel, so give the work column the weight (46/27/27); the customer
         // context and history each take a narrower track. Other working screens
         // keep equal thirds.
-        columns={(forceCall || unableToCallWithPhone) ? 'wide-work' : (introEmail && version === 'b') ? 'work-lead' : 'even'}
+        columns={(forceCall || unableToCallWithPhone) ? 'wide-work' : introEmail ? 'work-lead' : 'even'}
         header={hideBackHeader ? null : <SlimTaskHeader onBack={onBack} backLabel="All queues" />}
         action={
           forceServicingAccess ? (
@@ -1172,7 +1167,6 @@ export function StewardshipTask({
               onSkip={onSkip}
               onCallSelectionChange={reportCallSelection}
               callNote={callNote}
-              version={version}
               introHeader={introHeader}
             />
           )
@@ -1635,10 +1629,9 @@ function StewardshipCustomerContact({
 function TaskAction({
   detail, request, busy, note, act, hasNextInActivity = false, forceCall = false,
   forceUnableToCall = false,
-  onSkip, onCallSelectionChange, callNote = '', version = 'a', introHeader = null,
+  onSkip, onCallSelectionChange, callNote = '', introHeader = null,
 }: {
-  /** Send Introductory Emails layout (see StewardshipTask). */
-  version?: ScreenVersion
+  /** Send Introductory Emails header (see StewardshipTask). */
   introHeader?: React.ReactNode
   detail: Detail
   request: Holding[]
@@ -1721,7 +1714,7 @@ function TaskAction({
           <ReadyToEmailAction
             detail={detail} request={request} name={name} busy={busy} noteBox={noteBox} act={act}
             hasNextInActivity={hasNextInActivity} onSkip={onSkip}
-            version={version} introHeader={introHeader} historyNote={callNote}
+            introHeader={introHeader} historyNote={callNote}
           />
         )
       case 'ready-to-call':
