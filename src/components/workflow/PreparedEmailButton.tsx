@@ -18,13 +18,25 @@ import { WorkflowButton } from './primitives'
 import { openPreparedEmail, type PreparedEmail } from '@/lib/email/prepared-email'
 
 /** "To: x · Copy: y, z", so the employee sees who it goes to before it opens. */
-export function EmailRecipients({ email }: { email: PreparedEmail }) {
+export function EmailRecipients({
+  email,
+  copiesOnly = false,
+}: {
+  email: PreparedEmail
+  /** Show only the Copy line (the LSP and agency addresses), for screens whose
+   * contact card already shows the customer's email. Renders nothing when there
+   * are no copies. */
+  copiesOnly?: boolean
+}) {
+  if (copiesOnly && email.cc.length === 0) return null
   return (
     <div className="space-y-0.5 text-sm">
-      <p className="text-ink-secondary">
-        <span className="font-semibold text-ink-supporting">To: </span>
-        {email.to ? <span className="text-ink">{email.to}</span> : <span className="italic text-ink-muted">No email on file</span>}
-      </p>
+      {!copiesOnly && (
+        <p className="text-ink-secondary">
+          <span className="font-semibold text-ink-supporting">To: </span>
+          {email.to ? <span className="text-ink">{email.to}</span> : <span className="italic text-ink-muted">No email on file</span>}
+        </p>
+      )}
       {email.cc.length > 0 && (
         <p className="text-ink-secondary">
           <span className="font-semibold text-ink-supporting">Copy: </span>

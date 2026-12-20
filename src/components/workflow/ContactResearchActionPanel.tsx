@@ -12,10 +12,11 @@
  */
 import type { ReactNode } from 'react'
 import { ActionPanel } from './primitives'
-import { CallMentorCap } from './CallMentorCap'
+import { WorkPanelHeader } from './WorkPanelHeader'
 import { DoneSkipActions } from './DoneSkipActions'
 import { QuestionPrompt } from './QuestionPrompt'
 import { DecisionArea } from './DecisionArea'
+import { RemainingCount } from './RemainingCount'
 
 const MENTORING =
   'Search for the customer, then type what you find into the contact card; each value saves as ' +
@@ -61,17 +62,15 @@ export function ContactResearchActionPanel({
     missing.length > 0 ? `Find ${list(missing)}` : 'Contact information is complete'
   return (
     <ActionPanel>
-      <div className="space-y-1">
-        <CallMentorCap heading={<span className="text-xl text-ink-heading">{heading}</span>}>
-          {MENTORING}
-        </CallMentorCap>
-        {remaining != null && (
-          <p className="text-sm font-medium text-ink-secondary">
-            <span className="tabular-nums font-semibold text-ink">{remaining}</span>{' '}
-            {remaining === 1 ? 'customer' : 'customers'} left to research
-          </p>
-        )}
-      </div>
+      <WorkPanelHeader
+        direction={heading}
+        mentoring={MENTORING}
+        count={
+          remaining != null ? (
+            <RemainingCount count={remaining} one="customer left to research" many="customers left to research" />
+          ) : null
+        }
+      />
       {picker}
       {notice}
       {children}

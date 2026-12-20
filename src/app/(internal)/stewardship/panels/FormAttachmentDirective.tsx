@@ -14,13 +14,43 @@ import type { Holding } from '../types'
 export function FormAttachmentDirective({
   request,
   formName = 'servicing-agent authorization form',
+  compact = false,
 }: {
   request: Holding[]
   /** The name of the form being attached, so this directive serves any form the
    * delivery unit sends (e.g. "beneficiary change form"), not only the
    * servicing-agent authorization. Defaults to the servicing-agent form. */
   formName?: string
+  /** A shorter version for screens that explain the how-to in the mentoring cap:
+   * the one instruction, the one consequence, and what the form covers, with no
+   * paragraph repeated for every customer. */
+  compact?: boolean
 }) {
+  if (compact) {
+    return (
+      <div className="space-y-1.5 rounded-xl border-2 border-amber-400 bg-amber-50 p-3.5">
+        <p className="flex items-start gap-2 text-base font-bold leading-snug text-amber-900">
+          <PenLine className="mt-0.5 size-5 shrink-0" aria-hidden />
+          Attach the {formName} in Outlook, then send.
+        </p>
+        <p className="text-sm leading-relaxed text-amber-900">
+          It is not attached automatically. Do not send without it.
+        </p>
+        {request.length > 0 && (
+          <p className="text-sm text-amber-900">
+            One form covers{' '}
+            {request.map((h, i) => (
+              <span key={h.id}>
+                {i > 0 && ', '}
+                <span className="font-mono font-semibold">{h.policy_number}</span>
+                {h.product_type ? <span className="text-amber-800"> ({h.product_type})</span> : null}
+              </span>
+            ))}
+          </p>
+        )}
+      </div>
+    )
+  }
   return (
     <div className="space-y-2 rounded-xl border-2 border-amber-400 bg-amber-50 p-3.5">
       <p className="flex items-start gap-2 text-base font-bold leading-snug text-amber-900">

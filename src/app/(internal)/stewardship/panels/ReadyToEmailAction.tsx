@@ -14,6 +14,7 @@ import { ServicingFormDelivery } from './ServicingFormDelivery'
 
 export function ReadyToEmailAction({
   detail, request, name, busy, noteBox, act, hasNextInActivity = false, onSkip,
+  introHeader = null, historyNote = '',
 }: {
   detail: Detail
   request: Holding[]
@@ -28,6 +29,12 @@ export function ReadyToEmailAction({
    * flow). Only the introductory-EMAIL path offers it; the reached-by-phone
    * authorization branch below never does. */
   onSkip?: () => void
+  /** The count, mentoring cap, and customer picker the host (Send Introductory
+   * Emails) builds, shown at the top of the panel. */
+  introHeader?: React.ReactNode
+  /** The optional history note typed in the history column. It is saved WITH the
+   * send, on the same history entry. */
+  historyNote?: string
 }) {
   // If the worker has already CALLED and REACHED this customer (recorded as an
   // attempt from the context panel), the right next step is to send the
@@ -75,14 +82,15 @@ export function ReadyToEmailAction({
   // confirm records the completed send in history, preserves the existing
   // follow-up scheduling, removes this customer from the activity, and opens the
   // next customer automatically.
-  const heading = `Send an introductory email to ${name}.`
-  // "— Next customer" only when another customer remains to advance to;
-  // otherwise it is simply the completion confirmation.
-  const nextSuffix = hasNextInActivity ? ' \u2014 Next customer' : ''
+  // The page title already says what the work is, and the contact card names the
+  // customer, so the panel carries no heading of its own.
+  void hasNextInActivity
   return (
-    <ActionPanel heading={heading}>
+    <ActionPanel>
+      {introHeader}
       {noteBox}
       <ServicingFormDelivery
+        layout="calm"
         detail={detail}
         request={request}
         name={name}
@@ -92,9 +100,9 @@ export function ReadyToEmailAction({
         // channel to email and hide the delivery chooser. The confirm still
         // records the send and advances to the next customer.
         emailOnly
-        confirmLabelFor={() => `Form attached and email sent${nextSuffix}`}
+        confirmLabelFor={() => 'Yes, next'}
         onConfirm={() => act(
-          { type: 'email-sent' },
+          { type: 'email-sent', note: historyNote.trim() || undefined },
           'Introductory email recorded.',
           { advanceToNext: true },
         )}

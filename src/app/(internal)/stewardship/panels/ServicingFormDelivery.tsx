@@ -27,7 +27,9 @@
 
 import { type ReactNode, useEffect, useState } from 'react'
 import { Check, CircleAlert, ExternalLink, FileText, FileCheck, SkipForward } from 'lucide-react'
-import { WorkflowButton, CallMentorCap, EmailRecipients } from '@/components/workflow'
+import {
+  WorkflowButton, CallMentorCap, EmailRecipients, DecisionArea, QuestionPrompt, DoneSkipActions,
+} from '@/components/workflow'
 import { customerEmail, openPreparedEmail } from '@/lib/email/prepared-email'
 import type { Detail, Holding } from '../types'
 import {
@@ -40,7 +42,7 @@ export function ServicingFormDelivery({
   heading, coaching, directiveFormName = 'servicing-agent authorization form',
   detail, request, name, busy, act, confirmLabelFor, onConfirm,
   onAlreadyHeldChange, onMethodChange, onGeneratedChange,
-  emailOnly = false, onSkip,
+  emailOnly = false, onSkip, layout = 'classic',
 }: {
   /** The unit's heading, rendered with the graduation-cap coaching beside it.
    * Caller-supplied so the same unit titles any form it sends. Omit to render no
@@ -92,6 +94,11 @@ export function ServicingFormDelivery({
    * sequence. It is always enabled (not gated on form generation), since
    * skipping is explicitly the "do nothing with this one yet" path. */
   onSkip?: () => void
+  /** 'classic' (default) is the original arrangement. 'calm' is the Version B
+   * arrangement for Send Introductory Emails, built on the workflow color
+   * vocabulary: recipients, one primary action, a short attach directive, and a
+   * pale teal decision area (Yes, next / Skip for now). Same behavior either way. */
+  layout?: 'classic' | 'calm'
 }) {
   const [preparing, setPreparing] = useState(false)
   const [prepError, setPrepError] = useState<string | null>(null)
@@ -202,6 +209,56 @@ export function ServicingFormDelivery({
     ? (method === 'postal' ? 'Preparing packet\u2026' : 'Preparing form\u2026')
     : (method === 'postal' ? 'Generate Postal Packet' : 'Generate Form & Open Email')
 
+  if (layout === 'calm') {
+    return (
+      <div className="space-y-4">
+        {/* The customer's address is on the contact card; show only who is copied. */}
+        {method === 'email' && !alreadyHasForm && <EmailRecipients email={email} copiesOnly />}
+        <div className="grid grid-cols-2 gap-2">
+          <WorkflowButton
+            icon={ExternalLink}
+            selected={!alreadyHasForm}
+            onClick={prepareAndOpen}
+            disabled={preparing || !canGenerate || (method === 'postal' && !customerHasAddress)}
+            className="h-auto min-h-12 w-full justify-center whitespace-normal py-2 text-center leading-tight"
+          >
+            {genLabel}
+          </WorkflowButton>
+          <WorkflowButton
+            icon={alreadyHasForm ? Check : FileCheck}
+            selected={alreadyHasForm}
+            disabled={busy || preparing}
+            onClick={() => setAlreadyHasForm(v => !v)}
+            className="h-auto min-h-12 w-full justify-center whitespace-normal py-2 text-center leading-tight"
+          >
+            {method === 'postal' ? 'Already has packet' : 'Already has form'}
+          </WorkflowButton>
+        </div>
+        {!canGenerate && (
+          <p className="text-sm text-ink-supporting">No request policy numbers to put on the form yet.</p>
+        )}
+        {prepError && (
+          <div className="flex items-start gap-2 rounded-xl border border-status-attention-border bg-status-attention-soft p-3 text-sm text-status-attention-strong">
+            <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <span>{prepError}</span>
+          </div>
+        )}
+        {!alreadyHasForm && method === 'email' && (
+          <FormAttachmentDirective request={formPolicies} formName={directiveFormName} compact />
+        )}
+        <DecisionArea>
+          <QuestionPrompt>Introductory email sent?</QuestionPrompt>
+          <DoneSkipActions
+            canComplete={readyToConfirm}
+            busy={busy}
+            doneLabel="Yes, next"
+            onDone={() => onConfirm(method, alreadyHasForm)}
+            onSkip={onSkip ?? (() => {})}
+          />
+        </DecisionArea>
+      </div>
+    )
+  }
   return (
     <div className="space-y-3">
       {/* The unit's own heading with the graduation-cap coaching beside it, so

@@ -25,12 +25,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, Mail } from 'lucide-react'
-import { PrimaryAction, WorkCompleteState } from '@/components/workflow'
 import {
-  MentorCapButton, MentorCapPanel, useMentorDisclosure,
-} from '@/lib/mentoring/MentorUi'
+  WorkCompleteState, SearchSelect, WorkPanelHeader, type SearchSelectOption,
+} from '@/components/workflow'
 import { useWorkReservation } from '@/lib/reservations/useWorkReservation'
-import { reserveNextDirectCandidate } from '@/lib/reservations/reserveNextDirectCandidate'
+import { reserveNextDirectCandidate, type DirectReserveResult } from '@/lib/reservations/reserveNextDirectCandidate'
 import { StewardshipTask } from '../StewardshipClient'
 
 type PopulationCustomer = {
@@ -53,21 +52,11 @@ function fullName(c: PopulationCustomer): string {
   return `${c.first_name ?? ''} ${c.last_name ?? ''}`.trim() || 'this customer'
 }
 
-/**
- * The single live count shown beneath the page title: how many eligible
- * customers still need an introductory email. It is derived from the same
- * eligible-work population the screen already holds, so it updates in step with
- * processing — a send removes a customer and lowers it; a skip leaves it
- * unchanged. Pluralized naturally.
- */
-function EligibleCount({ count }: { count: number }) {
-  return (
-    <p className="text-lg text-ink-secondary" aria-live="polite">
-      <span className="font-semibold text-ink">{count}</span>{' '}
-      {count === 1 ? 'customer still needs' : 'customers still need'} introductory emails
-    </p>
-  )
-}
+/** The how-to behind the mentoring cap (Version B's panel header). */
+const MENTORING =
+  'Click Generate form and open email. The filled form downloads and Outlook opens with the ' +
+  'email ready. Attach the form in Outlook, send the email, then answer Yes, next here. If the ' +
+  'customer already has the form, choose Already has form instead.'
 
 export function IntroductoryEmailsClient({
   projectId = null,
@@ -91,6 +80,18 @@ export function IntroductoryEmailsClient({
   // just-materialized virtual (never-emailed) customer can be tied back to its
   // still-virtual row for skip/advance keying.
   const openCustomerIdRef = useRef<string | null>(null)
+  // The same customer id as STATE, so the Pick a customer control can show who is
+  // open (a ref cannot be read while rendering).
+  const [openCustomerId, setOpenCustomerId] = useState<string | null>(null)
+  // A short message when a picked customer turned out to be taken by a teammate.
+  const [pickNote, setPickNote] = useState<string | null>(null)
+  // Open a reserved customer (or show the completion state when null).
+  const openReserved = useCallback((reserved: DirectReserveResult) => {
+    openCustomerIdRef.current = reserved?.customerId ?? null
+    setOpenCustomerId(reserved?.customerId ?? null)
+    setOpenId(reserved?.outreachId ?? null)
+    setPickNote(null)
+  }, [])
   // Customers sent this session, so a reload of the population (which the task
   // triggers after a send) does not re-present someone already handled and the
   // completion tally is accurate.
@@ -104,7 +105,6 @@ export function IntroductoryEmailsClient({
   // `handled`), so a skip never keeps anyone in the count.
   const [skipOrder, setSkipOrder] = useState<string[]>([])
 
-  const { open: mentorOpen, setOpen: setMentorOpen } = useMentorDisclosure()
 
   // Temporary reservation coordination: opening and Save & Next both ask the
   // server for the next AVAILABLE introductory-email customer, so two employees
@@ -190,14 +190,11 @@ export function IntroductoryEmailsClient({
     if (loading || directOpenedRef.current) return
     directOpenedRef.current = true
     void reserveNextDirectCandidate(orderedCandidates, reserveNext).then(reserved => {
-      if (reserved) {
-        openCustomerIdRef.current = reserved.customerId
-        setOpenId(reserved.outreachId)
-      }
-      // else: nothing available (empty or all reserved) — completion state shows
-      // (openId stays null).
+      // null: nothing available (empty or all reserved), so the completion state
+      // shows (openId stays null).
+      if (reserved) openReserved(reserved)
     })
-  }, [loading, orderedCandidates, reserveNext])
+  }, [loading, orderedCandidates, reserveNext, openReserved])
 
   // Mark the open customer sent and advance to the next AVAILABLE one. Called
   // after the task confirms a successful send. The just-sent customer's
@@ -227,14 +224,11 @@ export function IntroductoryEmailsClient({
     const candidates = orderedCandidates.filter(
       it => it.id !== sentId && candidateKey(it) !== (sentCustomerId ? `virtual:${sentCustomerId}` : ''),
     )
-    void reserveNextDirectCandidate(candidates, reserveNext).then(reserved => {
-      openCustomerIdRef.current = reserved?.customerId ?? null
-      setOpenId(reserved?.outreachId ?? null) // null -> completion state renders
-    })
+    void reserveNextDirectCandidate(candidates, reserveNext).then(openReserved) // null -> completion state
     // Keep the local population in step with the server (the sent customer has
     // left Ready to Email); harmless if it is already gone.
     void load()
-  }, [openId, orderedCandidates, remaining, load, release, reserveNext, candidateKey])
+  }, [openId, orderedCandidates, remaining, load, release, reserveNext, candidateKey, openReserved])
 
   // Skip the open customer: move to the next AVAILABLE customer WITHOUT sending
   // or recording anything and WITHOUT changing their status. The just-skipped
@@ -273,14 +267,57 @@ export function IntroductoryEmailsClient({
         .filter(it => skipIndex.has(candidateKey(it)))
         .sort((a, b) => (skipIndex.get(candidateKey(a)) ?? 0) - (skipIndex.get(candidateKey(b)) ?? 0)),
     ]
-    void reserveNextDirectCandidate(resequenced, reserveNext).then(reserved => {
-      openCustomerIdRef.current = reserved?.customerId ?? null
-      setOpenId(reserved?.outreachId ?? null) // null -> completion state renders
-    })
-  }, [openId, skipOrder, remaining, release, reserveNext, candidateKey])
+    void reserveNextDirectCandidate(resequenced, reserveNext).then(openReserved) // null -> completion state
+  }, [openId, skipOrder, remaining, release, reserveNext, candidateKey, openReserved])
+
+  // Pick a customer (Version B): everyone still to email, A to Z by last name, so
+  // the worker can go straight to a specific person instead of taking them in
+  // order. Skipped customers stay pickable; ones already sent do not.
+  const openKey = useMemo(() => {
+    if (!openId) return null
+    if (remaining.some(it => it.id === openId)) return openId
+    return openCustomerId ? `virtual:${openCustomerId}` : openId
+  }, [openId, openCustomerId, remaining])
+
+  const pickOptions = useMemo<SearchSelectOption[]>(() => {
+    return remaining
+      .map(it => {
+        const last = (it.customer.last_name ?? '').trim()
+        const first = (it.customer.first_name ?? '').trim()
+        return {
+          option: {
+            value: candidateKey(it),
+            label: [last, first].filter(Boolean).join(', ') || fullName(it.customer),
+          },
+          sortKey: `${last} ${first}`.toLowerCase(),
+        }
+      })
+      .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
+      .map(entry => entry.option)
+  }, [remaining, candidateKey])
+
+  // Open the customer the worker picked. Releases the one held now so a teammate
+  // is not blocked by it, then reserves the pick. When a teammate already holds
+  // the pick, say so and open the next available customer instead.
+  const pickCustomer = useCallback(async (key: string) => {
+    if (key === openKey) return
+    const target = remaining.find(it => candidateKey(it) === key)
+    if (!target) return
+    await release()
+    const reserved = await reserveNextDirectCandidate([target], reserveNext)
+    if (reserved) {
+      openReserved(reserved)
+      return
+    }
+    const fallback = await reserveNextDirectCandidate(
+      orderedCandidates.filter(it => candidateKey(it) !== key),
+      reserveNext,
+    )
+    openReserved(fallback)
+    setPickNote(`${fullName(target.customer)} is being worked by someone else, so the next customer is open instead.`)
+  }, [openKey, remaining, candidateKey, release, reserveNext, openReserved, orderedCandidates])
 
   const sentCount = handled.size
-
   if (loading) {
     return (
       <div className="flex items-center gap-2 rounded-2xl border border-surface-border bg-surface-card p-6 text-ink-supporting">
@@ -320,11 +357,33 @@ export function IntroductoryEmailsClient({
             and drops the count; skipping leaves the count unchanged because the
             skipped customer still needs the email. It refreshes from the same
             eligible-work data as customers are processed. */}
-        <EligibleCount count={remaining.length} />
         <StewardshipTask
           key={openId}
           itemId={openId}
-          // Chromeless: the page already supplies WorkflowPage + the "Back to My
+          introHeader={
+              <>
+                <WorkPanelHeader
+                  mentoring={MENTORING}
+                  count={
+                    <>
+                      <span className="tabular-nums">{remaining.length}</span>{' '}
+                      {remaining.length === 1 ? 'customer left to email' : 'customers left to email'}
+                    </>
+                  }
+                />
+                <SearchSelect
+                  id="intro-pick"
+                  label="Pick a customer"
+                  options={pickOptions}
+                  value={openKey}
+                  onSelect={(key) => void pickCustomer(key)}
+                  placeholder={`Search or pick from ${pickOptions.length} ${pickOptions.length === 1 ? 'customer' : 'customers'}`}
+                  searchPlaceholder="Name"
+                  emptyText="No customer matches."
+                />
+                {pickNote && <p className="text-sm text-ink-secondary">{pickNote}</p>}
+              </>
+          }          // Chromeless: the page already supplies WorkflowPage + the "Back to My
           // Work" link, so the task must NOT render its own "All queues" header.
           hideBackHeader
           hasNextInActivity={hasNext}
@@ -350,28 +409,7 @@ export function IntroductoryEmailsClient({
   // and a way back to My Work. Distinguishes "you finished a run" from "there
   // was nothing to do" by the session tally.
   return (
-    <section className="space-y-5">
-      <div className="flex items-center gap-3">
-        <p className="text-base font-semibold text-ink">About introductory emails</p>
-        {!mentorOpen && (
-          <MentorCapButton
-            size="text-base"
-            onOpen={() => setMentorOpen(true)}
-            label="Show mentoring on introductory emails"
-          />
-        )}
-      </div>
-      {mentorOpen && (
-        <MentorCapPanel onClose={() => setMentorOpen(false)}>
-          The introductory email is the first touch for a customer we have not yet reached: it
-          introduces the office as servicing agent and carries the authorization form. Open each
-          customer, generate the filled form, attach it to the prepared email, and send it — or use
-          the postal alternative when there is no usable email. Confirming the send records it in the
-          customer&apos;s outreach history and schedules the follow-up, then moves you straight to the
-          next customer, so a full run is one continuous pass.
-        </MentorCapPanel>
-      )}
-
+    <>
       <WorkCompleteState
         done={sentCount > 0}
         title={sentCount > 0 ? 'Introductory emails complete' : 'No introductory emails right now'}
@@ -384,6 +422,6 @@ export function IntroductoryEmailsClient({
         footerIcon={Mail}
         footerLabel="Send Introductory Emails"
       />
-    </section>
+    </>
   )
 }

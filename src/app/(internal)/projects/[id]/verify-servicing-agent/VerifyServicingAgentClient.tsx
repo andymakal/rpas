@@ -22,7 +22,8 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { WorkflowButton, VerifyServicingAgentCard, StatusPanel } from '@/components/workflow'
+import { ShieldCheck } from 'lucide-react'
+import { WorkflowButton, VerifyServicingAgentCard, WorkCompleteState } from '@/components/workflow'
 
 type Policy = {
   id: string
@@ -140,12 +141,15 @@ export function VerifyServicingAgentClient({ projectId }: { projectId: string })
 
   return (
     <div className="max-w-2xl space-y-4">
-      {nothingToDo ? (
-        <StatusPanel tone="empty">No policies to verify in this project.</StatusPanel>
-      ) : allDone ? (
-        <StatusPanel tone="done" title="All policies verified.">
-          Every policy in this project has been checked.
-        </StatusPanel>
+      {nothingToDo || allDone ? (
+        <WorkCompleteState
+          done={allDone}
+          title={allDone ? 'All policies verified' : 'No policies to verify'}
+          body={allDone ? `${policies.length} ${policies.length === 1 ? 'policy' : 'policies'} checked.` : undefined}
+          onCheckAgain={() => { skipped.current.clear(); void fetchList(false) }}
+          footerIcon={ShieldCheck}
+          footerLabel="Verify Servicing Agent"
+        />
       ) : current ? (
         <VerifyServicingAgentCard
           policyNumber={current.policy_number}

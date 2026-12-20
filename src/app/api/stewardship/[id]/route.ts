@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { requireInternalAdmin } from '@/lib/stewardship/auth'
 import { handoffToInitialAnalysis } from '@/lib/stewardship/analysis-handoff'
+import { cleanEmployeeNote } from '@/lib/stewardship/employee-note'
 import { getActorTimeZone } from '@/lib/time/actor-timezone-server'
 import { getAttemptHistory, readUnusableChannelsByCustomer } from '@/lib/stewardship/attempt-history'
 import { buildCustomerHistory, type HistoryTouchRow } from '@/lib/stewardship/customer-history'
@@ -1688,15 +1689,19 @@ export async function PATCH(
     const emailNote = emailRecipient
       ? `1035 servicing-agent authorization email sent to the customer at ${emailRecipient}.`
       : '1035 servicing-agent authorization email sent to the customer.'
+    // The employee's optional history note rides on the SAME entry, after the
+    // system sentence, so history shows it as the operator's own words and no
+    // separate entry is created.
+    const sendNote = cleanEmployeeNote((action as { note?: unknown }).note)
     const { error: touchErr } = await supabase
       .from('case_touches')
       .insert({
         customer_id: customerId,
         case_id:     null,
         touch_type:  isPostal ? 'postal' : 'email',
-        notes:       isPostal
+        notes:       (isPostal
           ? '1035 servicing-agent authorization letter mailed to the customer by postal mail.'
-          : emailNote,
+          : emailNote) + (sendNote ? ` ${sendNote}` : ''),
         touched_at:  advanced?.email_sent_at ?? new Date().toISOString(),
         touched_by:  touchedBy,
       })
