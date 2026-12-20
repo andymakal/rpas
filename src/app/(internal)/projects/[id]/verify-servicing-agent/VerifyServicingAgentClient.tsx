@@ -22,11 +22,31 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { WorkflowButton, VerifyServicingAgentCard, StatusPanel } from '@/components/workflow'
+import {
+  WorkflowButton,
+  VerifyServicingAgentCard,
+  VerifyServicingAgentCardB,
+  VerifyProgressList,
+  StatusPanel,
+} from '@/components/workflow'
+import type { ScreenVersion } from '@/lib/screen-versions'
 
-type Policy = { id: string; policy_number: string | null; sa_status: string }
+type Policy = {
+  id: string
+  policy_number: string | null
+  sa_status: string
+  customer_name: string | null
+  carrier: string | null
+}
 
-export function VerifyServicingAgentClient({ projectId }: { projectId: string }) {
+export function VerifyServicingAgentClient({
+  projectId,
+  version = 'a',
+}: {
+  projectId: string
+  /** Which layout to render (see @/lib/screen-versions). Data and saves are identical. */
+  version?: ScreenVersion
+}) {
   const [policies, setPolicies] = useState<Policy[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -57,6 +77,8 @@ export function VerifyServicingAgentClient({ projectId }: { projectId: string })
         id: p.id as string,
         policy_number: (p.policy_number as string | null) ?? null,
         sa_status: (p.sa_status as string | null) ?? 'unknown',
+        customer_name: (p.customer_name as string | null) ?? null,
+        carrier: (p.carrier as string | null) ?? null,
       }))
       setPolicies(list)
       // Land on the first unknown policy this operator hasn't skipped this
@@ -129,6 +151,45 @@ export function VerifyServicingAgentClient({ projectId }: { projectId: string })
 
   const nothingToDo = policies.length === 0
   const allDone = remaining === 0 && policies.length > 0
+
+  if (version === 'b') {
+    const unverified = policies.filter((p) => p.sa_status === 'unknown')
+    return (
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="space-y-4">
+          {nothingToDo ? (
+            <StatusPanel tone="empty">No policies to verify in this project.</StatusPanel>
+          ) : allDone ? (
+            <StatusPanel tone="done" title="All policies verified.">
+              Every policy in this project has been checked.
+            </StatusPanel>
+          ) : current ? (
+            <VerifyServicingAgentCardB
+              policyNumber={current.policy_number}
+              customerName={current.customer_name}
+              carrier={current.carrier}
+              busy={busy}
+              errorText={saveError}
+              onRecord={(isSA) => void record(isSA)}
+              onSkip={skip}
+            />
+          ) : null}
+        </div>
+        {!nothingToDo && (
+          <VerifyProgressList
+            total={policies.length}
+            verified={policies.length - remaining}
+            upcoming={unverified.map((p) => ({
+              id: p.id,
+              policyNumber: p.policy_number,
+              customerName: p.customer_name,
+            }))}
+            currentId={currentId}
+          />
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className="max-w-2xl space-y-4">
