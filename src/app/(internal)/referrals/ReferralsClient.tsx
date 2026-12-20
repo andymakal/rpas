@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
-import { Search, ChevronUp, ChevronDown, CalendarClock, AlertTriangle, Flame, PhoneOff } from 'lucide-react'
+import { Search, ChevronUp, ChevronDown, CalendarClock, AlertTriangle, Flame, PhoneOff, Download } from 'lucide-react'
 import type { CaseRow, StageTranslation } from './page'
 import { fmtDate, fmtDateShort } from '@/lib/fmt'
 import { setNavList } from '@/lib/nav-list'
@@ -236,6 +236,27 @@ export function ReferralsClient({ rows }: { rows: CaseRow[] }) {
     ).length
   }, [rows])
 
+  function handleExport() {
+    const headers = ['Client Name', 'Phone', 'Agency', 'Date In', 'Status']
+    const csvRows = filtered.map(r => {
+      const name   = `${r.customers?.first_name ?? ''} ${r.customers?.last_name ?? ''}`.trim()
+      const phone  = r.customers?.phone ?? ''
+      const agency = r.agencies?.display_name ?? r.agencies?.name ?? ''
+      const dateIn = r.created_at ? new Date(r.created_at).toLocaleDateString('en-US') : ''
+      const status = r.stage_translations?.agency_label ?? r.internal_status
+      return [name, phone, agency, dateIn, status].map(v => `"${String(v).replace(/"/g, '""')}"`)
+    })
+    const csv  = [headers.join(','), ...csvRows.map(r => r.join(','))].join('\r\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url  = URL.createObjectURL(blob)
+    const a    = document.createElement('a')
+    const month = new Date().toISOString().slice(0, 7)
+    a.href     = url
+    a.download = `referrals-${month}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
   const tabs: { key: typeof tab; label: string }[] = [
     { key: 'active', label: `Active (${activeCount})` },
     { key: 'all',    label: `All (${rows.length})` },
@@ -353,6 +374,15 @@ export function ReferralsClient({ rows }: { rows: CaseRow[] }) {
               className="bg-slate-800 border border-slate-700 text-slate-200 text-sm rounded-lg pl-9 pr-3 py-2 w-56 focus:outline-none focus:border-slate-500 placeholder-slate-600"
             />
           </div>
+
+          <button
+            onClick={handleExport}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border border-slate-700 text-slate-400 hover:text-slate-200 hover:border-slate-600 transition-colors"
+            title={`Export ${filtered.length} row${filtered.length !== 1 ? 's' : ''} to CSV`}
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export CSV
+          </button>
         </div>
       </div>
 
