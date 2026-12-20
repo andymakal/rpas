@@ -22,6 +22,7 @@
 
 import { GatewaySearchSource } from './GatewaySearchSource'
 import { FastPeopleSearchSource } from './FastPeopleSearchSource'
+import { Divider } from './Divider'
 
 export function ContactSearch({
   lastName,
@@ -30,6 +31,7 @@ export function ContactSearch({
   policyNumbers,
   city,
   state,
+  calm = false,
 }: {
   lastName: string | null
   firstName?: string | null
@@ -39,19 +41,25 @@ export function ContactSearch({
   policyNumbers: readonly string[]
   city?: string | null
   state?: string | null
+  /** Calm look for screens that follow the workflow color vocabulary: no nested
+   * boxes around each source (a Divider separates them), the Gateway name in deep
+   * teal (it is not a link), and the Copy buttons teal-outlined. */
+  calm?: boolean
 }) {
   const hasPolicy = (policyNumbers ?? []).some((p) => (p ?? '').trim().length > 0)
 
   return (
-    <div className="space-y-2.5">
+    <div className={calm ? 'space-y-3' : 'space-y-2.5'}>
       {/* Gateway only when there is an Allstate policy number to search with. */}
       {hasPolicy && (
         <GatewaySearchSource
           lastName={lastName}
           fallbackName={fallbackName}
           policyNumbers={policyNumbers}
+          calm={calm}
         />
       )}
+      {calm && hasPolicy && <Divider />}
       {/* Fast People Search works for anyone. */}
       <FastPeopleSearchSource
         firstName={firstName}
@@ -59,6 +67,7 @@ export function ContactSearch({
         fallbackName={fallbackName}
         city={city}
         state={state}
+        calm={calm}
       />
     </div>
   )

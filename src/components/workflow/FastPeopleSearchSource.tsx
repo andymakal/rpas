@@ -24,12 +24,15 @@ export function FastPeopleSearchSource({
   fallbackName,
   city,
   state,
+  calm = false,
 }: {
   firstName?: string | null
   lastName: string | null
   fallbackName?: string
   city?: string | null
   state?: string | null
+  /** Calm look (see ContactSearch). */
+  calm?: boolean
 }) {
   const { copied, copy } = useCopyField()
   const first = (firstName ?? '').trim()
@@ -38,7 +41,7 @@ export function FastPeopleSearchSource({
   const cityState = [city?.trim(), state?.trim()].filter(Boolean).join(', ')
 
   return (
-    <SourceCard>
+    <SourceCard calm={calm}>
       <SourceHeader
         title={
           <a
@@ -54,9 +57,9 @@ export function FastPeopleSearchSource({
         Search by full name and city and state. The name alone often finds the person; the city and
         state narrow it.
       </SourceHeader>
-      <ValueRow field="fps-name" display={fullName} copied={copied} onCopy={copy} disabled={!fullName} />
+      <ValueRow field="fps-name" display={fullName} copied={copied} onCopy={copy} disabled={!fullName} calm={calm} />
       {cityState ? (
-        <ValueRow field="fps-location" display={cityState} copied={copied} onCopy={copy} />
+        <ValueRow field="fps-location" display={cityState} copied={copied} onCopy={copy} calm={calm} />
       ) : (
         <span className="inline-flex items-center gap-1.5 text-sm text-ink-supporting">
           <FileText className="size-4 shrink-0" aria-hidden /> No city/state on file — search by name

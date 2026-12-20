@@ -40,7 +40,9 @@ import {
   CustomerContactCard, type CustomerContact,
   CustomerHistoryCard, NextHistoryEntry,
   QueueEmptyState, OperationalTag, ContactSearch, DoneSkipActions,
+  ContactResearchActionPanelB,
 } from '@/components/workflow'
+import type { ScreenVersion } from '@/lib/screen-versions'
 import {
   describeContactResearchSelection,
   type HistoryEvent,
@@ -138,9 +140,11 @@ function usableAddress(c: {
 }
 
 export function ContactReviewClient({
-  projectId, initialCustomerId = null,
+  projectId, initialCustomerId = null, version = 'a',
 }: {
   projectId: string
+  /** Which layout to render (see @/lib/screen-versions). Data and saves are identical. */
+  version?: ScreenVersion
   /** A deliberate deep-link (?customer_id=) to reopen ONE customer's task, even
    * when they have been researched-not-found and so are suppressed from the
    * routine list. The research-again path from the customer page. */
@@ -386,6 +390,8 @@ export function ContactReviewClient({
         key={openCustomer.customer_id}
         projectId={projectId}
         customer={openCustomer}
+        version={version}
+        remaining={isReopened ? undefined : workQueue.length}
         onContactChange={(updated) => {
           // The shared card persisted a contact change for this customer. Fold
           // the authoritative record back into the local rows so the list and
@@ -481,10 +487,13 @@ export function ContactReviewClient({
 // ─────────────────────────────────────────────────────────────────────────────
 
 function ContactReviewTask({
-  projectId, customer, onDoneNext, onSkipped, onContactChange,
+  projectId, customer, version, remaining, onDoneNext, onSkipped, onContactChange,
 }: {
   projectId: string
   customer: ContactReviewCustomer
+  version: ScreenVersion
+  /** Customers still to research (this one included); undefined for a deliberate reopen. */
+  remaining?: number
   /** Done & Next — research is complete; the session advances. Called AFTER any
    * unsuccessful research for still-missing fields has been recorded durably. */
   onDoneNext: () => void
@@ -579,6 +588,12 @@ function ContactReviewTask({
     }
   }, [projectId, customer.customer_id, onDoneNext])
 
+  const missingList = [
+    !customer.has_email && 'email',
+    !customer.has_phone && 'phone',
+    !customer.has_address && 'mailing address',
+  ].filter((m): m is string => !!m)
+
   return (
     <TaskShell
       // Find Missing Contact Information: widen the CENTER column (the Customer
@@ -587,6 +602,35 @@ function ContactReviewTask({
       columns="wide-context"
       header={null}
       action={
+        version === 'b' ? (
+          <ContactResearchActionPanelB
+            customerName={name}
+            missing={missingList}
+            remaining={remaining}
+            notice={
+              customer.status === 'no_usable_contact' && customer.researched_unsuccessfully ? (
+                <OperationalTag tone="exception">
+                  Earlier research found no usable email or phone. This customer stays on the No Usable
+                  Contact Information list; look again only if you have a new lead.
+                </OperationalTag>
+              ) : null
+            }
+            errorText={saveError}
+            busy={busy || cardPending}
+            onDone={doneAndNext}
+            onSkip={onSkipped}
+          >
+            <ContactSearch
+              lastName={customer.last_name}
+              firstName={customer.first_name}
+              fallbackName={name}
+              policyNumbers={customer.policy_numbers}
+              city={customer.city}
+              state={customer.state}
+              calm
+            />
+          </ContactResearchActionPanelB>
+        ) : (
         <ActionPanel>
           {/* No Usable Contact Information exception opened deliberately: say
               plainly that earlier research came up empty, so the worker knows
@@ -637,6 +681,7 @@ function ContactReviewTask({
             onSkip={onSkipped}
           />
         </ActionPanel>
+        )
       }
       context={
         // Center column: the self-contained Customer Contact card. It opens

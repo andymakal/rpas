@@ -19,6 +19,7 @@
 
 import type { ComponentType } from 'react'
 import { WorkflowButton } from './primitives'
+import { QuestionPrompt } from './QuestionPrompt'
 
 export interface BinaryOption<T extends string> {
   value: T
@@ -56,7 +57,7 @@ export function BinaryChoice<T extends string>({
     <div className="space-y-2">
       {question && (
         questionStyle === 'prompt' ? (
-          <p className="text-lg font-semibold text-ink-heading">{question}</p>
+          <QuestionPrompt>{question}</QuestionPrompt>
         ) : (
           <p className="text-sm font-semibold uppercase tracking-wide text-ink-supporting">{question}</p>
         )

@@ -30,13 +30,15 @@ export function useCopyField() {
 
 /** A compact value + its small Copy button, sitting together on one line. */
 export function ValueRow({
-  field, display, copied, onCopy, mono = false, disabled = false,
+  field, display, copied, onCopy, mono = false, disabled = false, calm = false,
 }: {
   field: string
   display: string
   copied: string | null
   onCopy: (field: string, value: string) => void
   mono?: boolean
+  /** Calm look: the Copy button gets the teal outline (the first action). */
+  calm?: boolean
   disabled?: boolean
 }) {
   return (
@@ -49,6 +51,7 @@ export function ValueRow({
         icon={copied === field ? Check : Copy}
         selected={copied === field}
         onClick={() => onCopy(field, display)}
+        className={calm && copied !== field ? 'border-brand-ring text-brand-subtle-foreground' : undefined}
         disabled={disabled}
       >
         {copied === field ? 'Copied' : 'Copy'}
@@ -74,9 +77,10 @@ export function SourceHeader({ title, children }: { title: ReactNode; children: 
 }
 
 /** The outer bubble each source renders inside, so every source looks identical. */
-export function SourceCard({ children }: { children: ReactNode }) {
+/** Calm look: no box. Sources are separated by a Divider instead of nested borders. */
+export function SourceCard({ children, calm = false }: { children: ReactNode; calm?: boolean }) {
   return (
-    <div className="space-y-1.5 rounded-xl border border-surface-border bg-surface-muted/40 p-3">
+    <div className={calm ? 'space-y-1.5' : 'space-y-1.5 rounded-xl border border-surface-border bg-surface-muted/40 p-3'}>
       {children}
     </div>
   )
