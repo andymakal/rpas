@@ -229,3 +229,4 @@ export {
 } from './CallbackPrecision'
 export { WorkCompleteState } from './WorkCompleteState'
 export { StatusPanel } from './StatusPanel'
+export { StepTrail, type StepTrailItem } from './StepTrail'
