@@ -64,6 +64,7 @@ export function VerifyServicingAgentCardB({
         value={policyNumber}
         mono
         copiedNotice="below"
+        copyButton="brand"
         className="rounded-xl border border-surface-border bg-surface-muted/40 p-4"
       />
       <BinaryChoice
@@ -75,6 +76,7 @@ export function VerifyServicingAgentCardB({
         value={choice}
         onChange={setChoice}
         disabled={busy}
+        questionStyle="prompt"
       />
       <DoneSkipActions
         canComplete={choice !== null}

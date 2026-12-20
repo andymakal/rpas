@@ -22,6 +22,7 @@ export function CopyField({
   mono = false,
   size = 'lg',
   copiedNotice = 'button',
+  copyButton = 'neutral',
   className,
 }: {
   /** The small uppercase label above the value (e.g. "Policy number"). */
@@ -37,6 +38,9 @@ export function CopyField({
    * narrow green "Copied" strip appears just under the field, overlaying the
    * gap below it, so it adds no height and nothing beneath it moves. */
   copiedNotice?: 'button' | 'below'
+  /** Copy button look. 'neutral' (default) is the gray outline; 'brand' gives it
+   * a teal outline and text, for screens where Copy is the first step of the task. */
+  copyButton?: 'neutral' | 'brand'
   className?: string
 }) {
   const [copied, setCopied] = useState(false)
@@ -73,6 +77,7 @@ export function CopyField({
         selected={copied && copiedNotice === 'button'}
         onClick={copy}
         disabled={!hasValue}
+        className={copyButton === 'brand' ? 'border-brand-ring text-brand-subtle-foreground' : undefined}
       >
         {copied && copiedNotice === 'button' ? 'Copied' : 'Copy'}
       </WorkflowButton>
