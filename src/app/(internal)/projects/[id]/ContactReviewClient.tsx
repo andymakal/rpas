@@ -599,7 +599,7 @@ function ContactReviewTask({
       // Find Missing Contact Information: widen the CENTER column (the Customer
       // Contact card) where the left action is mostly click-through and the
       // right is reference history.
-      columns={version === 'b' ? 'wide-work' : 'wide-context'}
+      columns={version === 'b' ? 'work-lead' : 'wide-context'}
       header={null}
       action={
         version === 'b' ? (

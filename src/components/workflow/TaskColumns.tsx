@@ -81,13 +81,17 @@ const FIT_TOLERANCE = 2
  *                   column is the focus (the outbound call workbench): the
  *                   customer context and the history each take a narrower track,
  *                   and the history can fade to the edge.
+ *   work-lead     — 40/30/30, a wider LEFT that is less lopsided than
+ *                   wide-work: the action column leads and the context and
+ *                   history share the rest evenly.
  */
-export type TaskColumnRatio = 'even' | 'wide-context' | 'wide-work'
+export type TaskColumnRatio = 'even' | 'wide-context' | 'wide-work' | 'work-lead'
 
 const COLUMN_TEMPLATES: Record<TaskColumnRatio, string> = {
   even: 'repeat(3,minmax(0,1fr))',
   'wide-context': 'minmax(0,27fr) minmax(0,46fr) minmax(0,27fr)',
   'wide-work': 'minmax(0,46fr) minmax(0,27fr) minmax(0,27fr)',
+  'work-lead': 'minmax(0,40fr) minmax(0,30fr) minmax(0,30fr)',
 }
 
 export function TaskColumns({
