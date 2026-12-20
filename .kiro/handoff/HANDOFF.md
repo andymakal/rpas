@@ -962,3 +962,14 @@ or dropped. Bob's call on each; none are started.
 - Demo data (dev database only): project "DEMO: Verify Servicing Agent" with five Demo-Sample
   customers; reset/remove SQL in scripts/demo-data/verify-servicing-agent.sql. Dulce test login
   password is "password" (Bob's choice).
+
+## Make the Calls That Are Due: Version B (2026-12-20, on preview, NOT in production)
+- ?v=b on /stewardship/calls-due shows the call panel one step at a time with a StepTrail Lego across the top
+  (Call > Reached? > Decision > Send form/Callback/Confirm, or Call > Reached? > Voicemail > Text > Email > Record).
+  Finished steps are clickable to go back and change. Clicking Call moves to "Did you reach the customer?".
+- Same state, Legos and recording as Version A (OutreachCallPanel; layout picked via CallLayout context).
+- Bob's outcome wording (Huthwaite four outcomes kept): Yes, they agreed to let us be servicing agent / No, they
+  decided not to agree / Later: call them back at a time or date / They want to discuss something else.
+- Open: Divert still records nothing (needs Bob's list of what "something else" leads to). Defer snooze
+  ("after the first of the year") works today as a specific date + Any time + a note; no separate snooze control.
+- Browser-checked as Dulce through every step without recording anything. Record buttons themselves not clicked.
