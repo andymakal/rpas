@@ -35,14 +35,13 @@ import {
   Loader2,
 } from 'lucide-react'
 import {
-  TaskShell, ActionPanel,
+  TaskShell,
   AssistantPanel,
   CustomerContactCard, type CustomerContact,
   CustomerHistoryCard, NextHistoryEntry,
-  QueueEmptyState, OperationalTag, ContactSearch, DoneSkipActions,
-  ContactResearchActionPanelB, SearchSelect, type SearchSelectOption, HistoryNotesField,
+  QueueEmptyState, OperationalTag, ContactSearch,
+  ContactResearchActionPanel, SearchSelect, type SearchSelectOption, HistoryNotesField,
 } from '@/components/workflow'
-import type { ScreenVersion } from '@/lib/screen-versions'
 import {
   describeContactResearchSelection,
   type HistoryEvent,
@@ -140,11 +139,9 @@ function usableAddress(c: {
 }
 
 export function ContactReviewClient({
-  projectId, initialCustomerId = null, version = 'a',
+  projectId, initialCustomerId = null,
 }: {
   projectId: string
-  /** Which layout to render (see @/lib/screen-versions). Data and saves are identical. */
-  version?: ScreenVersion
   /** A deliberate deep-link (?customer_id=) to reopen ONE customer's task, even
    * when they have been researched-not-found and so are suppressed from the
    * routine list. The research-again path from the customer page. */
@@ -364,7 +361,7 @@ export function ContactReviewClient({
     })
   }, [workQueue, handled, release, reserveNext, reload])
 
-  // Pick a customer (Version B): every customer still needing research, A to Z
+  // Pick a customer: every customer still needing research, A to Z
   // by last name, so the worker can go straight to a specific person instead of
   // taking them in order. Skipped customers stay pickable; ones finished this
   // session do not. Each option shows what is still missing.
@@ -372,17 +369,19 @@ export function ContactReviewClient({
     return rows
       .filter(r => !r.researched_unsuccessfully && !finished.has(r.customer_id))
       .map(r => ({
-        value: r.customer_id,
-        label: [(r.last_name ?? '').trim(), (r.first_name ?? '').trim()].filter(Boolean).join(', ') || displayName(r),
-        detail: [
-          !r.has_email && 'email',
-          !r.has_phone && 'phone',
-          !usableAddress(r) && 'address',
-        ].filter(Boolean).join(', ') || undefined,
+        option: {
+          value: r.customer_id,
+          label: [(r.last_name ?? '').trim(), (r.first_name ?? '').trim()].filter(Boolean).join(', ') || displayName(r),
+          detail: [
+            !r.has_email && 'email',
+            !r.has_phone && 'phone',
+            !usableAddress(r) && 'address',
+          ].filter(Boolean).join(', ') || undefined,
+        },
         sortKey: [(r.last_name ?? '').trim(), (r.first_name ?? '').trim()].join(' ').toLowerCase(),
       }))
       .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
-      .map(({ sortKey: _sortKey, ...option }) => option)
+      .map(entry => entry.option)
   }, [rows, finished])
 
   // Open the customer the worker picked. Releases the one held now so a teammate
@@ -429,7 +428,6 @@ export function ContactReviewClient({
         key={openCustomer.customer_id}
         projectId={projectId}
         customer={openCustomer}
-        version={version}
         remaining={isReopened ? undefined : workQueue.length}
         pickOptions={pickOptions}
         onPick={pickCustomer}
@@ -529,14 +527,13 @@ export function ContactReviewClient({
 // ─────────────────────────────────────────────────────────────────────────────
 
 function ContactReviewTask({
-  projectId, customer, version, remaining, pickOptions, onPick, onDoneNext, onSkipped, onContactChange,
+  projectId, customer, remaining, pickOptions, onPick, onDoneNext, onSkipped, onContactChange,
 }: {
   projectId: string
   customer: ContactReviewCustomer
-  version: ScreenVersion
   /** Customers still to research (this one included); undefined for a deliberate reopen. */
   remaining?: number
-  /** Version B's Pick a customer list, and what to do when one is picked. */
+  /** The Pick a customer list, and what to do when one is picked. */
   pickOptions: SearchSelectOption[]
   onPick: (customerId: string) => void
   /** Done & Next — research is complete; the session advances. Called AFTER any
@@ -647,64 +644,38 @@ function ContactReviewTask({
       // Find Missing Contact Information: widen the CENTER column (the Customer
       // Contact card) where the left action is mostly click-through and the
       // right is reference history.
-      columns={version === 'b' ? 'work-lead' : 'wide-context'}
+      columns="work-lead"
       header={null}
       action={
-        version === 'b' ? (
-          <ContactResearchActionPanelB
-            missing={missingList}
-            remaining={remaining}
-            picker={
-              <SearchSelect
-                id="cr-pick"
-                label="Pick a customer"
-                options={pickOptions}
-                value={customer.customer_id}
-                onSelect={onPick}
-                placeholder={`Search or pick from ${pickOptions.length} ${pickOptions.length === 1 ? 'customer' : 'customers'}`}
-                searchPlaceholder="Name"
-                emptyText="No customer matches."
-                disabled={busy || cardPending}
-              />
-            }
-            notice={
-              customer.status === 'no_usable_contact' && customer.researched_unsuccessfully ? (
-                <OperationalTag tone="exception">
-                  Earlier research found no usable email or phone. This customer stays on the No Usable
-                  Contact Information list; look again only if you have a new lead.
-                </OperationalTag>
-              ) : null
-            }
-            errorText={saveError}
-            busy={busy || cardPending}
-            onDone={doneAndNext}
-            onSkip={onSkipped}
-          >
-            <ContactSearch
-              lastName={customer.last_name}
-              firstName={customer.first_name}
-              fallbackName={name}
-              policyNumbers={customer.policy_numbers}
-              city={customer.city}
-              state={customer.state}
-              calm
+        <ContactResearchActionPanel
+          missing={missingList}
+          remaining={remaining}
+          picker={
+            <SearchSelect
+              id="cr-pick"
+              label="Pick a customer"
+              options={pickOptions}
+              value={customer.customer_id}
+              onSelect={onPick}
+              placeholder={`Search or pick from ${pickOptions.length} ${pickOptions.length === 1 ? 'customer' : 'customers'}`}
+              searchPlaceholder="Name"
+              emptyText="No customer matches."
+              disabled={busy || cardPending}
             />
-          </ContactResearchActionPanelB>
-        ) : (
-        <ActionPanel>
-          {/* No Usable Contact Information exception opened deliberately: say
-              plainly that earlier research came up empty, so the worker knows
-              this is a re-check, not fresh outstanding work. */}
-          {customer.status === 'no_usable_contact' && customer.researched_unsuccessfully && (
-            <OperationalTag tone="exception">
-              Earlier research found no usable email or phone. This customer stays on the No Usable
-              Contact Information list; look again only if you have a new lead.
-            </OperationalTag>
-          )}
-
-          {/* The shared contact search Lego — Gateway (last name + policy
-              numbers) and Fast People Search (name + city/state). The one search
-              block used by every contact-research surface. */}
+          }
+          notice={
+            customer.status === 'no_usable_contact' && customer.researched_unsuccessfully ? (
+              <OperationalTag tone="exception">
+                Earlier research found no usable email or phone. This customer stays on the No Usable
+                Contact Information list; look again only if you have a new lead.
+              </OperationalTag>
+            ) : null
+          }
+          errorText={saveError}
+          busy={busy || cardPending}
+          onDone={doneAndNext}
+          onSkip={onSkipped}
+        >
           <ContactSearch
             lastName={customer.last_name}
             firstName={customer.first_name}
@@ -712,36 +683,9 @@ function ContactReviewTask({
             policyNumbers={customer.policy_numbers}
             city={customer.city}
             state={customer.state}
+            calm
           />
-
-          {saveError && (
-            <p className="rounded-lg border border-tag-blocked-border bg-tag-blocked-fill px-3 py-2 text-base text-tag-blocked-text">
-              {saveError}
-            </p>
-          )}
-
-          {/* The two advancing actions, equal width and visually balanced. Done
-              & Next is the primary teal action: research is complete for this
-              customer. The card already saved any found values as entered; this
-              additionally records unsuccessful research for every field STILL
-              missing, so the customer is not researched again, then advances. A
-              customer now complete simply leaves the queue. Skip This Customer
-              advances WITHOUT recording any research outcome, keeping the
-              customer eligible for future research. Both are the same structural
-              control so they stay balanced, and both allow their label to WRAP
-              to two lines (whitespace-normal + auto height) so neither truncates
-              in the narrower equal-thirds column. */}
-          <DoneSkipActions
-            canComplete
-            busy={busy || cardPending}
-            doneLabel="Researched, Next"
-            busyLabel="Saving…"
-            skipLabel="Skip"
-            onDone={doneAndNext}
-            onSkip={onSkipped}
-          />
-        </ActionPanel>
-        )
+        </ContactResearchActionPanel>
       }
       context={
         // Center column: the self-contained Customer Contact card. It opens
@@ -791,7 +735,7 @@ function ContactReviewTask({
             onChange={setNote}
             disabled={busy}
             idPrefix="cr-note"
-            placeholder="For example: spoke with her daughter, who says the number changed in March."
+            placeholder="For example: spoke with her daughter."
           />
           <CustomerHistoryCard events={history} actorTimeZone={historyTz} />
         </>

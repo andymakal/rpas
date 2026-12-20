@@ -1,7 +1,7 @@
 'use client'
 /**
- * ContactResearchActionPanelB — alternate (Version B) left panel for the Find
- * Missing Contact Information screen, built on the workflow color vocabulary.
+ * ContactResearchActionPanel — the left panel for the Find Missing Contact
+ * Information screen, built on the workflow color vocabulary.
  *
  * From top to bottom: the direction in deep teal ("Find email and phone") with
  * the mentoring cap, a quiet count of customers left, any
@@ -28,7 +28,7 @@ function list(items: string[]): string {
   return new Intl.ListFormat('en', { style: 'long', type: 'conjunction' }).format(items)
 }
 
-export function ContactResearchActionPanelB({
+export function ContactResearchActionPanel({
   missing,
   remaining,
   picker,

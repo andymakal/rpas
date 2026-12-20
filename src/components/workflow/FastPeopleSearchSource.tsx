@@ -14,7 +14,8 @@
  */
 
 import { FileText, ExternalLink } from 'lucide-react'
-import { SourceCard, SourceHeader, ValueRow, useCopyField } from './contactSearchShared'
+import { SourceCard, SourceHeader } from './contactSearchShared'
+import { CopyField } from './CopyField'
 
 const FAST_PEOPLE_SEARCH_URL = 'https://www.fastpeoplesearch.com/'
 
@@ -34,7 +35,6 @@ export function FastPeopleSearchSource({
   /** Calm look (see ContactSearch). */
   calm?: boolean
 }) {
-  const { copied, copy } = useCopyField()
   const first = (firstName ?? '').trim()
   const last = (lastName ?? '').trim()
   const fullName = [first, last].filter(Boolean).join(' ') || (fallbackName ?? '').trim()
@@ -57,9 +57,9 @@ export function FastPeopleSearchSource({
         Search by full name and city and state. The name alone often finds the person; the city and
         state narrow it.
       </SourceHeader>
-      <ValueRow field="fps-name" display={fullName} copied={copied} onCopy={copy} disabled={!fullName} calm={calm} />
+      <CopyField layout="inline" value={fullName} emptyText="Unknown" />
       {cityState ? (
-        <ValueRow field="fps-location" display={cityState} copied={copied} onCopy={copy} calm={calm} />
+        <CopyField layout="inline" value={cityState} />
       ) : (
         <span className="inline-flex items-center gap-1.5 text-sm text-ink-supporting">
           <FileText className="size-4 shrink-0" aria-hidden /> No city/state on file — search by name

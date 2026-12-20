@@ -128,7 +128,7 @@ export { VerifyServicingAgentCard } from './VerifyServicingAgentCard'
 export { VersionToggle } from './VersionToggle'
 export { QuestionPrompt } from './QuestionPrompt'
 export { DecisionArea } from './DecisionArea'
-export { ContactResearchActionPanelB } from './ContactResearchActionPanelB'
+export { ContactResearchActionPanel } from './ContactResearchActionPanel'
 
 export { PolicyCard } from './PolicyCard'
 export {

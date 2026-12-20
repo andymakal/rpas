@@ -87,8 +87,6 @@ export function VerifyServicingAgentCard({
         label="Policy number"
         value={policyNumber}
         mono
-        copiedNotice="below"
-        copyButton="brand"
         className="rounded-xl border border-surface-border bg-surface-muted/40 p-4"
       />
       <DecisionArea>

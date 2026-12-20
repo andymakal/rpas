@@ -2,8 +2,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isPermanentPolicyReviewTypeName } from '@/lib/projects/workflows'
-import { WorkflowPage, WorkflowPageHeader, WorkflowBackLink, VersionToggle } from '@/components/workflow'
-import { resolveScreenVersion, versionSwitchingEnabled } from '@/lib/screen-versions'
+import { WorkflowPage, WorkflowPageHeader, WorkflowBackLink } from '@/components/workflow'
 import { ContactReviewClient } from '../ContactReviewClient'
 
 export const metadata: Metadata = { title: 'Find Missing Contact Information' }
@@ -29,11 +28,10 @@ export default async function ProjectContactReviewPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ customer_id?: string; v?: string }>
+  searchParams: Promise<{ customer_id?: string }>
 }) {
   const { id } = await params
-  const { customer_id, v } = await searchParams
-  const version = resolveScreenVersion(v)
+  const { customer_id } = await searchParams
   const supabase = createAdminClient()
 
   const { data } = await supabase
@@ -60,15 +58,10 @@ export default async function ProjectContactReviewPage({
         <WorkflowPageHeader
           title="Find Missing Contact Information"
           back={<WorkflowBackLink href="/my-work">Back to My Work</WorkflowBackLink>}
-          actions={
-            versionSwitchingEnabled() ? (
-              <VersionToggle current={version} keep={{ customer_id }} />
-            ) : undefined
-          }
         />
       }
     >
-      <ContactReviewClient projectId={project.id} initialCustomerId={customer_id ?? null} version={version} />
+      <ContactReviewClient projectId={project.id} initialCustomerId={customer_id ?? null} />
     </WorkflowPage>
   )
 }

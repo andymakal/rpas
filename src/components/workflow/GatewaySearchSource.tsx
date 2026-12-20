@@ -15,7 +15,8 @@
  */
 
 import { FileText } from 'lucide-react'
-import { SourceCard, SourceHeader, ValueRow, useCopyField } from './contactSearchShared'
+import { SourceCard, SourceHeader } from './contactSearchShared'
+import { CopyField } from './CopyField'
 
 export function GatewaySearchSource({
   lastName,
@@ -32,7 +33,6 @@ export function GatewaySearchSource({
   /** Calm look (see ContactSearch). */
   calm?: boolean
 }) {
-  const { copied, copy } = useCopyField()
   const lastDisplay = (lastName ?? '').trim() || (fallbackName ?? '').trim()
   const policies = (policyNumbers ?? []).map((p) => (p ?? '').trim()).filter((p) => p.length > 0)
 
@@ -43,14 +43,14 @@ export function GatewaySearchSource({
       >
         Select Other locations, then search by last name and policy number.
       </SourceHeader>
-      <ValueRow field="gw-last" display={lastDisplay} copied={copied} onCopy={copy} disabled={!lastDisplay} calm={calm} />
+      <CopyField layout="inline" value={lastDisplay} emptyText="Unknown" />
       {policies.length > 0 ? (
         <div className="space-y-1">
           <p className="text-xs font-medium uppercase tracking-wide text-ink-supporting">
             Policy number{policies.length > 1 ? 's' : ''}
           </p>
           {policies.map((policy, i) => (
-            <ValueRow key={`${policy}-${i}`} field={`gw-policy-${i}`} display={policy} copied={copied} onCopy={copy} mono calm={calm} />
+            <CopyField key={`${policy}-${i}`} layout="inline" value={policy} mono />
           ))}
         </div>
       ) : (
