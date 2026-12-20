@@ -31,6 +31,12 @@ import { DoneSkipActions } from './DoneSkipActions'
 import { CopyField } from './CopyField'
 import { BinaryChoice } from './BinaryChoice'
 
+/** The how-to shown in the mentoring cap (shared by both layouts). */
+export const VERIFY_SERVICING_AGENT_MENTORING =
+  'Copy the policy number, search it in the Everlake Agent Portal Contract Look-Up, then record ' +
+  'whether a contract was found. If a contract comes up we are the servicing agent; if Everlake ' +
+  'can’t find it, we are not.'
+
 export function VerifyServicingAgentCard({
   policyNumber,
   remaining,
@@ -61,18 +67,19 @@ export function VerifyServicingAgentCard({
 
   return (
     <ActionPanel>
-      {/* Title + mentoring (the how-to lives in the cap, opened on demand). */}
-      <CallMentorCap heading="Verify servicing agent">
-        Copy the policy number, search it in the Everlake Agent Portal Contract Look-Up, then record
-        whether a contract was found. If a contract comes up we are the servicing agent; if Everlake
-        can’t find it, we are not.
+      {/* Count DOWN (how many are still to check) beside the mentoring cap. The
+          page title already says "Verify Servicing Agent", so the card does not
+          repeat it. The how-to lives in the cap, opened on demand. */}
+      <CallMentorCap
+        heading={
+          <>
+            <span className="tabular-nums">{remaining}</span>{' '}
+            {remaining === 1 ? 'policy' : 'policies'} left to verify
+          </>
+        }
+      >
+        {VERIFY_SERVICING_AGENT_MENTORING}
       </CallMentorCap>
-
-      {/* Count DOWN: how many are still to check. */}
-      <p className="text-sm font-medium text-ink-secondary">
-        <span className="tabular-nums font-semibold text-ink">{remaining}</span>{' '}
-        {remaining === 1 ? 'policy' : 'policies'} left to verify
-      </p>
 
       <CopyField
         label="Policy number"

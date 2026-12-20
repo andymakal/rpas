@@ -21,6 +21,7 @@ export function CopyField({
   value,
   mono = false,
   size = 'lg',
+  copiedNotice = 'button',
   className,
 }: {
   /** The small uppercase label above the value (e.g. "Policy number"). */
@@ -31,6 +32,11 @@ export function CopyField({
   mono?: boolean
   /** Value text size: 'lg' (default, prominent) or 'md'. */
   size?: 'lg' | 'md'
+  /** Where the "Copied" confirmation shows. 'button' (default): the Copy button
+   * itself turns teal and reads "Copied". 'below': the button stays put and a
+   * narrow green "Copied" strip appears under the field (its space is reserved,
+   * so the controls below never shift). */
+  copiedNotice?: 'button' | 'below'
   className?: string
 }) {
   const [copied, setCopied] = useState(false)
@@ -63,13 +69,23 @@ export function CopyField({
         </span>
       </div>
       <WorkflowButton
-        icon={copied ? Check : Copy}
-        selected={copied}
+        icon={copied && copiedNotice === 'button' ? Check : Copy}
+        selected={copied && copiedNotice === 'button'}
         onClick={copy}
         disabled={!hasValue}
       >
-        {copied ? 'Copied' : 'Copy'}
+        {copied && copiedNotice === 'button' ? 'Copied' : 'Copy'}
       </WorkflowButton>
+      {copiedNotice === 'below' && (
+        <div className="basis-full h-8" aria-live="polite">
+          {copied && (
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-status-confirmed-border bg-status-confirmed-fill px-3 py-1 text-sm font-semibold text-status-confirmed-strong">
+              <Check className="size-4" aria-hidden />
+              Copied
+            </span>
+          )}
+        </div>
+      )}
     </div>
   )
 }

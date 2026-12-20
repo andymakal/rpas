@@ -6,15 +6,18 @@
  * Same props contract and interaction guarantees as version A (the answer only
  * SELECTS, only Save and Next COMMITS, Skip abandons), so the host swaps one for
  * the other with no other change. B is the stripped-down layout for a
- * five-second task: whose policy it is, the policy number with Copy, what
- * Everlake showed, and Save and Next. No how-to and no explanatory commentary.
+ * five-second task: the count left, whose policy it is, the policy number with
+ * Copy, what Everlake showed, and Save and Next. The how-to is in the mentoring
+ * cap, like every other mentoring surface; there is no on-screen commentary.
  */
 import { useEffect, useState } from 'react'
 import { CircleCheck, CircleX } from 'lucide-react'
 import { ActionPanel } from './primitives'
+import { CallMentorCap } from './CallMentorCap'
 import { DoneSkipActions } from './DoneSkipActions'
 import { CopyField } from './CopyField'
 import { BinaryChoice } from './BinaryChoice'
+import { VERIFY_SERVICING_AGENT_MENTORING } from './VerifyServicingAgentCard'
 
 export function VerifyServicingAgentCardB({
   policyNumber,
@@ -41,11 +44,17 @@ export function VerifyServicingAgentCardB({
   const [choice, setChoice] = useState<'yes' | 'no' | null>(null)
   useEffect(() => { setChoice(null) }, [policyNumber])
   return (
-    <ActionPanel heading="Look this policy up in Everlake">
-      <p className="text-sm font-medium text-ink-secondary">
-        <span className="tabular-nums font-semibold text-ink">{remaining}</span>{' '}
-        {remaining === 1 ? 'policy' : 'policies'} left to verify
-      </p>
+    <ActionPanel>
+      <CallMentorCap
+        heading={
+          <>
+            <span className="tabular-nums">{remaining}</span>{' '}
+            {remaining === 1 ? 'policy' : 'policies'} left to verify
+          </>
+        }
+      >
+        {VERIFY_SERVICING_AGENT_MENTORING}
+      </CallMentorCap>
       <div>
         <p className="text-xl font-semibold text-ink">{customerName ?? 'Customer name not on file'}</p>
         {carrier && <p className="text-base font-medium text-ink-secondary">{carrier}</p>}
@@ -54,13 +63,14 @@ export function VerifyServicingAgentCardB({
         label="Policy number"
         value={policyNumber}
         mono
+        copiedNotice="below"
         className="rounded-xl border border-surface-border bg-surface-muted/40 p-4"
       />
       <BinaryChoice
-        question="What did Everlake show?"
+        question="Does Everlake show we are the servicing agent?"
         options={[
-          { value: 'yes', label: 'Contract found: we’re the servicing agent', icon: CircleCheck },
-          { value: 'no', label: 'Not found: we are not', icon: CircleX },
+          { value: 'yes', label: 'Contract found: we are', icon: CircleCheck },
+          { value: 'no', label: 'Not found: we aren’t', icon: CircleX },
         ]}
         value={choice}
         onChange={setChoice}
