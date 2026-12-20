@@ -925,3 +925,29 @@ Added 2026-12-18. On `development` and the bobdev preview. NOT in production. Re
 
 - SHIPPED TO PRODUCTION 2026-12-19 09:42 CT: PR #45 (merge 8ae3d22), Vercel dpl right-path-agency-system-3trzpojxq. Migrations 20261218000001, 20261219000001, 20261219000002 applied to prod from this machine (CLI linked to prod, dry run first, Bob's explicit go; the GitHub production workflow has no SUPABASE_DB_URL_PRODUCTION secret and no reviewer gate). Verified prod roster, schedule_appointment routing, 4 schedule columns. main == development. CLI relinked to dev.
 
+---
+# HANDOFF — Light-screen visual language rollout (follow-ups to keep an eye on)
+Added 2026-12-20. Status: Verify Servicing Agent (PR #47) and Find Missing Contact
+Information (PR #48) are in production. Color vocabulary and the CopyField rule are in
+.kiro/steering/workflow-visual-rules.md. Delete this section when the items below are done
+or dropped. Bob's call on each; none are started.
+- BLUE INFO BOXES: the OperationalTag tone="info" renders a light-blue box with cramped
+  text (seen under the search boxes on Find Missing Phone Numbers). Bob dislikes blue.
+  Used in 6 places: my-work/MyWorkClient.tsx, projects/[id]/Review1035Client.tsx,
+  stewardship/StewardshipClient.tsx, panels/ReadyToEmailAction.tsx, panels/ResearchAction.tsx,
+  panels/UnableToCallAction.tsx. Fixing the one tone in the shared component changes all six.
+  Bob said: keep an eye on it, come back later.
+- HistoryNotesField stays AMBER on purpose (Bob likes that it draws the eye to history).
+- "Find Missing Phone Numbers" (/stewardship/unable-to-call): Bob is not sure anyone uses it.
+  Decide after usage data exists (see next item). No screen usage tracking exists yet.
+- SCREEN USAGE TRACKING: nothing records which screens are used. Proposed (not built): a small
+  own-database log of page visits (user, path, time) fed from a client hook in the internal
+  layout. It needs a new table, so it goes through supabase/migrations like any schema change.
+- Possible flake: on a first local load, Find Missing Contact Information once showed "Contact
+  research complete" with customers waiting; a reload fixed it and it did not reproduce. The
+  component reads a ref during render (pre-existing eslint react-hooks/refs error in
+  ContactReviewClient.tsx). First suspect if it recurs.
+- Other light screens not yet moved to the new color vocabulary / DecisionArea / QuestionPrompt.
+- Demo data (dev database only): project "DEMO: Verify Servicing Agent" with five Demo-Sample
+  customers; reset/remove SQL in scripts/demo-data/verify-servicing-agent.sql. Dulce test login
+  password is "password" (Bob's choice).
