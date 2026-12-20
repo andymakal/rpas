@@ -28,7 +28,7 @@ import {
   TextAttempt, useTextDraft, textOutcome, type TextUnavailableReason,
   EmailAttempt, useFollowUpEmailDraft, emailOutcome,
   CallbackPrecisionFields, useCallbackPrecisionDraft,
-  StepTrail, type StepTrailItem, DecisionArea, QuestionPrompt,
+  StepTrail, type StepTrailItem, DecisionArea, QuestionPrompt, AddNotesReminder,
 } from '@/components/workflow'
 import { hasExactTime, commitmentSummary, resolveDueDate } from '@/lib/calendar/callback-precision'
 import { deriveCustomerZone } from '@/lib/calendar/customer-zone'
@@ -457,6 +457,12 @@ export function OutreachCallPanel({
       }
     }
     const summary = commitmentSummary(cb, dueDate ? shortDate(dueDate) : null)
+    // The callback time as the customer gave it, so history says WHEN (not just
+    // the next due date): an exact time, a set of days and bands, or any time.
+    // History carries the full date with the year (a callback can be months out).
+    const fullDate = dueDate ? `${dueDate.slice(5, 7)}/${dueDate.slice(8, 10)}/${dueDate.slice(0, 4)}` : null
+    const historyLabel = commitmentSummary(cb, fullDate)
+    if (historyLabel) action.callback_label = historyLabel
     act(
       action,
       hasExactTime(cb)
@@ -602,6 +608,9 @@ export function OutreachCallPanel({
                       ? `Form mailed to customer.${nextSuffix}`
                       : `Form sent to customer.${nextSuffix}`
                 }
+                beforeConfirm={
+                  <AddNotesReminder>Anything they asked or told you on the call.</AddNotesReminder>
+                }
                 onAlreadyHeldChange={setFormAlreadyHeld}
                 onMethodChange={setFormMethod}
                 onGeneratedChange={setFormGenerated}
@@ -643,6 +652,10 @@ export function OutreachCallPanel({
               {apptError && (
                 <p className="text-sm text-status-missing-strong">{apptError}</p>
               )}
+              <AddNotesReminder>
+                If they gave a loose time (&ldquo;after the first of the year&rdquo;, &ldquo;in six months&rdquo;), pick
+                the date to call again with Any time, and write their words in the notes.
+              </AddNotesReminder>
               <WorkflowButton icon={Check} selected disabled={busy || apptSaving || cbDraft.validation.status !== 'valid'}
                 onClick={saveCallback}>
                 {apptSaving ? 'Saving\u2026' : hasExactTime(cbDraft.draft) ? 'Save appointment' : 'Save promised callback'}
@@ -665,13 +678,16 @@ export function OutreachCallPanel({
               <p className="text-base text-ink-secondary">
                 Record the customer&apos;s decision to decline. Outreach stops unless someone deliberately reopens it.
               </p>
+              <AddNotesReminder>
+                Why they said no, and whether it&apos;s worth trying again at a later time.
+              </AddNotesReminder>
               <WorkflowButton icon={CircleAlert} selected disabled={busy}
                 onClick={() => act(
                   { type: 'record-attempt', call: 'not-interested', note: noteForAction },
                   'Recorded as not interested. Outreach stopped; a human decides any next step.',
                   { advanceToNext: true },
                 )}>
-                Record not interested
+                {`Customer decided not to agree.${nextSuffix}`}
               </WorkflowButton>
             </div>
           )}

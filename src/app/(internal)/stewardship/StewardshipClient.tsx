@@ -1238,6 +1238,8 @@ function sameCallSelection(a: CallSelection | null, b: CallSelection | null): bo
     a.badNumber === b.badNumber &&
     a.decision === b.decision &&
     a.callbackDate === b.callbackDate &&
+    a.callbackLabel === b.callbackLabel &&
+    a.callbackIsAppointment === b.callbackIsAppointment &&
     a.formSent === b.formSent &&
     a.formDeliveryMethod === b.formDeliveryMethod &&
     a.formAlreadyHeld === b.formAlreadyHeld &&

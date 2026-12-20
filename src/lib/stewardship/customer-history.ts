@@ -389,7 +389,7 @@ const SYSTEM_OUTCOME_PHRASES: readonly RegExp[] = [
   // sentence is matched first; only then the bare lead, anchored to end-of-note
   // so it never partially strips one of the longer reached sentences.
   /^Spoke with customer\.\s*Customer agreed to authorize our office as servicing agent\.\s*Authorization form (?:emailed|sent by postal mail)\.\s*Awaiting signed authorization\.?/i,
-  /^Spoke with customer\.\s*Customer requested a callback(\s+on\s+\S+)?\.?/i,
+  /^Spoke with customer\.\s*Customer requested a callback(\s+on\s+\S+|:\s+[^.]+)?\.?/i,
   /^Spoke with customer\.\s*Customer declined servicing-agent authorization\.\s*Further outreach stopped unless deliberately reopened\.?/i,
   /^Spoke with customer\.\s*$/i,
   // Didn't-reach call sentences. The lead is "Call attempt" (an attempted
@@ -513,7 +513,8 @@ const SYSTEM_DESCRIPTIONS: ReadonlyArray<{ match: RegExp; describe: string }> = 
   },
   {
     // Reached · wants callback (date preserved from the stored sentence).
-    match: /^Spoke with customer\.\s*Customer requested a callback(\s+on\s+(\S+))?\.?$/i,
+    // Newer entries carry the time as given ("callback: Any day · 12–3"); older ones a date ("on 2026-11-05").
+    match: /^Spoke with customer\.\s*Customer requested a callback(?:\s+on\s+(\S+)|:\s+([^.]+))?\.?$/i,
     describe: 'Spoke with customer. Customer requested a callback.',
   },
   {
@@ -606,7 +607,7 @@ const SYSTEM_DESCRIPTIONS: ReadonlyArray<{ match: RegExp; describe: string }> = 
       'Spoke with customer. Customer declined servicing-agent authorization. Further outreach stopped unless deliberately reopened.',
   },
   {
-    match: /^Customer asked for a callback(\s+on\s+(\S+))?\.?$/i,
+    match: /^Customer asked for a callback(?:\s+on\s+(\S+))?\.?$/i,
     // Preserve the date when the stored sentence carries one.
     describe: 'Spoke with customer. Customer requested a callback.',
   },
@@ -650,8 +651,13 @@ export function describeHistoryNote(note: string | null): string | null {
       // rule). The required phrasing is "requested a callback on <date>"; the
       // legacy sentence used "asked for a callback" — honor whichever the
       // matched description uses so the displayed date reads consistently.
+      // Both callback rules capture the date in group 1; the current rule also
+      // captures the time as the customer gave it in group 2.
       if (/requested a callback/i.test(describe) && m[2]) {
-        const when = formatCallbackDate(m[2])
+        return `Spoke with customer. Customer requested a callback: ${m[2].trim()}.`
+      }
+      if (/requested a callback/i.test(describe) && m[1]) {
+        const when = formatCallbackDate(m[1])
         return when ? `Spoke with customer. Customer requested a callback on ${when}.` : describe
       }
       if (/asked for a callback/i.test(describe) && m[2]) {

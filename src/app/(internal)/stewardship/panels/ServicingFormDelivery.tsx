@@ -42,7 +42,7 @@ export function ServicingFormDelivery({
   heading, coaching, directiveFormName = 'servicing-agent authorization form',
   detail, request, name, busy, act, confirmLabelFor, onConfirm,
   onAlreadyHeldChange, onMethodChange, onGeneratedChange,
-  emailOnly = false, onSkip, layout = 'classic',
+  emailOnly = false, onSkip, layout = 'classic', beforeConfirm,
 }: {
   /** The unit's heading, rendered with the graduation-cap coaching beside it.
    * Caller-supplied so the same unit titles any form it sends. Omit to render no
@@ -99,6 +99,9 @@ export function ServicingFormDelivery({
    * vocabulary: recipients, one primary action, a short attach directive, and a
    * pale teal decision area (Yes, next / Skip for now). Same behavior either way. */
   layout?: 'classic' | 'calm'
+  /** Shown directly above the confirm button (classic layout), e.g. a reminder
+   * to add notes before moving on. */
+  beforeConfirm?: ReactNode
 }) {
   const [preparing, setPreparing] = useState(false)
   const [prepError, setPrepError] = useState<string | null>(null)
@@ -350,6 +353,7 @@ export function ServicingFormDelivery({
           whole section. Its wording depends on the path: a form we just sent
           ("Form sent to customer") vs one the customer already had, where the
           action was making sure they understand what to do, not sending. */}
+      {beforeConfirm}
       <WorkflowButton
         icon={Check}
         selected

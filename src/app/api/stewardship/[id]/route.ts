@@ -908,6 +908,10 @@ export async function PATCH(
     // signalled by the voicemail CHANNEL touch in this same attempt; the call
     // sentence must never claim a voicemail that was not left.
     const voicemailLeft = action.voicemail === 'touch'
+    const callbackLabel =
+      typeof action.callback_label === 'string'
+        ? action.callback_label.replace(/[.\r\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)
+        : ''
     const callLabel: Record<CallOutcome, string> = {
       reached: 'Spoke with customer.',
       // A didn't-reach call leads with "Call attempt" — an attempted outbound
@@ -918,7 +922,12 @@ export async function PATCH(
         : 'Call attempt. Next call scheduled.',
       'bad-number': 'Call attempt. Number is not working. Customer referred to Contact Research.',
       'not-interested': 'Spoke with customer. Customer declined servicing-agent authorization. Further outreach stopped unless deliberately reopened.',
-      callback: `Spoke with customer. Customer requested a callback${action.callback_date ? ` on ${action.callback_date}` : ''}.`,
+      // The time as the customer gave it ("12/22/2026 · any time", "Any day ·
+      // 12–3") when the screen sent one; otherwise the due date. Periods are
+      // removed so the history reader can tell where the sentence ends.
+      callback: callbackLabel
+        ? `Spoke with customer. Customer requested a callback: ${callbackLabel}.`
+        : `Spoke with customer. Customer requested a callback${action.callback_date ? ` on ${action.callback_date}` : ''}.`,
     }
     // Map a non-call channel outcome to its stored note marker. An 'unusable'
     // outcome is VALUE-SCOPED: it records the specific failed value (the email
