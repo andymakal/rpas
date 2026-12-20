@@ -591,7 +591,7 @@ function ContactReviewTask({
   const missingList = [
     !customer.has_email && 'email',
     !customer.has_phone && 'phone',
-    !customer.has_address && 'mailing address',
+    !customer.has_address && 'address',
   ].filter((m): m is string => !!m)
 
   return (
@@ -599,12 +599,11 @@ function ContactReviewTask({
       // Find Missing Contact Information: widen the CENTER column (the Customer
       // Contact card) where the left action is mostly click-through and the
       // right is reference history.
-      columns="wide-context"
+      columns={version === 'b' ? 'wide-work' : 'wide-context'}
       header={null}
       action={
         version === 'b' ? (
           <ContactResearchActionPanelB
-            customerName={name}
             missing={missingList}
             remaining={remaining}
             notice={

@@ -3,11 +3,11 @@
  * ContactResearchActionPanelB — alternate (Version B) left panel for the Find
  * Missing Contact Information screen, built on the workflow color vocabulary.
  *
- * From top to bottom: the direction in deep teal ("Find Maria's missing email
- * and phone") with the mentoring cap, a quiet count of customers left, any
+ * From top to bottom: the direction in deep teal ("Find email and phone") with
+ * the mentoring cap, a quiet count of customers left, any
  * exception note, the search sources (information, no nested boxes), and the
- * decision area: a pale teal region holding the question "Done with this
- * customer?" with the commit and skip actions. The host owns every behavior;
+ * decision area: a pale teal region holding the question "Finished
+ * researching?" with the commit ("Yes, next") and skip actions. The host owns every behavior;
  * this panel only arranges what it is given.
  */
 import type { ReactNode } from 'react'
@@ -27,12 +27,7 @@ function list(items: string[]): string {
   return new Intl.ListFormat('en', { style: 'long', type: 'conjunction' }).format(items)
 }
 
-function possessive(name: string): string {
-  return /s$/i.test(name) ? `${name}’` : `${name}’s`
-}
-
 export function ContactResearchActionPanelB({
-  customerName,
   missing,
   remaining,
   notice,
@@ -42,9 +37,9 @@ export function ContactResearchActionPanelB({
   onDone,
   onSkip,
 }: {
-  customerName: string
   /** What is still missing, in order, e.g. ['email', 'phone']. Empty when the
-   * customer's contact information is now complete. */
+   * customer's contact information is now complete. The customer's name is not
+   * repeated here: the contact card in the middle already carries it. */
   missing: string[]
   /** How many customers are still to research, this one included. Omit when the
    * open customer is not part of the routine list (a deliberate reopen). */
@@ -59,9 +54,7 @@ export function ContactResearchActionPanelB({
   onSkip: () => void
 }) {
   const heading =
-    missing.length > 0
-      ? `Find ${possessive(customerName)} missing ${list(missing)}`
-      : `${possessive(customerName)} contact information is complete`
+    missing.length > 0 ? `Find ${list(missing)}` : 'Contact information is complete'
   return (
     <ActionPanel>
       <div className="space-y-1">
@@ -84,11 +77,11 @@ export function ContactResearchActionPanelB({
       )}
       {/* The decision area: a pale teal region groups the question with its actions. */}
       <div className="space-y-4 rounded-xl bg-brand-subtle p-4">
-        <QuestionPrompt>Done with this customer?</QuestionPrompt>
+        <QuestionPrompt>Finished researching?</QuestionPrompt>
         <DoneSkipActions
           canComplete
           busy={busy}
-          doneLabel="Researched, Next"
+          doneLabel="Yes, next"
           onDone={onDone}
           onSkip={onSkip}
         />
