@@ -126,7 +126,6 @@ export { BinaryChoice, type BinaryOption } from './BinaryChoice'
 
 export { VerifyServicingAgentCard } from './VerifyServicingAgentCard'
 export { VerifyServicingAgentCardB } from './VerifyServicingAgentCardB'
-export { VerifyProgressList, type VerifyProgressRow } from './VerifyProgressList'
 export { VersionToggle } from './VersionToggle'
 
 export { PolicyCard } from './PolicyCard'

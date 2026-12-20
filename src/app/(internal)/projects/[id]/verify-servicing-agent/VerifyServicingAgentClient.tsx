@@ -26,7 +26,6 @@ import {
   WorkflowButton,
   VerifyServicingAgentCard,
   VerifyServicingAgentCardB,
-  VerifyProgressList,
   StatusPanel,
 } from '@/components/workflow'
 import type { ScreenVersion } from '@/lib/screen-versions'
@@ -152,45 +151,6 @@ export function VerifyServicingAgentClient({
   const nothingToDo = policies.length === 0
   const allDone = remaining === 0 && policies.length > 0
 
-  if (version === 'b') {
-    const unverified = policies.filter((p) => p.sa_status === 'unknown')
-    return (
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className="space-y-4">
-          {nothingToDo ? (
-            <StatusPanel tone="empty">No policies to verify in this project.</StatusPanel>
-          ) : allDone ? (
-            <StatusPanel tone="done" title="All policies verified.">
-              Every policy in this project has been checked.
-            </StatusPanel>
-          ) : current ? (
-            <VerifyServicingAgentCardB
-              policyNumber={current.policy_number}
-              customerName={current.customer_name}
-              carrier={current.carrier}
-              busy={busy}
-              errorText={saveError}
-              onRecord={(isSA) => void record(isSA)}
-              onSkip={skip}
-            />
-          ) : null}
-        </div>
-        {!nothingToDo && (
-          <VerifyProgressList
-            total={policies.length}
-            verified={policies.length - remaining}
-            upcoming={unverified.map((p) => ({
-              id: p.id,
-              policyNumber: p.policy_number,
-              customerName: p.customer_name,
-            }))}
-            currentId={currentId}
-          />
-        )}
-      </div>
-    )
-  }
-
   return (
     <div className="max-w-2xl space-y-4">
       {nothingToDo ? (
@@ -199,6 +159,17 @@ export function VerifyServicingAgentClient({
         <StatusPanel tone="done" title="All policies verified.">
           Every policy in this project has been checked.
         </StatusPanel>
+      ) : current && version === 'b' ? (
+        <VerifyServicingAgentCardB
+          policyNumber={current.policy_number}
+          customerName={current.customer_name}
+          carrier={current.carrier}
+          remaining={remaining}
+          busy={busy}
+          errorText={saveError}
+          onRecord={(isSA) => void record(isSA)}
+          onSkip={skip}
+        />
       ) : current ? (
         <VerifyServicingAgentCard
           policyNumber={current.policy_number}
