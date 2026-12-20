@@ -21,7 +21,7 @@
  */
 
 import Link from 'next/link'
-import { ArrowRight, Phone, CheckCircle2 } from 'lucide-react'
+import { ArrowRight, Phone } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { AssistantPanel } from './panels'
 import type { DailyDirectionState } from '@/lib/daily-direction/types'
@@ -139,12 +139,7 @@ export function DailyDirectionBriefing({
             ))}
           </ul>
         </div>
-      ) : (
-        <div className="flex items-center gap-2 border-t border-surface-border pt-4 text-base text-ink-supporting">
-          <CheckCircle2 className="size-5 text-status-confirmed" aria-hidden />
-          The Stewardship board is clear.
-        </div>
-      )}
+      ) : null}
     </AssistantPanel>
   )
 }

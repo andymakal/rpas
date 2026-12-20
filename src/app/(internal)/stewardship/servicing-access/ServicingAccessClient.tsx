@@ -321,8 +321,8 @@ export function ServicingAccessClient({
         title={handledCount > 0 ? 'Servicing access complete' : 'No servicing access work right now'}
         body={
           handledCount > 0
-            ? `You handled ${handledCount} ${handledCount === 1 ? 'customer' : 'customers'} this session. There is no more servicing access work waiting.`
-            : 'No signed authorizations are waiting to be processed. When one arrives, find the customer above to start, or check back as forms come in.'
+            ? `You handled ${handledCount} ${handledCount === 1 ? 'customer' : 'customers'} this session.`
+            : undefined
         }
         onCheckAgain={() => { setHandled(new Set()); directOpenedRef.current = false; setLoading(true); void load() }}
         footerIcon={FileCheck2}

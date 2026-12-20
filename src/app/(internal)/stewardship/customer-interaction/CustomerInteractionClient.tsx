@@ -273,10 +273,6 @@ export function CustomerInteractionClient({
         <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-surface-border bg-surface-card p-10 text-center">
           <MessageSquare className="size-10 text-ink-muted" aria-hidden />
           <p className="text-lg font-semibold text-ink">No active conversations right now</p>
-          <p className="text-base text-ink-secondary">
-            No customers are in an active conversation. When one responds, find the customer above to
-            start, or refresh as responses come in.
-          </p>
         </div>
       ) : (
         <ul className="space-y-3">
