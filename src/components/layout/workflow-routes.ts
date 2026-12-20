@@ -19,6 +19,7 @@ const WORKFLOW_ROUTE_PREFIXES = [
   '/stewardship',
   '/quote-follow-up',
   '/admin/todays-focus',
+  '/admin/screen-usage',
 ] as const
 
 /** True when a pathname belongs to Bob's light-theme workflow layer. */

@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { ActorTimeZoneSync } from '@/lib/time/ActorTimeZoneSync'
+import { ScreenVisitLogger } from '@/lib/usage/ScreenVisitLogger'
 import { SidebarCollapseProvider } from '@/components/layout/SidebarCollapseProvider'
 
 export default async function InternalLayout({
@@ -32,6 +33,8 @@ export default async function InternalLayout({
             server surfaces (Daily Direction, future scheduling/queues) render on
             the actor's own clock. Renders nothing. */}
         <ActorTimeZoneSync />
+        {/* Records which internal screen is opened (Screen Usage page). Renders nothing. */}
+        <ScreenVisitLogger />
         <Sidebar userEmail={user.email ?? ''} />
         <main style={{ flex: '1 1 0%', minWidth: 0, overflowY: 'auto' }} className="bg-slate-950">{children}</main>
       </div>
