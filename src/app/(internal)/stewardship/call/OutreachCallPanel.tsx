@@ -132,9 +132,6 @@ export function OutreachCallPanel({
   // resumes at the finish step (the form), like layout A.
   const layout = useCallLayout()
   const [step, setStep] = useState<CallStepKey>(reached ? 'finish' : 'call')
-  // The furthest step reached on the current path (index into callFlow). Steps
-  // up to it stay in the trail and can be clicked; steps after it are hidden.
-  const [furthest, setFurthest] = useState<number>(reached ? 3 : 0)
 
   // ── Didn\u2019t-reach sub-state ──────────────────────────────────────────────
   // Each channel is a self-contained Lego owning its own Yes/No + reason draft
@@ -489,40 +486,35 @@ export function OutreachCallPanel({
     setTalkPathTopOpen(false)
     setTalkPathReachedOpen(false)
   }
-  // Layout B: pick Reached / Didn't reach and move to that branch's first step.
-  // Switching branch clears the other branch's answers; re-picking the same one
-  // keeps what was already answered.
-  //
-  // The trail shows only steps already visited. Changing an answer that decides
-  // the path (Reached vs Didn't reach, or which decision) drops every step after
-  // it, so the old branch's steps disappear and the worker walks the new branch
-  // in order. Going back WITHOUT changing an answer keeps everything, so the
-  // worker can return to where they were.
-  function goToStep(next: CallStepKey, path: ReachChoice = reach) {
+  // Layout B navigation, written for a worker we are trying not to confuse:
+  //   - The trail shows ONLY the steps behind the current one, plus the current
+  //     one. Nothing ahead is ever shown, so a check always means "answered".
+  //   - The only way forward is answering the step on screen (or Next once it is
+  //     answered). Clicking an earlier step goes back to it and hides every step
+  //     after it.
+  //   - Going back never throws away answers. If the worker gives the same answer
+  //     again, the next step opens with what they had already filled in. If they
+  //     give a DIFFERENT answer to Reached? or the decision, the old path's
+  //     answers are cleared and the new path starts fresh.
+  function goToStep(next: CallStepKey) {
     setStep(next)
-    const idx = callFlow(path).indexOf(next)
-    setFurthest(f => Math.max(f, idx))
   }
   function pickReach(next: 'reached' | 'not-reached') {
-    if (next === reach) {
-      // Same answer: keep what was answered after it and move on.
-      goToStep(next === 'reached' ? (decision ? 'finish' : 'decision') : 'voicemail', next)
-      return
+    if (next !== reach) {
+      if (next === 'reached') {
+        resetNotReached()
+        setTalkPathTopOpen(false)
+        setTalkPathReachedOpen(false)
+      }
+      setDecision(null); setApptError(null)
+      setReach(next)
     }
-    if (next === 'reached') {
-      resetNotReached()
-      setTalkPathTopOpen(false)
-      setTalkPathReachedOpen(false)
-    }
-    setDecision(null); setApptError(null)
-    setReach(next)
     setStep(next === 'reached' ? 'decision' : 'voicemail')
-    setFurthest(2)
   }
   function pickDecision(v: 'advance' | 'decline' | 'defer' | 'divert' | null) {
-    if (v === null) { setDecision(null); setFurthest(2); return }
-    if (v !== decision) { setDecision(v); setApptError(null); setFurthest(2) }
-    goToStep('finish', 'reached')
+    if (v === null) { setDecision(null); return }
+    if (v !== decision) { setDecision(v); setApptError(null) }
+    setStep('finish')
   }
   function chooseNotReached() {
     if (reach === 'not-reached') { setReach(null); resetNotReached(); return }
@@ -730,14 +722,13 @@ export function OutreachCallPanel({
       k === 'reach' ? (reach === 'reached' ? 'Reached' : reach === 'not-reached' ? 'Didn\u2019t reach' : null)
       : k === 'decision' ? decisionSummary
       : null
-    // Only visited steps show. Every visited step other than the current one is
-    // live (clickable), whether it is behind or ahead of where the worker is now.
-    const visible = flow.slice(0, Math.max(furthest, currentIndex) + 1)
+    // Only the steps behind the current one, and the current one, show.
+    const visible = flow.slice(0, currentIndex + 1)
     const trail: StepTrailItem[] = visible.map((k, idx) => ({
       key: k,
       label: stepLabel[k],
       summary: stepSummary(k),
-      state: idx === currentIndex ? 'current' : 'done',
+      state: idx < currentIndex ? 'done' : 'current',
     }))
 
     const nextButton = (to: CallStepKey, ready: boolean) => (
