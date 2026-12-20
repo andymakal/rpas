@@ -927,8 +927,18 @@ Added 2026-12-18. On `development` and the bobdev preview. NOT in production. Re
 
 ---
 # HANDOFF — Light-screen visual language rollout (follow-ups to keep an eye on)
-Added 2026-12-20. Status: Verify Servicing Agent (PR #47) and Find Missing Contact
-Information (PR #48) are in production. Color vocabulary and the CopyField rule are in
+Added 2026-12-20. Status: all three prep screens are in production: Verify Servicing Agent
+(PR #47), Find Missing Contact Information (PR #48), Send Introductory Emails (PR #50).
+Screen visit log is live (PR #49). NEXT (Bob, 2026-12-20): continue the A/B review with the
+next workflow step after the prep stage (likely Make the Calls That Are Due); same pattern:
+VersionToggle + Version B on the color vocabulary, browser-test as Dulce (TEST), then ship.
+Reusable pieces: WorkPanelHeader, RemainingCount, DecisionArea, QuestionPrompt, CopyField,
+HistoryNotesField, WorkCompleteState (finish panel, panel width), SearchSelect picker.
+- Leftover data: ~19 open stewardship rows in PRODUCTION belong to customers already the
+  servicing agent (12 in ready-to-email). Screens now hide them; nobody has closed them.
+  Ask Bob whether to close them out.
+- Demo (dev only): Maria, Thomas, Dolores Demo-Sample have real ready-to-email outreach rows
+  and example.com emails; Bob may have sent one. Reset SQL notes in the demo script. Color vocabulary and the CopyField rule are in
 .kiro/steering/workflow-visual-rules.md. Delete this section when the items below are done
 or dropped. Bob's call on each; none are started.
 - BLUE INFO BOXES: the OperationalTag tone="info" renders a light-blue box with cramped
