@@ -212,14 +212,15 @@ export function ServicingFormDelivery({
   if (layout === 'calm') {
     return (
       <div className="space-y-4">
-        {method === 'email' && !alreadyHasForm && <EmailRecipients email={email} />}
-        <div className="space-y-2">
+        {/* The customer's address is on the contact card; show only who is copied. */}
+        {method === 'email' && !alreadyHasForm && <EmailRecipients email={email} copiesOnly />}
+        <div className="grid grid-cols-2 gap-2">
           <WorkflowButton
             icon={ExternalLink}
             selected={!alreadyHasForm}
             onClick={prepareAndOpen}
             disabled={preparing || !canGenerate || (method === 'postal' && !customerHasAddress)}
-            className="w-full justify-center"
+            className="h-auto min-h-12 w-full justify-center whitespace-normal py-2 text-center leading-tight"
           >
             {genLabel}
           </WorkflowButton>
@@ -228,7 +229,7 @@ export function ServicingFormDelivery({
             selected={alreadyHasForm}
             disabled={busy || preparing}
             onClick={() => setAlreadyHasForm(v => !v)}
-            className="w-full justify-center"
+            className="h-auto min-h-12 w-full justify-center whitespace-normal py-2 text-center leading-tight"
           >
             {method === 'postal' ? 'Already has packet' : 'Already has form'}
           </WorkflowButton>

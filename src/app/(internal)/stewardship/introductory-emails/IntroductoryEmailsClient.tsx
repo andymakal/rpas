@@ -26,7 +26,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, Mail } from 'lucide-react'
 import {
-  WorkCompleteState, SearchSelect, RemainingCount, WorkPanelHeader, type SearchSelectOption,
+  WorkCompleteState, SearchSelect, WorkPanelHeader, type SearchSelectOption,
 } from '@/components/workflow'
 import type { ScreenVersion } from '@/lib/screen-versions'
 import {
@@ -390,14 +390,12 @@ export function IntroductoryEmailsClient({
             version === 'b' ? (
               <>
                 <WorkPanelHeader
-                  direction="Send introductory email"
                   mentoring={MENTORING}
                   count={
-                    <RemainingCount
-                      count={remaining.length}
-                      one="customer left to email"
-                      many="customers left to email"
-                    />
+                    <>
+                      <span className="tabular-nums">{remaining.length}</span>{' '}
+                      {remaining.length === 1 ? 'customer left to email' : 'customers left to email'}
+                    </>
                   }
                 />
                 <SearchSelect

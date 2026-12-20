@@ -6,7 +6,7 @@ import { resolveCapabilityProfile, loadWorkFunctions } from '@/lib/capabilities/
 import { canActOnItem, claimedByOther } from '@/lib/capabilities/work-functions'
 import { QUEUE_META, deriveFollowUpRouting, deriveEmailRouting, derivePhoneRouting, isWaitingFollowUpDue, callPopulationOf, compareCallListOrder, isIntroductoryEmail, isCustomerInteraction, isEngaged, isServicingAccess, engagedAtOf, type OutreachQueue, type CallReason, type ResearchReason, type CallOutcome } from '@/lib/stewardship/queues'
 import { readResearchedUnsuccessfullyBatch, stillNeedsResearchRecommendation } from '@/lib/stewardship/research-record'
-import { getProjectWorkflows, projectContainsWorkflow, onboardingCompleteForPolicies } from '@/lib/projects/workflows'
+import { getProjectWorkflows, projectContainsWorkflow, onboardingCompleteForPolicies, verifyBlockedForPolicies } from '@/lib/projects/workflows'
 import { deriveOnboardingPopulation } from '@/lib/stewardship/derived-onboarding'
 import { getActorTimeZone } from '@/lib/time/actor-timezone-server'
 import { isCallbackDue } from '@/lib/daily-direction/business-calendar'
@@ -336,46 +336,58 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  // When this project runs the Servicing Agent Onboarding workflow, onboarding
-  // COMPLETION is a derived fact (applicable permanent access confirmed), not
-  // the presence/absence of a record. So a member whose onboarding is already
-  // complete has ADVANCED past onboarding and must not appear on the onboarding
-  // board — even if a lingering outreach row exists for them (e.g. access was
-  // confirmed outside the outreach flow). We compute that derived-complete set
-  // once and use it to suppress such rows below and to skip them when surfacing
-  // derived (virtual) items. No writes; purely a read-time derivation.
+  // Whether the chosen project runs the Servicing Agent Onboarding workflow (it
+  // decides whether record-less members are derived as onboarding work below).
   const projectHasOnboarding = projectId
     ? projectContainsWorkflow(await getProjectWorkflows(supabase, projectId), 'servicing_agent_onboarding')
     : false
+  // The SAME two gates My Work applies (src/lib/my-work/composition.ts), for
+  // EVERY board customer and every project member, whether or not a project is
+  // chosen, so the opened list always equals what My Work counted:
+  //   - onboarding COMPLETE: every permanent policy is already sa_status
+  //     'confirmed' (we are the servicing agent), so there is nothing to ask for.
+  //   - VERIFY GATE: an Everlake-eligible policy is still sa_status 'unknown',
+  //     so the customer must be verified (Verify Servicing Agent) before outreach.
+  // Previously these ran only for a project-scoped view, so the unscoped screens
+  // (Send Introductory Emails opened from My Work) listed customers we already
+  // serve. Both use the one shared predicate each, never re-derived here.
   const onboardingCompleteMemberIds = new Set<string>()
-  if (projectId && projectCustomerIds && projectHasOnboarding) {
-    const memberIdList = Array.from(projectCustomerIds)
-    for (let i = 0; i < memberIdList.length; i += 300) {
-      const chunk = memberIdList.slice(i, i + 300)
-      const { data: pols } = await supabase
+  const verifyBlockedIds = new Set<string>()
+  {
+    const gateIds = Array.from(new Set([
+      ...((data ?? []) as unknown as { customer_prereviews: { customers: { id: string } } }[])
+        .map(r => r.customer_prereviews?.customers?.id)
+        .filter((v): v is string => !!v),
+      ...(projectCustomerIds ?? []),
+    ]))
+    for (let i = 0; i < gateIds.length; i += 300) {
+      const chunk = gateIds.slice(i, i + 300)
+      const { data: pols, error: polErr } = await supabase
         .from('service_policies')
-        .select('customer_id, product_type, sa_status, is_test')
+        .select('customer_id, product_type, carrier, sa_status, is_test')
         .in('customer_id', chunk)
         .eq('is_test', false)
-      const byCust = new Map<string, { product_type: string | null; sa_status: string | null }[]>()
-      for (const p of (pols ?? []) as { customer_id: string; product_type: string | null; sa_status: string | null }[]) {
+      if (polErr) {
+        console.error('stewardship board policy gate read error:', polErr)
+        return Response.json({ error: polErr.message }, { status: 500 })
+      }
+      const byCust = new Map<string, { product_type: string | null; carrier: string | null; sa_status: string | null }[]>()
+      for (const p of (pols ?? []) as { customer_id: string; product_type: string | null; carrier: string | null; sa_status: string | null }[]) {
         const list = byCust.get(p.customer_id) ?? []
-        list.push({ product_type: p.product_type, sa_status: p.sa_status })
+        list.push({ product_type: p.product_type, carrier: p.carrier, sa_status: p.sa_status })
         byCust.set(p.customer_id, list)
       }
-      for (const cid of chunk) {
-        const policies = byCust.get(cid) ?? []
-        // A member with no known policy has nothing to onboard; onboardingComplete
-        // returns true for them, but they are not surfaced as work anyway. Only
-        // members WITH policies that are all-confirmed count as "advanced".
+      for (const [cid, policies] of byCust) {
+        // A customer with no known policy has nothing to onboard and is not
+        // surfaced as work anyway; only customers WITH policies that are all
+        // confirmed count as advanced.
         if (policies.length > 0 && onboardingCompleteForPolicies(policies)) {
           onboardingCompleteMemberIds.add(cid)
         }
+        if (verifyBlockedForPolicies(policies)) verifyBlockedIds.add(cid)
       }
     }
-  }
-
-  // Only open items (decision still null) belong on the outreach board. A
+  }  // Only open items (decision still null) belong on the outreach board. A
   // decided pre-review is no longer stewardship/outreach work. A REFUSED item is
   // suppressed from the board until it is deliberately reopened (an explicit
   // refusal stops outreach). When a project scope is set, also drop any item
@@ -395,6 +407,7 @@ export async function GET(request: NextRequest) {
     if (handsOffCustomerIds.has(cid)) return false
     if (projectCustomerIds && !projectCustomerIds.has(cid)) return false
     if (onboardingCompleteMemberIds.has(cid)) return false
+    if (verifyBlockedIds.has(cid)) return false
     return true
   })
 
@@ -579,7 +592,7 @@ export async function GET(request: NextRequest) {
     const recordedCustomerIds = new Set(items.map(it => it.customer_id))
     const derived = await deriveOnboardingPopulation(supabase, projectId, {
       memberCustomerIds: projectCustomerIds,
-      excludeCustomerIds: [...recordedCustomerIds, ...onboardingCompleteMemberIds],
+      excludeCustomerIds: [...recordedCustomerIds, ...onboardingCompleteMemberIds, ...verifyBlockedIds],
     })
     for (const d of derived) {
       virtualItems.push({
