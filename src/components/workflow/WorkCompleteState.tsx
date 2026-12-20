@@ -5,7 +5,8 @@
  * continuous working screen (Calls Due, Introductory Emails, Servicing Access,
  * People We Can't Call, and any screen of the same shape).
  *
- * One Lego for the finish line so every working screen ends the same way: a
+ * One Lego for the finish line so every working screen ends the same way, at
+ * the same width as a working panel (it never stretches across the page): a
  * confirmation icon, a title and a sentence (the host words these; they differ
  * between "you finished a run" and "there was nothing to do"), a way back to My
  * Work, a Check again control, and a quiet marker naming the activity.
@@ -45,8 +46,8 @@ export function WorkCompleteState({
     <div
       className={
         done
-          ? 'flex flex-col items-center gap-4 rounded-2xl border border-status-confirmed-border bg-status-confirmed-soft p-10 text-center'
-          : 'flex flex-col items-center gap-4 rounded-2xl border border-surface-border bg-surface-card p-10 text-center'
+          ? 'flex w-full max-w-2xl flex-col items-center gap-4 rounded-2xl border border-status-confirmed-border bg-status-confirmed-soft p-8 text-center'
+          : 'flex w-full max-w-2xl flex-col items-center gap-4 rounded-2xl border border-surface-border bg-surface-card p-8 text-center'
       }
     >
       {done ? (

@@ -31,15 +31,12 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import {
-  Loader2,
-} from 'lucide-react'
+import { Loader2, Search } from 'lucide-react'
 import {
   TaskShell,
-  AssistantPanel,
   CustomerContactCard, type CustomerContact,
   CustomerHistoryCard, NextHistoryEntry,
-  QueueEmptyState, OperationalTag, ContactSearch,
+  WorkCompleteState, OperationalTag, ContactSearch,
   ContactResearchActionPanel, SearchSelect, type SearchSelectOption, HistoryNotesField,
 } from '@/components/workflow'
 import {
@@ -503,19 +500,24 @@ export function ContactReviewClient({
   // previously-unsuccessful set is folded back in by the one control in
   // filterBar; a customer whose details later turn up returns here automatically.
   return (
-    <section className="space-y-5">
-      <AssistantPanel heading="Contact research complete">
-        <div className="space-y-3 text-lg leading-relaxed text-ink-secondary">
-          <p>
-            Every customer in this project has a usable email, phone, and mailing address, or has
-            been researched. Nothing is waiting for contact research right now.
-          </p>
-        </div>
-      </AssistantPanel>
-      <QueueEmptyState>
-        All caught up. Anyone whose details later turn up returns here automatically.
-      </QueueEmptyState>
-    </section>
+    <WorkCompleteState
+      done={finished.size > 0}
+      title={finished.size > 0 ? 'Contact research complete' : 'No contact research right now'}
+      body={
+        finished.size > 0
+          ? `You researched ${finished.size} ${finished.size === 1 ? 'customer' : 'customers'} this session.`
+          : undefined
+      }
+      onCheckAgain={() => {
+        setHandled(new Set())
+        setShowingList(false)
+        directOpenedRef.current = false
+        setLoading(true)
+        void load()
+      }}
+      footerIcon={Search}
+      footerLabel="Find Missing Contact Information"
+    />
   )
 }
 

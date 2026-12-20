@@ -29,9 +29,6 @@ import {
   WorkCompleteState, SearchSelect, WorkPanelHeader, type SearchSelectOption,
 } from '@/components/workflow'
 import type { ScreenVersion } from '@/lib/screen-versions'
-import {
-  MentorCapButton, MentorCapPanel, useMentorDisclosure,
-} from '@/lib/mentoring/MentorUi'
 import { useWorkReservation } from '@/lib/reservations/useWorkReservation'
 import { reserveNextDirectCandidate, type DirectReserveResult } from '@/lib/reservations/reserveNextDirectCandidate'
 import { StewardshipTask } from '../StewardshipClient'
@@ -128,7 +125,6 @@ export function IntroductoryEmailsClient({
   // `handled`), so a skip never keeps anyone in the count.
   const [skipOrder, setSkipOrder] = useState<string[]>([])
 
-  const { open: mentorOpen, setOpen: setMentorOpen } = useMentorDisclosure()
 
   // Temporary reservation coordination: opening and Save & Next both ask the
   // server for the next AVAILABLE introductory-email customer, so two employees
@@ -437,28 +433,7 @@ export function IntroductoryEmailsClient({
   // and a way back to My Work. Distinguishes "you finished a run" from "there
   // was nothing to do" by the session tally.
   return (
-    <section className="space-y-5">
-      <div className="flex items-center gap-3">
-        <p className="text-base font-semibold text-ink">About introductory emails</p>
-        {!mentorOpen && (
-          <MentorCapButton
-            size="text-base"
-            onOpen={() => setMentorOpen(true)}
-            label="Show mentoring on introductory emails"
-          />
-        )}
-      </div>
-      {mentorOpen && (
-        <MentorCapPanel onClose={() => setMentorOpen(false)}>
-          The introductory email is the first touch for a customer we have not yet reached: it
-          introduces the office as servicing agent and carries the authorization form. Open each
-          customer, generate the filled form, attach it to the prepared email, and send it — or use
-          the postal alternative when there is no usable email. Confirming the send records it in the
-          customer&apos;s outreach history and schedules the follow-up, then moves you straight to the
-          next customer, so a full run is one continuous pass.
-        </MentorCapPanel>
-      )}
-
+    <>
       <WorkCompleteState
         done={sentCount > 0}
         title={sentCount > 0 ? 'Introductory emails complete' : 'No introductory emails right now'}
@@ -471,6 +446,6 @@ export function IntroductoryEmailsClient({
         footerIcon={Mail}
         footerLabel="Send Introductory Emails"
       />
-    </section>
+    </>
   )
 }
