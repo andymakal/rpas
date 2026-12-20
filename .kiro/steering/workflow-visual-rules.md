@@ -230,6 +230,47 @@ worker needs to see what is missing and what must happen next.
   action-left / context-right two-column layout (the action in the left column,
   supporting context on the right) that stacks on narrow screens.
 
+## Color vocabulary: typography for importance, color for purpose
+
+Use size and weight to say how important information is. Use color to say what
+it is FOR. A screen is calm by default: slate and teal only, with amber or red
+only when something needs attention or correction. Employees should learn this
+once and recognize it on every light-theme screen.
+
+| Treatment | Token | Meaning |
+|---|---|---|
+| Deep teal | `text-ink-heading` | Right Path is directing my attention: the page title and the QUESTIONS the worker is asked |
+| Bright teal | `bg-brand`, `border-brand-ring`, `text-brand-subtle-foreground` | I can act here: primary actions, selected answers, the first-step Copy button |
+| Dark slate | `text-ink`, `text-ink-secondary` | Information I need: customer name, policy number, values the worker acts on |
+| Lighter slate | `text-ink-supporting` | Supporting information |
+| Pale teal region | `bg-brand-subtle` | An area requiring a decision: groups a question with its answers and commit action |
+| Soft green | `status-confirmed-*` | A successful action or confirmation (for example the "Copied" strip) |
+| Purple | mentoring tokens | Mentoring only |
+| Amber / red | `status-*` | Something requires attention or correction. Never decoration |
+
+Rules that follow:
+
+- Deep teal is the app's voice and is never a button. Bright teal is only for
+  what can be clicked or is selected. Do not make names, policy numbers, or
+  other facts teal, and do not use bright teal for static text.
+- A question the worker answers is deep teal, semibold, sentence case, larger
+  than body text (`BinaryChoice` with `questionStyle="prompt"`). Information
+  stays dark slate so a question reads as different from a fact.
+- Group the question, its answers, and the commit action on one pale teal region
+  (`bg-brand-subtle`, rounded, padded) with NO added border. Do not nest heavy
+  borders to show grouping; the tint is the grouping.
+- Answers stay neutral until one is selected; the selected answer and the enabled
+  commit button turn bright teal. A disabled commit button is the pale teal
+  treatment, never gray.
+- Confirmation is soft green and appears without moving the controls below it
+  (`CopyField` with `copiedNotice="below"` hangs its strip over the gap).
+- Never use blue as a workflow accent (it belongs to the dark theme). Never use
+  purple outside mentoring. Never add a second bright accent.
+- Selection and state are never color alone: pair with an icon or text, and keep
+  text and control contrast at accessible levels.
+
+Reference implementation: `VerifyServicingAgentCard` (Verify Servicing Agent).
+
 ## Reuse the shared workflow component layer
 
 Where a visual treatment recurs across screens, use the shared workflow

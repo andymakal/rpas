@@ -21,6 +21,8 @@ export function CopyField({
   value,
   mono = false,
   size = 'lg',
+  copiedNotice = 'button',
+  copyButton = 'neutral',
   className,
 }: {
   /** The small uppercase label above the value (e.g. "Policy number"). */
@@ -31,6 +33,14 @@ export function CopyField({
   mono?: boolean
   /** Value text size: 'lg' (default, prominent) or 'md'. */
   size?: 'lg' | 'md'
+  /** Where the "Copied" confirmation shows. 'button' (default): the Copy button
+   * itself turns teal and reads "Copied". 'below': the button stays put and a
+   * narrow green "Copied" strip appears just under the field, overlaying the
+   * gap below it, so it adds no height and nothing beneath it moves. */
+  copiedNotice?: 'button' | 'below'
+  /** Copy button look. 'neutral' (default) is the gray outline; 'brand' gives it
+   * a teal outline and text, for screens where Copy is the first step of the task. */
+  copyButton?: 'neutral' | 'brand'
   className?: string
 }) {
   const [copied, setCopied] = useState(false)
@@ -48,7 +58,7 @@ export function CopyField({
     timer.current = setTimeout(() => setCopied(false), 2000)
   }, [hasValue, text])
 
-  return (
+  const field = (
     <div className={`flex flex-wrap items-center gap-3 ${className ?? ''}`}>
       <div>
         <p className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-supporting">{label}</p>
@@ -63,13 +73,30 @@ export function CopyField({
         </span>
       </div>
       <WorkflowButton
-        icon={copied ? Check : Copy}
-        selected={copied}
+        icon={copied && copiedNotice === 'button' ? Check : Copy}
+        selected={copied && copiedNotice === 'button'}
         onClick={copy}
         disabled={!hasValue}
+        className={copyButton === 'brand' ? 'border-brand-ring text-brand-subtle-foreground' : undefined}
       >
-        {copied ? 'Copied' : 'Copy'}
+        {copied && copiedNotice === 'button' ? 'Copied' : 'Copy'}
       </WorkflowButton>
+    </div>
+  )
+  if (copiedNotice !== 'below') return field
+  // The strip hangs just below the field's border, over the gap before the next
+  // block, so it takes no height of its own and nothing below it moves.
+  return (
+    <div className="relative pb-2">
+      {field}
+      <div className="absolute left-0 top-full -mt-1" aria-live="polite">
+        {copied && (
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-status-confirmed-border bg-status-confirmed-fill px-3 text-sm font-semibold leading-5 text-status-confirmed-strong">
+            <Check className="size-4" aria-hidden />
+            Copied
+          </span>
+        )}
+      </div>
     </div>
   )
 }

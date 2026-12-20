@@ -1,0 +1,47 @@
+-- Demo data for comparing the two versions of the Verify Servicing Agent screen.
+-- DEVELOPMENT DATABASE ONLY (buoztddompdsuccfcixk). Never run against production.
+--
+-- Everything is findable by the project name 'DEMO: Verify Servicing Agent' and the
+-- customer last name 'Demo-Sample'. (The verify screen only lists policies with
+-- is_test = false, so the usual test flag cannot hide these.)
+--
+-- SEED   : creates the project, five customers, five unverified Everlake policies.
+-- RESET  : puts the five policies back to unverified so both versions can be run again.
+-- REMOVE : deletes everything SEED created.
+
+-- ===== SEED =====
+with proj as (
+  insert into projects (name, status, project_type_id)
+  select 'DEMO: Verify Servicing Agent', 'active', 'a1035000-0000-4000-8000-000000000001'
+  where not exists (select 1 from projects where name = 'DEMO: Verify Servicing Agent')
+  returning id
+), people(first_name, policy_number, carrier) as (
+  values
+    ('Maria',   'DEMO-1000101', 'Allstate Life'),
+    ('James',   'DEMO-1000102', 'Lincoln Benefit Life'),
+    ('Priya',   'DEMO-1000103', 'Allstate Fixed Annuity'),
+    ('Thomas',  'DEMO-1000104', 'Everlake Life'),
+    ('Dolores', 'DEMO-1000105', 'Allstate Life')
+), cust as (
+  insert into customers (first_name, last_name)
+  select first_name, 'Demo-Sample' from people
+  where not exists (select 1 from customers where last_name = 'Demo-Sample')
+  returning id, first_name
+), pol as (
+  insert into service_policies (client_name, policy_number, carrier, sa_status, customer_id, is_test)
+  select c.first_name || ' Demo-Sample', p.policy_number, p.carrier, 'unknown', c.id, false
+  from cust c join people p on p.first_name = c.first_name
+  returning customer_id
+)
+insert into project_customers (project_id, customer_id)
+select (select id from proj), customer_id from pol
+where exists (select 1 from proj);
+
+-- ===== RESET =====
+-- update service_policies set sa_status = 'unknown' where policy_number like 'DEMO-%';
+
+-- ===== REMOVE =====
+-- delete from project_customers where project_id in (select id from projects where name = 'DEMO: Verify Servicing Agent');
+-- delete from service_policies where policy_number like 'DEMO-%';
+-- delete from customers where last_name = 'Demo-Sample';
+-- delete from projects where name = 'DEMO: Verify Servicing Agent';

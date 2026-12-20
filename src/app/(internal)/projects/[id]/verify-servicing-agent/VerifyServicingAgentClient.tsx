@@ -24,7 +24,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { WorkflowButton, VerifyServicingAgentCard, StatusPanel } from '@/components/workflow'
 
-type Policy = { id: string; policy_number: string | null; sa_status: string }
+type Policy = {
+  id: string
+  policy_number: string | null
+  sa_status: string
+  customer_name: string | null
+  carrier: string | null
+}
 
 export function VerifyServicingAgentClient({ projectId }: { projectId: string }) {
   const [policies, setPolicies] = useState<Policy[]>([])
@@ -57,6 +63,8 @@ export function VerifyServicingAgentClient({ projectId }: { projectId: string })
         id: p.id as string,
         policy_number: (p.policy_number as string | null) ?? null,
         sa_status: (p.sa_status as string | null) ?? 'unknown',
+        customer_name: (p.customer_name as string | null) ?? null,
+        carrier: (p.carrier as string | null) ?? null,
       }))
       setPolicies(list)
       // Land on the first unknown policy this operator hasn't skipped this
@@ -141,6 +149,8 @@ export function VerifyServicingAgentClient({ projectId }: { projectId: string })
       ) : current ? (
         <VerifyServicingAgentCard
           policyNumber={current.policy_number}
+          customerName={current.customer_name}
+          carrier={current.carrier}
           remaining={remaining}
           busy={busy}
           errorText={saveError}
