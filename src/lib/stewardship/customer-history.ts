@@ -395,7 +395,7 @@ const SYSTEM_OUTCOME_PHRASES: readonly RegExp[] = [
   // Didn't-reach call sentences. The lead is "Call attempt" (an attempted
   // outbound call), with or without a voicemail left, and the bad-number
   // variant.
-  /^Call attempt\.(\s*Voicemail left\.)?\s*Next call scheduled\.?/i,
+  /^Call attempt\.(?!\s*Number is not working)(\s*Voicemail left\.)?(\s*Next call scheduled\.?)?/i,
   /^Call attempt\.\s*Number is not working\.\s*Customer referred to Contact Research\.?/i,
   // Legacy "Called customer. No answer." sentences kept so existing history
   // still cleans correctly.
@@ -525,13 +525,13 @@ const SYSTEM_DESCRIPTIONS: ReadonlyArray<{ match: RegExp; describe: string }> = 
   },
   {
     // Didn't reach · voicemail left. Lead is "Call attempt", never "No answer".
-    match: /^Call attempt\.\s*Voicemail left\.\s*Next call scheduled\.?$/i,
-    describe: 'Call attempt. Voicemail left. Next call scheduled.',
+    match: /^Call attempt\.\s*Voicemail left\.(\s*Next call scheduled\.?)?$/i,
+    describe: 'Call attempt. Voicemail left.',
   },
   {
     // Didn't reach · no voicemail.
-    match: /^Call attempt\.\s*Next call scheduled\.?$/i,
-    describe: 'Call attempt. Next call scheduled.',
+    match: /^Call attempt\.(\s*Next call scheduled\.?)?$/i,
+    describe: 'Call attempt.',
   },
   {
     // Bad number. The dialed digits are appended by describeHistoryNote from the
@@ -544,11 +544,11 @@ const SYSTEM_DESCRIPTIONS: ReadonlyArray<{ match: RegExp; describe: string }> = 
   // "Call attempt" wording so old history rows read consistently.
   {
     match: /^Called customer\.\s*No answer\.\s*Voicemail left\.\s*Next call scheduled\.?$/i,
-    describe: 'Call attempt. Voicemail left. Next call scheduled.',
+    describe: 'Call attempt. Voicemail left.',
   },
   {
     match: /^Called customer\.\s*No answer\.\s*Next call scheduled\.?$/i,
-    describe: 'Call attempt. Next call scheduled.',
+    describe: 'Call attempt.',
   },
   {
     match: /^Called customer\.\s*Number is not working\.\s*Customer referred to Contact Research\.?$/i,
@@ -595,7 +595,7 @@ const SYSTEM_DESCRIPTIONS: ReadonlyArray<{ match: RegExp; describe: string }> = 
   },
   {
     match: /^Left a voicemail\.?(\s*Follow-up auto-scheduled\.?)?$/i,
-    describe: 'Call attempt. Voicemail left. Next call scheduled.',
+    describe: 'Call attempt. Voicemail left.',
   },
   {
     match: /^Bad number\.?(\s*Moved to Research Needed\.?)?$/i,
@@ -1620,12 +1620,11 @@ export function describeCallSelection(
         note: extraNote,
       }
     }
+    // History records only what happened with the customer. When the next call
+    // comes up is internal workflow, so it is not part of the entry.
     return {
       summary: 'Call attempt',
-      description: [
-        fragments.length ? `${fragments.join('. ')}.` : null,
-        'Next call scheduled.',
-      ].filter(Boolean).join(' '),
+      description: fragments.length ? `${fragments.join('. ')}.` : undefined,
       note: extraNote,
     }
   }

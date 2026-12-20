@@ -22,7 +22,7 @@ import {
   PhoneCall, PhoneOff, Check, Shuffle, ArrowRight,
 } from 'lucide-react'
 import {
-  ActionPanel, WorkflowButton, NextNote, CallButton, SkipForNowButton,
+  ActionPanel, WorkflowButton, CallButton, SkipForNowButton,
   CallMentorCap, TalkPathCard, CallOutcomeChoice, Divider,
   VoicemailAttempt, useVoicemailDraft, voicemailOutcome,
   TextAttempt, useTextDraft, textOutcome, type TextUnavailableReason,
@@ -608,6 +608,7 @@ export function OutreachCallPanel({
                       ? `Form mailed to customer.${nextSuffix}`
                       : `Form sent to customer.${nextSuffix}`
                 }
+                compact
                 beforeConfirm={
                   <AddNotesReminder>Anything they asked or told you on the call.</AddNotesReminder>
                 }
@@ -658,16 +659,8 @@ export function OutreachCallPanel({
               </AddNotesReminder>
               <WorkflowButton icon={Check} selected disabled={busy || apptSaving || cbDraft.validation.status !== 'valid'}
                 onClick={saveCallback}>
-                {apptSaving ? 'Saving\u2026' : hasExactTime(cbDraft.draft) ? 'Save appointment' : 'Save promised callback'}
+                {apptSaving ? 'Saving\u2026' : hasExactTime(cbDraft.draft) ? 'Save appointment and download invite' : 'Save promised callback'}
               </WorkflowButton>
-              <NextNote>
-                {hasExactTime(cbDraft.draft)
-                  ? 'The exact time is saved as an appointment on your My Work and a calendar invite downloads for you to send in Outlook. The customer also surfaces as a due call on that date.'
-                  : cbDraft.draft.whenMode === 'recurring'
-                    ? 'The promised callback is saved as a customer commitment and resurfaces as a due call on the next matching day, and on each matching day after, until it is worked.'
-                    : 'The promised callback is saved as a customer commitment and resurfaces as a due call on that date. It outranks focus-based ordering.'}
-                {nextSuffix}
-              </NextNote>
             </div>
           )}
 

@@ -846,7 +846,7 @@ export async function PATCH(
     const touchType = 'call'
     const outcomeLabel: Record<CallOutcome, string> = {
       reached: 'Spoke with customer.',
-      voicemail: 'Called customer. No answer. Next call scheduled.',
+      voicemail: 'Call attempt.',
       'bad-number': 'Called customer. Number is not working. Customer referred to Contact Research.',
       'not-interested': 'Spoke with customer. Customer declined servicing-agent authorization. Further outreach stopped unless deliberately reopened.',
       callback: `Spoke with customer. Customer requested a callback${action.callback_date ? ` on ${action.callback_date}` : ''}.`,
@@ -918,8 +918,8 @@ export async function PATCH(
       // call — never "No answer". Whether a voicemail was left is carried by the
       // separate voicemail CHANNEL touch, not asserted in the call sentence.
       voicemail: voicemailLeft
-        ? 'Call attempt. Voicemail left. Next call scheduled.'
-        : 'Call attempt. Next call scheduled.',
+        ? 'Call attempt. Voicemail left.'
+        : 'Call attempt.',
       'bad-number': 'Call attempt. Number is not working. Customer referred to Contact Research.',
       'not-interested': 'Spoke with customer. Customer declined servicing-agent authorization. Further outreach stopped unless deliberately reopened.',
       // The time as the customer gave it ("12/22/2026 · any time", "Any day ·

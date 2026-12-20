@@ -52,12 +52,15 @@ export function PreparedEmailButton({
   label = 'Open prepared email',
   disabled = false,
   onOpened,
+  copiesOnly = false,
 }: {
   email: PreparedEmail
   label?: string
   disabled?: boolean
   /** Called after the email is handed to the mail program. */
   onOpened?: () => void
+  /** Leave out the To: line when the screen already shows the customer's email. */
+  copiesOnly?: boolean
 }) {
   return (
     <div className="space-y-2">
@@ -71,7 +74,7 @@ export function PreparedEmailButton({
       >
         {label}
       </WorkflowButton>
-      <EmailRecipients email={email} />
+      <EmailRecipients email={email} copiesOnly={copiesOnly} />
     </div>
   )
 }

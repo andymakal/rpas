@@ -42,7 +42,7 @@ export function ServicingFormDelivery({
   heading, coaching, directiveFormName = 'servicing-agent authorization form',
   detail, request, name, busy, act, confirmLabelFor, onConfirm,
   onAlreadyHeldChange, onMethodChange, onGeneratedChange,
-  emailOnly = false, onSkip, layout = 'classic', beforeConfirm,
+  emailOnly = false, onSkip, layout = 'classic', beforeConfirm, compact = false,
 }: {
   /** The unit's heading, rendered with the graduation-cap coaching beside it.
    * Caller-supplied so the same unit titles any form it sends. Omit to render no
@@ -102,6 +102,9 @@ export function ServicingFormDelivery({
   /** Shown directly above the confirm button (classic layout), e.g. a reminder
    * to add notes before moving on. */
   beforeConfirm?: ReactNode
+  /** Classic layout only: leave out the To: address (the contact card shows it)
+   * and use the short attach reminder, so the confirm stays above the fold. */
+  compact?: boolean
 }) {
   const [preparing, setPreparing] = useState(false)
   const [prepError, setPrepError] = useState<string | null>(null)
@@ -328,7 +331,7 @@ export function ServicingFormDelivery({
           {method === 'postal' ? 'Already has packet' : 'Already has form'}
         </WorkflowButton>
       </div>
-      {method === 'email' && !alreadyHasForm && <EmailRecipients email={email} />}
+      {method === 'email' && !alreadyHasForm && <EmailRecipients email={email} copiesOnly={compact} />}
       {!canGenerate && (
         <p className="text-sm text-ink-supporting">No request policy numbers to put on the form yet.</p>
       )}
@@ -342,7 +345,7 @@ export function ServicingFormDelivery({
           the customer already has the form there is nothing to attach or print,
           so the directive is suppressed and only the confirm remains. */}
       {!alreadyHasForm && (method === 'email' ? (
-        <FormAttachmentDirective request={formPolicies} formName={directiveFormName} />
+        <FormAttachmentDirective request={formPolicies} formName={directiveFormName} compact={compact} />
       ) : (
         <div className="flex items-start gap-2 rounded-xl border border-status-attention-border bg-status-attention-soft p-3 text-sm text-status-attention-strong">
           <FileText className="mt-0.5 size-4 shrink-0" aria-hidden />

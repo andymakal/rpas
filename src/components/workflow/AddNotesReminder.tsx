@@ -1,23 +1,26 @@
 /**
- * AddNotesReminder — the amber "add your notes before you move on" box that
- * sits directly above a step's commit button. The notes field itself is the
- * amber "Additional notes for history" box in the history column; this reminder
- * uses the same amber so the worker connects the two. The host supplies an
- * optional line saying what is worth writing down for this particular outcome.
+ * AddNotesReminder — the "add your notes before you move on" callout that sits
+ * directly above a step's commit button. It points at the amber "Additional
+ * notes for history" box in the history column. It is deliberately stronger
+ * than the ordinary amber notices on the panel (thick amber left bar, larger
+ * bold text, an arrow toward the notes box) so it stands out from them instead
+ * of reading as one more yellow box. The host supplies an optional line saying
+ * what is worth writing down for this particular outcome.
  */
 import type { ReactNode } from 'react'
-import { StickyNote } from 'lucide-react'
+import { ArrowRight, StickyNote } from 'lucide-react'
 
 export function AddNotesReminder({ children }: { children?: ReactNode }) {
   return (
-    <div className="flex items-start gap-2 rounded-xl border border-status-known-border bg-status-known-soft p-3 text-base text-ink">
-      <StickyNote className="mt-1 size-4 shrink-0 text-status-known-strong" aria-hidden />
-      <div className="space-y-1">
-        <p className="font-semibold text-status-known-strong">
+    <div className="flex items-start gap-3 rounded-r-xl border-l-8 border-status-known-strong bg-status-known-soft py-3 pl-3 pr-4">
+      <StickyNote className="mt-0.5 size-6 shrink-0 text-status-known-strong" aria-hidden />
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="text-lg font-bold leading-snug text-status-known-strong">
           Please add any additional notes before you move on.
         </p>
-        {children && <p className="text-sm text-ink-secondary">{children}</p>}
+        {children && <p className="text-base text-ink">{children}</p>}
       </div>
+      <ArrowRight className="mt-0.5 size-6 shrink-0 text-status-known-strong" aria-hidden />
     </div>
   )
 }
