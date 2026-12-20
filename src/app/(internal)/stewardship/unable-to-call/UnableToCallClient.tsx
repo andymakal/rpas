@@ -230,7 +230,7 @@ export function UnableToCallClient({
         body={
           handledCount > 0
             ? `You handled ${handledCount} ${handledCount === 1 ? 'customer' : 'customers'} this session.`
-            : 'Everyone in outreach has a phone on file, or is being worked elsewhere.'
+            : undefined
         }
         onCheckAgain={() => { setHandled(new Set()); directOpenedRef.current = false; setLoading(true); void load() }}
         footerIcon={PhoneOff}

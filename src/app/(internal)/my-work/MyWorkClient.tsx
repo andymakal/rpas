@@ -547,9 +547,9 @@ function PrioritiesColumn({
 
       {/* Quote follow-up: a standing top priority for everyone, directly under
           promised callbacks. A quote we gave is a commitment to follow up. */}
-      {quotes && quoteCount > 0 && <QuoteFollowUpCard activity={quotes} count={quoteCount} />}
+      {quotes && <QuoteFollowUpCard activity={quotes} count={quoteCount} />}
       {/* Customers waiting for an appointment to be set: a commitment we owe. */}
-      {scheduling && scheduleCount + scheduleWaiting > 0 && (
+      {scheduling && (
         <ScheduleAppointmentsCard activity={scheduling} due={scheduleCount} waiting={scheduleWaiting} />
       )}
 
@@ -575,17 +575,7 @@ function PrioritiesColumn({
       {/* When nothing in this column needs attention, say so plainly without
           implying the system has established there is no OTHER work. Ordinary
           available work being present is NOT a reason to flag attention. */}
-      {dueTotal === 0 && quoteCount === 0 && scheduleCount + scheduleWaiting === 0 && focusActivities.length === 0 && state.appointments.length === 0 && (
-        <div className="rounded-xl border border-surface-border bg-surface-card p-3">
-          <p className="flex items-center gap-2 text-sm text-ink-secondary">
-            <CheckCircle2 className="size-4 shrink-0 text-status-confirmed" aria-hidden />
-            Nothing is flagged for your attention right now.
-          </p>
-          <p className="mt-1 text-xs text-ink-supporting">
-            The Assistant&apos;s recommendation is in the next column.
-          </p>
-        </div>
-      )}
+
 
       {/* Today's Focus — management direction. Shown unfiltered (it is agency
           direction, not the employee's filtered work), and it belongs with
@@ -605,7 +595,7 @@ function QuoteFollowUpCard({ activity, count }: { activity: ActivityGroup; count
     <PriorityCard
       tone="attention"
       icon={Phone}
-      label="Follow up on quotes"
+      label="Quotes to follow up on"
       count={count}
       steer={steer}
       route={primaryRoute(activity) ?? '/quote-follow-up'}
@@ -633,7 +623,7 @@ function ScheduleAppointmentsCard({
     <PriorityCard
       tone={due > 0 ? 'attention' : 'focus'}
       icon={CalendarClock}
-      label="Schedule appointments"
+      label="Appointments to schedule"
       count={due}
       steer={steer}
       route={primaryRoute(activity) ?? '/schedule-appointments'}
@@ -722,10 +712,16 @@ function CommitmentsSummary({
           <CalendarClock className="size-4" />
         </span>
         <p className={cn('text-2xl font-semibold leading-tight tracking-tight', active ? t.label : 'text-ink')}>
-          {active
-            ? `${dueTotal} promised callback${dueTotal === 1 ? '' : 's'} due`
-            : 'No promised callbacks due'}
+          Promised callbacks due
         </p>
+        <span
+          className={cn(
+            'rounded-full px-2.5 py-0.5 text-sm font-bold tabular-nums',
+            active ? t.chip : 'bg-surface-muted text-ink-supporting',
+          )}
+        >
+          {dueTotal}
+        </span>
       </div>
 
       {active && (
@@ -799,8 +795,11 @@ function AppointmentsCard({ appointments }: { appointments: MyWorkAppointment[] 
           <CalendarClock className="size-4" />
         </span>
         <p className={cn('text-2xl font-semibold leading-tight tracking-tight', t.label)}>
-          {appointments.length} appointment{appointments.length === 1 ? '' : 's'}
+          Appointments
         </p>
+        <span className={cn('rounded-full px-2.5 py-0.5 text-sm font-bold tabular-nums', t.chip)}>
+          {appointments.length}
+        </span>
       </div>
       <ul className="mt-2.5 space-y-2 pl-10">
         {appointments.map((ap) => (
@@ -838,7 +837,11 @@ function PriorityCard({
   steer: string
   route: string | null
 }) {
-  const t = TONE[tone]
+  // A zero is shown but quiet: neutral card, muted chip.
+  const zero = count === 0
+  const t = zero
+    ? { card: 'border-surface-border bg-surface-card', badge: 'bg-surface-muted text-ink-supporting', chip: 'bg-surface-muted text-ink-supporting', label: 'text-ink' }
+    : TONE[tone]
   return (
     <CardLink href={route} className={cn('rounded-xl border p-3', t.card)}>
       <div className="flex items-start gap-3">
@@ -936,14 +939,7 @@ function AssistantColumn({
         <div className="rounded-xl border border-surface-border bg-surface-card p-4">
           <p className="flex items-center gap-2 text-sm text-ink-secondary">
             <CheckCircle2 className="size-4 shrink-0 text-status-confirmed" aria-hidden />
-            {callHoursOpen
-              ? 'Nothing is waiting for you to start right now. You have open capacity.'
-              : 'Nothing quiet is waiting for you right now.'}
-          </p>
-          <p className="mt-1 text-xs text-ink-supporting">
-            {callHoursOpen
-              ? 'When work arrives, the Assistant will recommend where to start.'
-              : `Call hours are closed (${CALL_HOURS.label}). You can still make calls from Available Work.`}
+            Nothing to recommend right now.
           </p>
         </div>
       )}

@@ -30,7 +30,7 @@ export function WorkCompleteState({
   done = false,
 }: {
   title: ReactNode
-  body: ReactNode
+  body?: ReactNode
   /** Look again for newly-available work without leaving the screen. */
   onCheckAgain: () => void
   /** Icon for the quiet activity marker at the bottom. */
@@ -56,7 +56,7 @@ export function WorkCompleteState({
       )}
       <div className="space-y-1">
         <p className="text-xl font-semibold text-ink">{title}</p>
-        <p className="text-lg text-ink-secondary">{body}</p>
+        {body ? <p className="text-lg text-ink-secondary">{body}</p> : null}
       </div>
       <div className="flex flex-wrap items-center justify-center gap-3">
         <Link

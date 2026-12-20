@@ -377,8 +377,8 @@ export function IntroductoryEmailsClient({
         title={sentCount > 0 ? 'Introductory emails complete' : 'No introductory emails right now'}
         body={
           sentCount > 0
-            ? `You sent ${sentCount} introductory ${sentCount === 1 ? 'email' : 'emails'} this session. There are no more eligible customers to introduce.`
-            : 'There are no first-touch customers waiting for an introductory email. Check back as new customers become ready.'
+            ? `You sent ${sentCount} introductory ${sentCount === 1 ? 'email' : 'emails'} this session.`
+            : undefined
         }
         onCheckAgain={() => { setHandled(new Set()); directOpenedRef.current = false; setLoading(true); void load() }}
         footerIcon={Mail}

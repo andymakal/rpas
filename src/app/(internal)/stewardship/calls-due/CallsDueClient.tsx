@@ -97,10 +97,10 @@ const COPY: Record<CallingPopulation, {
     mentorHeading: 'About the calls that are due',
     completeTitle: 'Due calls complete',
     completeBody: n =>
-      `You handled ${n} due ${n === 1 ? 'call' : 'calls'} this session. There are no more calls due right now.`,
+      `You handled ${n} due ${n === 1 ? 'call' : 'calls'} this session.`,
     emptyTitle: 'No calls are due right now',
     emptyBody:
-      'Nobody is owed a call right now. Customers waiting on their next scheduled call come back here on their business day. When the list stays empty, it is time to load a new batch of customers into the project.',
+      'Customers come back here on their business day. If the list stays empty, load a new batch of customers into the project.',
     footer: 'Make the Calls That Are Due',
   },
 }
