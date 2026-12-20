@@ -39,6 +39,7 @@ import {
   type InteractionSelection,
 } from '@/lib/stewardship/customer-history'
 import { isCallbackDue } from '@/lib/daily-direction/business-calendar'
+import type { ScreenVersion } from '@/lib/screen-versions'
 import type { AgencyOption } from './page'
 import {
   type BoardItem, type Holding, type Detail,
@@ -911,7 +912,15 @@ function ProjectOnboardingNote({ project }: { project: { id: string; name: strin
 export function StewardshipTask({
   itemId, onBack, hasNextInActivity = false, onAdvanceToNext, onSkip, onComplete, hideBackHeader = false, forceCall = false,
   forceServicingAccess = false, forceCustomerInteraction = false, forceUnableToCall = false,
+  version = 'a', introHeader = null,
 }: {
+  /** Which layout the Send Introductory Emails screen uses (see
+   * @/lib/screen-versions). Only that screen's task reads it; every other
+   * stewardship caller leaves it at 'a'. Behavior is identical either way. */
+  version?: ScreenVersion
+  /** Version B of Send Introductory Emails: the direction, mentoring cap, count
+   * and customer picker built by the screen, shown at the top of the left panel. */
+  introHeader?: React.ReactNode
   itemId: string
   onBack: () => void
   /** Whether another customer remains in this activity to advance to. */
@@ -1139,7 +1148,7 @@ export function StewardshipTask({
         // Panel, so give the work column the weight (46/27/27); the customer
         // context and history each take a narrower track. Other working screens
         // keep equal thirds.
-        columns={(forceCall || unableToCallWithPhone) ? 'wide-work' : 'even'}
+        columns={(forceCall || unableToCallWithPhone) ? 'wide-work' : (introEmail && version === 'b') ? 'work-lead' : 'even'}
         header={hideBackHeader ? null : <SlimTaskHeader onBack={onBack} backLabel="All queues" />}
         action={
           forceServicingAccess ? (
@@ -1163,6 +1172,8 @@ export function StewardshipTask({
               onSkip={onSkip}
               onCallSelectionChange={reportCallSelection}
               callNote={callNote}
+              version={version}
+              introHeader={introHeader}
             />
           )
         }
@@ -1334,7 +1345,14 @@ function StewardshipHistoryColumn({
           record (the calling flow before a reach decision passes null). The
           contact card's live unified-edit preview takes precedence while it is
           open, so editing contact facts previews exactly what Save will log. */}
-      <NextHistoryEntry preview={contactPreview ?? preview} />
+      <NextHistoryEntry
+        preview={
+          contactPreview ??
+          (activity === 'introductory-email' && preview && callNote.trim()
+            ? { ...preview, description: [preview.description, callNote.trim()].filter(Boolean).join(' ') }
+            : preview)
+        }
+      />
       {/* Optional notes for the history entry — on the guided call screen, shown
           BETWEEN the Next History Entry preview and the Customer History once a
           reach outcome is chosen (an outcome is being recorded, so the note has
@@ -1344,6 +1362,17 @@ function StewardshipHistoryColumn({
           any future surface that records a note. */}
       {activity === 'calling' && callSelection?.reach && onCallNoteChange && (
         <HistoryNotesField value={callNote} onChange={onCallNoteChange} />
+      )}
+      {/* The introductory email records a send, so its history entry gets the same
+          optional note. It is saved with the send (the email-sent action carries
+          it onto the one history entry); Skip discards it. */}
+      {activity === 'introductory-email' && onCallNoteChange && (
+        <HistoryNotesField
+          value={callNote}
+          onChange={onCallNoteChange}
+          idPrefix="intro-note"
+          placeholder="For example: confirmed the email address by phone."
+        />
       )}
       <CustomerHistoryCard events={detail.customer_history ?? []} />
     </>
@@ -1606,8 +1635,11 @@ function StewardshipCustomerContact({
 function TaskAction({
   detail, request, busy, note, act, hasNextInActivity = false, forceCall = false,
   forceUnableToCall = false,
-  onSkip, onCallSelectionChange, callNote = '',
+  onSkip, onCallSelectionChange, callNote = '', version = 'a', introHeader = null,
 }: {
+  /** Send Introductory Emails layout (see StewardshipTask). */
+  version?: ScreenVersion
+  introHeader?: React.ReactNode
   detail: Detail
   request: Holding[]
   busy: boolean
@@ -1689,6 +1721,7 @@ function TaskAction({
           <ReadyToEmailAction
             detail={detail} request={request} name={name} busy={busy} noteBox={noteBox} act={act}
             hasNextInActivity={hasNextInActivity} onSkip={onSkip}
+            version={version} introHeader={introHeader} historyNote={callNote}
           />
         )
       case 'ready-to-call':

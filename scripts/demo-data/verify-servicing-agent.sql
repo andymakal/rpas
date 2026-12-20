@@ -45,6 +45,16 @@ where exists (select 1 from proj);
 -- update customers set email='james.demo@example.com', city='Pittsburgh', state='PA' where last_name='Demo-Sample' and first_name='James';
 -- update customers set city='Erie', state='PA' where last_name='Demo-Sample' and first_name='Priya';
 
+-- ===== SEND INTRODUCTORY EMAILS SETUP (applied 2026-12-20) =====
+-- The demo project runs the onboarding workflow, the demo policies are permanent (UL /
+-- Fixed Annuity), every demo customer has an example.com email, and the Dulce (TEST)
+-- login has the demo project's outreach work functions. The customers verified "not the
+-- servicing agent" (Maria, Thomas, Dolores) then appear on Send Introductory Emails.
+-- update customers set email = lower(first_name) || '.demo@example.com' where last_name='Demo-Sample';
+-- update service_policies set product_type = case when carrier ilike '%annuity%' then 'Fixed Annuity' else 'UL' end where policy_number like 'DEMO-%';
+-- insert into project_workflows (project_id, workflow_id, position) select p.id, w.id, 0 from projects p, workflows w where p.name='DEMO: Verify Servicing Agent' and w.key='servicing_agent_onboarding';
+-- To reset an introductory email test: delete the demo customers' case_touches written by
+-- the test, then their stewardship_outreach and customer_prereviews rows.
 -- ===== REMOVE =====
 -- delete from project_customers where project_id in (select id from projects where name = 'DEMO: Verify Servicing Agent');
 -- delete from service_policies where policy_number like 'DEMO-%';

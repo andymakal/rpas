@@ -6,10 +6,10 @@ import { assertProjectActive } from '@/lib/projects/guard'
 import { normalizeEmailInput, normalizePhoneInput } from '@/lib/contact-input'
 import {
   buildResearchTouchRows,
-  cleanResearchNote,
   contactMethodsStillMissing,
   readResearchedUnsuccessfully,
 } from '@/lib/stewardship/research-record'
+import { cleanEmployeeNote } from '@/lib/stewardship/employee-note'
 
 type AdminClient = ReturnType<typeof createAdminClient>
 
@@ -133,7 +133,7 @@ export async function PATCH(
       street: cust.street, address_line1: cust.address_line1,
       city: cust.city, state: cust.state, zip: cust.zip,
     })
-    const note = cleanResearchNote(body.note)
+    const note = cleanEmployeeNote(body.note)
     // The employee note must never be lost. When no research row is written
     // (everything found, or already recorded) it is saved as its own entry.
     const saveStandaloneNote = async (): Promise<Response | null> => {
