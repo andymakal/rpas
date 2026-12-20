@@ -47,6 +47,13 @@ export type ReachChoice = null | 'reached' | 'not-reached'
 /** The steps of the one-step-at-a-time layout (B). */
 type CallStepKey = 'call' | 'reach' | 'decision' | 'finish' | 'voicemail' | 'text' | 'email' | 'record'
 
+/** The ordered steps of layout B for a reach answer. */
+function callFlow(reach: ReachChoice): CallStepKey[] {
+  return reach === 'reached' ? ['call', 'reach', 'decision', 'finish']
+    : reach === 'not-reached' ? ['call', 'reach', 'voicemail', 'text', 'email', 'record']
+    : ['call', 'reach']
+}
+
 /** Plain wording for the four reached-call outcomes on this servicing-agent call. */
 const CALL_OUTCOME_LABELS = {
   advance: 'Yes, they agreed to let us be servicing agent',
@@ -125,6 +132,9 @@ export function OutreachCallPanel({
   // resumes at the finish step (the form), like layout A.
   const layout = useCallLayout()
   const [step, setStep] = useState<CallStepKey>(reached ? 'finish' : 'call')
+  // The furthest step reached on the current path (index into callFlow). Steps
+  // up to it stay in the trail and can be clicked; steps after it are hidden.
+  const [furthest, setFurthest] = useState<number>(reached ? 3 : 0)
 
   // ── Didn\u2019t-reach sub-state ──────────────────────────────────────────────
   // Each channel is a self-contained Lego owning its own Yes/No + reason draft
@@ -482,21 +492,37 @@ export function OutreachCallPanel({
   // Layout B: pick Reached / Didn't reach and move to that branch's first step.
   // Switching branch clears the other branch's answers; re-picking the same one
   // keeps what was already answered.
+  //
+  // The trail shows only steps already visited. Changing an answer that decides
+  // the path (Reached vs Didn't reach, or which decision) drops every step after
+  // it, so the old branch's steps disappear and the worker walks the new branch
+  // in order. Going back WITHOUT changing an answer keeps everything, so the
+  // worker can return to where they were.
+  function goToStep(next: CallStepKey, path: ReachChoice = reach) {
+    setStep(next)
+    const idx = callFlow(path).indexOf(next)
+    setFurthest(f => Math.max(f, idx))
+  }
   function pickReach(next: 'reached' | 'not-reached') {
-    if (next === 'reached') {
-      if (reach !== 'reached') {
-        resetNotReached()
-        setTalkPathTopOpen(false)
-        setTalkPathReachedOpen(false)
-        setDecision(null)
-      }
-      setReach('reached')
-      setStep(decision ? 'finish' : 'decision')
-    } else {
-      if (reach !== 'not-reached') { setDecision(null); setApptError(null) }
-      setReach('not-reached')
-      setStep('voicemail')
+    if (next === reach) {
+      // Same answer: keep what was answered after it and move on.
+      goToStep(next === 'reached' ? (decision ? 'finish' : 'decision') : 'voicemail', next)
+      return
     }
+    if (next === 'reached') {
+      resetNotReached()
+      setTalkPathTopOpen(false)
+      setTalkPathReachedOpen(false)
+    }
+    setDecision(null); setApptError(null)
+    setReach(next)
+    setStep(next === 'reached' ? 'decision' : 'voicemail')
+    setFurthest(2)
+  }
+  function pickDecision(v: 'advance' | 'decline' | 'defer' | 'divert' | null) {
+    if (v === null) { setDecision(null); setFurthest(2); return }
+    if (v !== decision) { setDecision(v); setApptError(null); setFurthest(2) }
+    goToStep('finish', 'reached')
   }
   function chooseNotReached() {
     if (reach === 'not-reached') { setReach(null); resetNotReached(); return }
@@ -686,10 +712,7 @@ export function OutreachCallPanel({
   // content on screen. Answering a step moves to the next; a finished step in
   // the trail can be clicked to go back and change the answer.
   if (layout === 'b') {
-    const flow: CallStepKey[] =
-      reach === 'reached' ? ['call', 'reach', 'decision', 'finish']
-      : reach === 'not-reached' ? ['call', 'reach', 'voicemail', 'text', 'email', 'record']
-      : ['call', 'reach']
+    const flow = callFlow(reach)
     const currentIndex = Math.max(0, flow.indexOf(step))
     const finishLabel =
       decision === 'advance' ? 'Send form'
@@ -707,15 +730,18 @@ export function OutreachCallPanel({
       k === 'reach' ? (reach === 'reached' ? 'Reached' : reach === 'not-reached' ? 'Didn\u2019t reach' : null)
       : k === 'decision' ? decisionSummary
       : null
-    const trail: StepTrailItem[] = flow.map((k, idx) => ({
+    // Only visited steps show. Every visited step other than the current one is
+    // live (clickable), whether it is behind or ahead of where the worker is now.
+    const visible = flow.slice(0, Math.max(furthest, currentIndex) + 1)
+    const trail: StepTrailItem[] = visible.map((k, idx) => ({
       key: k,
       label: stepLabel[k],
       summary: stepSummary(k),
-      state: idx < currentIndex ? 'done' : idx === currentIndex ? 'current' : 'upcoming',
+      state: idx === currentIndex ? 'current' : 'done',
     }))
 
     const nextButton = (to: CallStepKey, ready: boolean) => (
-      <WorkflowButton icon={ArrowRight} selected disabled={busy || !ready} onClick={() => setStep(to)}>
+      <WorkflowButton icon={ArrowRight} selected disabled={busy || !ready} onClick={() => goToStep(to)}>
         Next
       </WorkflowButton>
     )
@@ -744,11 +770,11 @@ export function OutreachCallPanel({
           <div className="space-y-3">
             {onSkip ? (
               <div className="grid grid-cols-2 items-stretch gap-2">
-                <CallButton phone={phone} onCalled={() => setStep('reach')} />
+                <CallButton phone={phone} onCalled={() => goToStep('reach')} />
                 <SkipForNowButton onSkip={onSkip} disabled={busy} className="h-14 w-full justify-center" />
               </div>
             ) : (
-              <CallButton phone={phone} onCalled={() => setStep('reach')} />
+              <CallButton phone={phone} onCalled={() => goToStep('reach')} />
             )}
             <TalkPathCard body={talkPathBody} open={talkPathTopOpen} onOpenChange={setTalkPathTopOpen} />
           </div>
@@ -781,7 +807,7 @@ export function OutreachCallPanel({
                 labels={CALL_OUTCOME_LABELS}
                 selected={decision}
                 disabled={busy}
-                onSelect={v => { setDecision(v); if (v) setStep('finish') }}
+                onSelect={pickDecision}
               />
             </DecisionArea>
           </div>
