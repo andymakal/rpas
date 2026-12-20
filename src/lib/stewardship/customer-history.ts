@@ -800,7 +800,8 @@ function buildWorkflowEvents(rows: HistoryTouchRow[]): HistoryEvent[] {
     // The note itself (self-describing prose written by the route) is shown as
     // the detail line, so no communication is fabricated.
     const summary =
-      /follow-up completed/i.test(note) ? 'Follow-up completed'
+      /^Research note:/i.test(note) ? 'Research Note'
+      : /follow-up completed/i.test(note) ? 'Follow-up completed'
       : /follow-up/i.test(note) ? 'Follow-up scheduled'
       : /\[contact-update\]/i.test(note) || /^Customer name corrected/i.test(note) || /\[name-change\]/i.test(note) ? 'Customer Contact Updated'
       : /\[email-availability:/i.test(note) || /^Email (availability|marked)/i.test(note) ? 'Email availability updated'
@@ -811,7 +812,7 @@ function buildWorkflowEvents(rows: HistoryTouchRow[]): HistoryEvent[] {
       summary,
       // Show the stored milestone note as the description line (it is already
       // operator-facing prose); strip any machine markers/prefix for cleanliness.
-      description: stripMarkersAndPrefix(note) || null,
+      description: stripMarkersAndPrefix(note).replace(/^Research note:\s*/i, '') || null,
       by: r.touched_by,
       reached: false,
       kind: 'milestone' as const,

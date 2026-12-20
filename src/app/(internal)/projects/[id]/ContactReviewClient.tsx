@@ -40,7 +40,7 @@ import {
   CustomerContactCard, type CustomerContact,
   CustomerHistoryCard, NextHistoryEntry,
   QueueEmptyState, OperationalTag, ContactSearch, DoneSkipActions,
-  ContactResearchActionPanelB, SearchSelect, type SearchSelectOption,
+  ContactResearchActionPanelB, SearchSelect, type SearchSelectOption, HistoryNotesField,
 } from '@/components/workflow'
 import type { ScreenVersion } from '@/lib/screen-versions'
 import {
@@ -558,6 +558,9 @@ function ContactReviewTask({
   // unsaved contact changes, and both re-enable the moment Save or Cancel
   // settles.
   const [cardPending, setCardPending] = useState(false)
+  // The optional history note. It is saved WITH Researched, Next (one history
+  // event); Skip discards it, so nothing is saved if the work is not completed.
+  const [note, setNote] = useState('')
 
   // The open customer's grouped history for the right column: the Customer
   // History (with the Next History Entry preview). Loaded when the customer
@@ -621,7 +624,7 @@ function ContactReviewTask({
       const res = await fetch(`/api/projects/${projectId}/contact-review/${customer.customer_id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ research_nothing_found: true }),
+        body: JSON.stringify({ research_nothing_found: true, note: note.trim() || undefined }),
       })
       const json = await res.json()
       if (!res.ok) { setSaveError(json.error ?? 'Could not record'); return }
@@ -631,7 +634,7 @@ function ContactReviewTask({
     } finally {
       setBusy(false)
     }
-  }, [projectId, customer.customer_id, onDoneNext])
+  }, [projectId, customer.customer_id, note, onDoneNext])
 
   const missingList = [
     !customer.has_email && 'email',
@@ -776,7 +779,20 @@ function ContactReviewTask({
           {/* While the contact card's unified editor has pending changes, show
               exactly what its single Save will record (the card owns that diff);
               otherwise fall back to the research-outcome preview. */}
-          <NextHistoryEntry preview={cardPreview ?? researchPreview} />
+          <NextHistoryEntry
+            preview={
+              (cardPreview ?? researchPreview) && note.trim()
+                ? { ...(cardPreview ?? researchPreview)!, description: note.trim() }
+                : (cardPreview ?? researchPreview)
+            }
+          />
+          <HistoryNotesField
+            value={note}
+            onChange={setNote}
+            disabled={busy}
+            idPrefix="cr-note"
+            placeholder="For example: spoke with her daughter, who says the number changed in March."
+          />
           <CustomerHistoryCard events={history} actorTimeZone={historyTz} />
         </>
       }

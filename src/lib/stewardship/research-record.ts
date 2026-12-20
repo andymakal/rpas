@@ -74,6 +74,24 @@ const METHOD_LABEL: Record<ResearchMethod, string> = {
   address: 'mailing address',
 }
 
+/**
+ * Clean an employee-typed history note before it is stored. Trims, collapses
+ * whitespace, and turns square brackets into parentheses so a typed note can
+ * never forge one of the machine markers (e.g. [research-email-not-found]) that
+ * the history reads drive recommendations from. Capped at 1000 characters.
+ * Returns null when nothing is left.
+ */
+export function cleanResearchNote(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  const cleaned = raw
+    .replace(/\[/g, '(')
+    .replace(/\]/g, ')')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 1000)
+  return cleaned.length > 0 ? cleaned : null
+}
+
 /** One row to insert into case_touches recording unsuccessful research. */
 export interface ResearchTouchRow {
   customer_id: string
@@ -95,14 +113,18 @@ export function buildResearchTouchRows(
   methods: readonly ResearchMethod[],
   touchedBy: string | null,
   touchedAt: string = new Date().toISOString(),
+  /** An already-cleaned employee note (see cleanResearchNote). It rides on the
+   * FIRST row only, so a multi-method pass shows it once in history. */
+  note: string | null = null,
 ): ResearchTouchRow[] {
   const unique = Array.from(new Set(methods))
-  return unique.map((m) => ({
+  return unique.map((m, i) => ({
     customer_id: customerId,
     case_id: null,
     touch_type: RESEARCH_TOUCH_TYPE,
     notes:
       `Contact research completed: no usable ${METHOD_LABEL[m]} found. ` +
+      (i === 0 && note ? `${note} ` : '') +
       RESEARCH_UNSUCCESSFUL_MARKERS[m],
     touched_at: touchedAt,
     touched_by: touchedBy,

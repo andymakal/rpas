@@ -6,6 +6,7 @@ import { assertProjectActive } from '@/lib/projects/guard'
 import { normalizeEmailInput, normalizePhoneInput } from '@/lib/contact-input'
 import {
   buildResearchTouchRows,
+  cleanResearchNote,
   contactMethodsStillMissing,
   readResearchedUnsuccessfully,
 } from '@/lib/stewardship/research-record'
@@ -48,7 +49,12 @@ async function resolveEmployeeName(admin: AdminClient): Promise<string | null> {
  *     CustomerContactCard route applies.
  *   - An omitted or unchanged field is not written at all.
  *
- * NOT FOUND — Body: { research_nothing_found: true }
+ * NOT FOUND — Body: { research_nothing_found: true, note?: string }
+ *   The optional `note` is the employee's history note (the HistoryNotesField in
+ *   the history column). It is saved WITH this completed action: on the first
+ *   research row when one is recorded, otherwise as its own "Research Note"
+ *   history entry, so a typed note is never lost. Nothing is saved if the action
+ *   is never completed (Skip).
  *   Records, PER STILL-MISSING METHOD, that contact research was completed with
  *   nothing usable found (who + when), as an ordinary case_touches row with a
  *   stable marker — the SAME durable fact the Stewardship "Nothing usable yet"
@@ -82,7 +88,7 @@ export async function PATCH(
   const active = await assertProjectActive(supabase, projectId)
   if (!active.ok) return Response.json({ error: active.error }, { status: active.status })
 
-  let body: { email?: string | null; phone?: string | null; research_nothing_found?: boolean }
+  let body: { email?: string | null; phone?: string | null; research_nothing_found?: boolean; note?: string | null }
   try {
     body = await request.json()
   } catch {
@@ -127,8 +133,29 @@ export async function PATCH(
       street: cust.street, address_line1: cust.address_line1,
       city: cust.city, state: cust.state, zip: cust.zip,
     })
+    const note = cleanResearchNote(body.note)
+    // The employee note must never be lost. When no research row is written
+    // (everything found, or already recorded) it is saved as its own entry.
+    const saveStandaloneNote = async (): Promise<Response | null> => {
+      if (!note) return null
+      const { error: noteErr } = await supabase.from('case_touches').insert({
+        customer_id: customerId,
+        case_id: null,
+        touch_type: 'workflow',
+        notes: `Research note: ${note}`,
+        touched_at: new Date().toISOString(),
+        touched_by: await resolveEmployeeName(supabase),
+      })
+      if (noteErr) {
+        console.error('contact-review note record error:', noteErr)
+        return Response.json({ error: 'Could not save the note; please try again.' }, { status: 500 })
+      }
+      return null
+    }
     // Every method already present: nothing to research, nothing to record.
     if (missing.length === 0) {
+      const failed = await saveStandaloneNote()
+      if (failed) return failed
       return Response.json({ data: { customer_id: customerId, recorded: [] } })
     }
 
@@ -141,11 +168,13 @@ export async function PATCH(
     const alreadyRecorded = await readResearchedUnsuccessfully(supabase, customerId)
     const toRecord = missing.filter((m) => !alreadyRecorded[m])
     if (toRecord.length === 0) {
+      const failed = await saveStandaloneNote()
+      if (failed) return failed
       return Response.json({ data: { customer_id: customerId, recorded: [] } })
     }
 
     const touchedBy = await resolveEmployeeName(supabase)
-    const rows = buildResearchTouchRows(customerId, toRecord, touchedBy)
+    const rows = buildResearchTouchRows(customerId, toRecord, touchedBy, new Date().toISOString(), note)
     const { error: insErr } = await supabase.from('case_touches').insert(rows)
     if (insErr) {
       console.error('contact-review research record error:', insErr)
