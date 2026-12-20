@@ -940,9 +940,10 @@ or dropped. Bob's call on each; none are started.
 - HistoryNotesField stays AMBER on purpose (Bob likes that it draws the eye to history).
 - "Find Missing Phone Numbers" (/stewardship/unable-to-call): Bob is not sure anyone uses it.
   Decide after usage data exists (see next item). No screen usage tracking exists yet.
-- SCREEN USAGE TRACKING: nothing records which screens are used. Proposed (not built): a small
-  own-database log of page visits (user, path, time) fed from a client hook in the internal
-  layout. It needs a new table, so it goes through supabase/migrations like any schema change.
+- SCREEN USAGE TRACKING: BUILT on development (migration 20261220000001_screen_visits.sql applied to dev;
+  ScreenVisitLogger in the internal layout; POST /api/screen-visits; Screen Usage page at
+  /admin/screen-usage with a sidebar link). NOT YET IN PRODUCTION: it needs the prod migration first
+  (see memory prod-migrations-actual-path), then the PR to main. Data only starts accumulating at release.
 - Possible flake: on a first local load, Find Missing Contact Information once showed "Contact
   research complete" with customers waiting; a reload fixed it and it did not reproduce. The
   component reads a ref during render (pre-existing eslint react-hooks/refs error in
