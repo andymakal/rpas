@@ -32,7 +32,12 @@ A direction is a verb phrase telling the operator what to do, as if answering
 - Whole-screen titles that name a workbench the operator opens ("Make the Calls
   That Are Due") are destinations, not counts. Leave them unless the screen is
   reached from a state label and the two read inconsistently.
-- Empty-state prose that explains WHY nothing is there (e.g. "Nobody is owed a
-  call right now. Customers come back on their business day.") is allowed
-  inside a screen. It is not a replacement for a zero count on a summary card.
+## No filler sentences
+
+A sentence on screen must add information the operator cannot already see. If it
+only restates the heading or the zero ("Nothing is waiting in this view right
+now" under "Nobody due"), or points at another column ("The Assistant's
+recommendation is in the next column"), delete it. A summary card shows a 0
+count, not a sentence. A finished-work panel keeps a body line only when it
+carries a fact ("You followed up on 3 quotes").
 - Dark-theme screens are out of scope (see workflow-visual-rules.md).

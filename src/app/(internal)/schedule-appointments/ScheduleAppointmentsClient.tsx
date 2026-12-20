@@ -473,7 +473,7 @@ export function ScheduleAppointmentsClient({ initialCustomerId = null }: { initi
                 : null,
             ]
               .filter(Boolean)
-              .join(' ') || 'Nothing is waiting right now.'
+              .join(' ') || undefined
           }
           onCheckAgain={() => void checkAgain()}
           footerIcon={CalendarClock}

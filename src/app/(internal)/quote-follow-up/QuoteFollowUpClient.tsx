@@ -496,7 +496,7 @@ export function QuoteFollowUpClient() {
             body={
               workedCount > 0
                 ? `You followed up on ${workedCount} ${workedCount === 1 ? 'quote' : 'quotes'}.`
-                : 'Nothing is waiting in this view right now.'
+                : undefined
             }
             onCheckAgain={() => void checkAgain()}
             footerIcon={ClipboardList}
