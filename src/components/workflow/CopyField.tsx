@@ -87,7 +87,7 @@ export function CopyField({
   // The strip hangs just below the field's border, over the gap before the next
   // block, so it takes no height of its own and nothing below it moves.
   return (
-    <div className="relative pb-2">
+    <div className="relative pb-3">
       {field}
       <div className="absolute left-0 top-full -mt-1" aria-live="polite">
         {copied && (
