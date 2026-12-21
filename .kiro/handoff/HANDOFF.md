@@ -989,3 +989,7 @@ the winner. Re-verify live state before relying on anything here.
 - "Mark follow-up done" removed (Bob: can't mark it without saying what we did).
 - One name everywhere: "Customer Interaction" (My Work class, step "Work customer interactions", screen, dropdown, panel).
 - Open: Servicing Access screen not yet given the light-screen treatment (even columns, old mentoring). Next screen to walk.
+## Servicing Access split (2026-12-21, on preview, NOT in production)
+- Two screens, two My Work steps: Receive Signed Forms (/stewardship/servicing-access, key outreach:servicing-access: save form, email carrier) and Confirm with the Carrier (/stewardship/confirm-with-carrier, key outreach:carrier-confirmation: 'Does <carrier> show we are the servicing agent?' Yes, confirmed / Not yet: I followed up / They need a correction). One client (ServicingAccessClient, stage prop) and one panel (ServicingAccessAction, stage prop). Carrier count = corrections + carrier follow-ups due; waiting ones stay pickable in the dropdown.
+- A/B toggle on both pages: A = ServicingAccessActionClassic (copy of the production panel). Promote B like the other screens when Bob picks it.
+- Open: no carrier email address on file (all Lincoln Benefit Life); Bob to supply, store on carriers table (Andy's) as its own change.

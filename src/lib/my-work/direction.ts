@@ -483,6 +483,17 @@ function outreachServicingAccess(
   return { count: s.ownedByMe + s.availableToMe, route: s.route }
 }
 
+/** The Confirm with the Carrier standing source, read the same way. */
+function outreachCarrierConfirmation(
+  outreach: ActivityGroup,
+): { count: number; route: string | null } | null {
+  const s = outreach.sources.find(
+    (src) => src.informational && /carrier confirmation/i.test(src.label),
+  )
+  if (!s) return null
+  return { count: s.ownedByMe + s.availableToMe, route: s.route }
+}
+
 /**
  * The Customer Interaction standing source, read the same way as Servicing
  * Access (WITHOUT a count>0 gate): the composition always emits this
@@ -694,12 +705,28 @@ export function buildWorkingPlan(actionable: ActivityGroup[]): PlanStep[] {
         if (servicingAccess) {
           steps.push({
             key: 'outreach:servicing-access',
-            title: 'Process servicing access',
+            title: 'Receive signed forms',
             reason:
-              'A signed servicing-agent authorization is in hand: save the form, send it to the carrier, follow up, and record confirmation, which sends the customer on to determination. Open it any time a signed authorization arrives.',
+              'A signed servicing-agent authorization is in hand: save the form to the customer\u2019s documents and email it to the carrier.',
             count: servicingAccess.count,
-            actionLabel: 'Open Servicing Access',
+            actionLabel: 'Open Receive Signed Forms',
             route: servicingAccess.route,
+            emphasis,
+          })
+        }
+        // Confirm with the Carrier: the signed form has gone to the carrier. The
+        // count is what needs work now (a correction or a carrier follow-up that
+        // has come due); the step stays reachable at 0.
+        const carrier = outreachCarrierConfirmation(a)
+        if (carrier) {
+          steps.push({
+            key: 'outreach:carrier-confirmation',
+            title: 'Confirm with the carrier',
+            reason:
+              'The signed form is with the carrier: check whether they show us as servicing agent, follow up, or record a correction. The last confirmation sends the customer on to determination.',
+            count: carrier.count,
+            actionLabel: 'Open Confirm with the Carrier',
+            route: carrier.route,
             emphasis,
           })
         }

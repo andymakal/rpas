@@ -47,8 +47,11 @@ const STEP_LABELS: Record<StepKey, string> = {
 const REQUIRED_TITLE = 'Write what happened in the notes box before you save.'
 
 export function ServicingAccessAction({
-  detail, request, busy, note, act, reload, historyNote, onHistoryNoteChange, onPreviewChange,
+  detail, request, busy, note, act, reload, historyNote, onHistoryNoteChange, onPreviewChange, stage = 'receive',
 }: {
+  /** Which screen: Receive Signed Forms (save + email the carrier) or Confirm
+   * with the Carrier (the carrier's answer). */
+  stage?: 'receive' | 'carrier'
   detail: Detail
   request: Holding[]
   busy: boolean
@@ -71,10 +74,11 @@ export function ServicingAccessAction({
   const [onFile, setOnFile] = useState(!!detail.authorization_on_file)
   // A customer already sent to the carrier is past saving, even without an upload.
   const saveDone = (onFile && received) || submitted
-  const firstOpen: StepKey = !saveDone ? 'save' : !submitted ? 'email' : 'confirm'
+  const carrierStage = stage === 'carrier' || submitted
+  const firstOpen: StepKey = carrierStage ? 'confirm' : !saveDone ? 'save' : 'email'
   const [viewing, setViewing] = useState<StepKey | null>(null)
   const step: StepKey = viewing ?? firstOpen
-  const order: StepKey[] = ['save', 'email', 'confirm']
+  const order: StepKey[] = ['save', 'email']
   const steps: StepTrailItem[] = order
     .slice(0, order.indexOf(step) + 1)
     .map(k => ({
@@ -121,23 +125,30 @@ export function ServicingAccessAction({
     </div>
   )
 
+  const carrierName = carriers.length > 0 ? carriers.join(', ') : 'the carrier'
   const direction = step === 'save' ? 'Save the signed form'
     : step === 'email' ? 'Email the carrier'
-    : 'Record what the carrier said'
+    : `Check with ${carrierName}`
 
   return (
     <ActionPanel>
       <WorkPanelHeader
         direction={direction}
         mentoring={
-          <>
-            Three steps for each customer. Save the signed authorization to the customer&apos;s documents.
-            Email it to the carrier: download the saved form, open the prepared email, attach the form and send
-            it, then say it was sent. Then record what the carrier says: confirm each policy as the carrier
-            confirms it, record a follow-up when you check on it (the next one comes due in seven days), or record
-            a correction the carrier asked for. When every policy is confirmed, the customer opens in
-            determination.
-          </>
+          carrierStage ? (
+            <>
+              The signed form has gone to the carrier. Check the carrier&apos;s site or call them. If they show
+              us as servicing agent, confirm each policy. If not yet, record the follow-up (the next one comes
+              due in seven days). If they need something first, record the correction. When every policy is
+              confirmed, the customer opens in determination.
+            </>
+          ) : (
+            <>
+              Save the signed form to the customer&apos;s documents, then email it to the carrier: download the
+              saved form, open the prepared email, attach the form and send it, then say it was sent. The
+              customer then moves to Confirm with the Carrier.
+            </>
+          )
         }
       />
 
@@ -157,7 +168,7 @@ export function ServicingAccessAction({
         </p>
       )}
 
-      <StepTrail steps={steps} onGoTo={pickStep} />
+      {!carrierStage && <StepTrail steps={steps} onGoTo={pickStep} />}
 
       {step === 'save' && (
         <SaveStep
@@ -204,11 +215,14 @@ export function ServicingAccessAction({
 
       {step === 'confirm' && (
         <DecisionArea>
-          <QuestionPrompt>What did the carrier say?</QuestionPrompt>
+          {detail.submitted_at && (
+            <p className="text-base text-ink-secondary">Sent to {carrierName} {shortDate(detail.submitted_at)}</p>
+          )}
+          <QuestionPrompt>Does {carrierName} show we are the servicing agent?</QuestionPrompt>
           <div className="flex flex-col gap-2">
             {([
-              { id: 'confirmed', label: 'They confirmed a policy', icon: BadgeCheck },
-              { id: 'follow-up', label: 'Still processing: I followed up', icon: Clock },
+              { id: 'confirmed', label: 'Yes, confirmed', icon: BadgeCheck },
+              { id: 'follow-up', label: 'Not yet: I followed up', icon: Clock },
               { id: 'correction', label: 'They need a correction', icon: MessageSquareWarning },
             ] as const).map(o => (
               <WorkflowButton

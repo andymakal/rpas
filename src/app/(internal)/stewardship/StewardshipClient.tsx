@@ -914,6 +914,7 @@ export function StewardshipTask({
   forceServicingAccess = false, forceCustomerInteraction = false, forceUnableToCall = false,
   onSignedFormRecorded,
   servicingVersion = 'b',
+  servicingStage = 'receive',
   actionTop = null,
   introHeader = null,
 }: {
@@ -925,6 +926,8 @@ export function StewardshipTask({
   onSignedFormRecorded?: (itemId: string) => void
   /** Servicing Access layout under comparison ('a' previous, 'b' one step at a time). */
   servicingVersion?: 'a' | 'b'
+  /** Servicing Access screen: Receive Signed Forms or Confirm with the Carrier. */
+  servicingStage?: 'receive' | 'carrier'
   /** Shown at the top of the left (work) column only, e.g. the customer picker,
    * so it does not push the other two columns down. */
   actionTop?: React.ReactNode
@@ -1179,6 +1182,7 @@ export function StewardshipTask({
               detail={detail} request={request} busy={busy} note={note} act={act} reload={load}
               historyNote={callNote} onHistoryNoteChange={setCallNote}
               onPreviewChange={setServicingPreview}
+              stage={servicingStage}
             />
           ) : forceCustomerInteraction ? (
             <CustomerInteractionAction

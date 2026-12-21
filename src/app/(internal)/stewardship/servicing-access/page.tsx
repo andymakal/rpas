@@ -5,15 +5,14 @@ import { resolveScreenVersion, versionSwitchingEnabled } from '@/lib/screen-vers
 import { getActorTimeZone } from '@/lib/time/actor-timezone-server'
 import { ServicingAccessClient } from './ServicingAccessClient'
 
-export const metadata: Metadata = { title: 'Servicing Access' }
+export const metadata: Metadata = { title: 'Receive Signed Forms' }
 export const dynamic = 'force-dynamic'
 
 /**
- * Servicing Access — the direct working surface for the stage between Outreach
- * and Determination. Clicking the activity in My Work lands straight on
- * the first eligible customer whose signed servicing-agent authorization is in
- * hand (no intermediate customer-list screen), and a customer search lets an
- * employee open a specific customer the moment a signed authorization arrives.
+ * Receive Signed Forms: save the signed servicing-agent authorization and email
+ * it to the carrier. The carrier's answer is the next screen, Confirm with the
+ * Carrier (/stewardship/confirm-with-carrier). Customer Interaction's "Signed
+ * form came back" opens the customer here directly.
  *
  * The business behavior is the EXISTING stewardship task driven into its
  * servicing-access flow (save the signed form, prepare the carrier email, send +
@@ -52,7 +51,7 @@ export default async function ServicingAccessPage({
     <WorkflowPage
       heading={
         <WorkflowPageHeader
-          title="Servicing Access"
+          title="Receive Signed Forms"
           back={<WorkflowBackLink href="/my-work">Back to My Work</WorkflowBackLink>}
           actions={versionSwitchingEnabled()
             ? <VersionToggle current={version} keep={{ project_id: projectId }} />

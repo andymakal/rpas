@@ -94,6 +94,7 @@ const STEP_CLASS: Record<string, WorkClass> = {
   'outreach:customer-interaction': 'customer_engagement',
   // Casework
   'outreach:servicing-access': 'casework',
+  'outreach:carrier-confirmation': 'casework',
   operations_prep: 'casework',
   determination: 'casework',
 }

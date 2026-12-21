@@ -61,7 +61,7 @@ const time = (v: string | null | undefined): number => {
 /** Where a customer stands, for ordering and the dropdown line. */
 function standing(it: PopulationItem): { rank: number; key: number; line: string } {
   if (it.queue !== 'waiting-for-carrier') {
-    return { rank: 0, key: time(it.form_received_at), line: `Email the carrier · form received ${shortDate(it.form_received_at) ?? ''}`.trim() }
+    return { rank: 0, key: time(it.form_received_at), line: `Form received ${shortDate(it.form_received_at) ?? ''}`.trim() }
   }
   if (it.carrier_correction) {
     return { rank: 1, key: time(it.submitted_at), line: 'Carrier asked for a correction' }
@@ -72,6 +72,10 @@ function standing(it: PopulationItem): { rank: number; key: number; line: string
   return { rank: 3, key: time(it.follow_up_due), line: `Waiting on carrier · follow-up ${shortDate(it.follow_up_due) ?? ''}`.trim() }
 }
 
+/** Which screen a customer belongs on: the form is not yet with the carrier, or it is. */
+const stageOf = (it: PopulationItem): 'receive' | 'carrier' =>
+  it.queue === 'waiting-for-carrier' ? 'carrier' : 'receive'
+
 /** Needs work now (not simply waiting on the carrier). */
 const actionable = (it: PopulationItem) => standing(it).rank < 3
 
@@ -80,7 +84,10 @@ export function ServicingAccessClient({
   actorTimeZone = null,
   initialItemId = null,
   version = 'b',
+  stage = 'receive',
 }: {
+  /** Receive Signed Forms (save + email the carrier) or Confirm with the Carrier. */
+  stage?: 'receive' | 'carrier'
   /** Layout under comparison: 'a' the previous panel, 'b' the one-step panel. */
   version?: 'a' | 'b'
   /** When set, the session is scoped to this project's servicing-access population. */
@@ -112,7 +119,7 @@ export function ServicingAccessClient({
       const res = await fetch(`/api/stewardship?${params.toString()}`, { cache: 'no-store' })
       const json = await res.json().catch(() => null)
       if (!res.ok) { setError(json?.error ?? 'Failed to load servicing access work.'); return null }
-      const list = ((json.data.items ?? []) as PopulationItem[]).slice().sort((a, b) => {
+      const list = ((json.data.items ?? []) as PopulationItem[]).filter(it => stageOf(it) === stage).sort((a, b) => {
         const sa = standing(a), sb = standing(b)
         return sa.rank - sb.rank || sa.key - sb.key
       })
@@ -124,7 +131,7 @@ export function ServicingAccessClient({
     } finally {
       setLoading(false)
     }
-  }, [projectId])
+  }, [projectId, stage])
 
   // Open the first customer who needs work and nobody else is working.
   const openFirst = useCallback(async (list: PopulationItem[], skip?: string) => {
@@ -196,7 +203,7 @@ export function ServicingAccessClient({
         <div className="min-w-0 flex-1">
           <SearchSelect
             id="sa-customer"
-            label={`Servicing Access (${items.length})`}
+            label={`${stage === 'carrier' ? 'Confirm with the Carrier' : 'Receive Signed Forms'} (${items.length})`}
             options={options}
             value={openId}
             onSelect={v => { void openCustomerItem(v) }}
@@ -253,6 +260,7 @@ export function ServicingAccessClient({
           itemId={openId}
           forceServicingAccess
           servicingVersion={version}
+          servicingStage={stage}
           // The picker sits over the work column only, so the contact card and
           // history start at the top of their columns.
           actionTop={pickers}
@@ -267,10 +275,10 @@ export function ServicingAccessClient({
         <WorkCompleteState
           done={handled > 0}
           title="All caught up"
-          body={waiting > 0 ? `${waiting} waiting on the carrier. Pick one above if the carrier confirms early.` : undefined}
+          body={stage === 'carrier' && waiting > 0 ? `${waiting} waiting on the carrier. Pick one above if the carrier confirms early.` : undefined}
           onCheckAgain={reloadAndOpen}
           footerIcon={FileCheck2}
-          footerLabel="Servicing Access"
+          footerLabel={stage === 'carrier' ? 'Confirm with the Carrier' : 'Receive Signed Forms'}
         />
         </div>
       )}

@@ -60,8 +60,14 @@
           },
           {
             "_id": "r5",
-            "_description": "Process servicing access: a signed form in hand starts the carrier clock, and confirmation moves the customer on.",
+            "_description": "Receive signed forms: a signed form in hand goes to the carrier, which starts the carrier clock.",
             "i1": "\"outreach:servicing-access\"", "i2": "", "i3": "", "i4": "", "i5": "",
+            "o1": "\"late_stage\"", "o2": "12", "o3": "\"late_stage\""
+          },
+          {
+            "_id": "r5c",
+            "_description": "Confirm with the carrier: a correction or a carrier follow-up that has come due; the last confirmation moves the customer on to determination.",
+            "i1": "\"outreach:carrier-confirmation\"", "i2": "", "i3": "", "i4": "", "i5": "",
             "o1": "\"late_stage\"", "o2": "12", "o3": "\"late_stage\""
           },
           {

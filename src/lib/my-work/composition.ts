@@ -127,6 +127,12 @@ function servicingAccessRoute(projectId?: string | null): string {
   return projectId ? `${base}?project_id=${encodeURIComponent(projectId)}` : base
 }
 
+/** Confirm with the Carrier: the signed form has gone to the carrier. */
+function carrierConfirmationRoute(projectId?: string | null): string {
+  const base = `${STEWARDSHIP_ROUTE}/confirm-with-carrier`
+  return projectId ? `${base}?project_id=${encodeURIComponent(projectId)}` : base
+}
+
 /**
  * The Customer Interaction DIRECT WORKING SCREEN for the customer-interaction
  * population: customers who have genuinely engaged (responded by email, phone,
@@ -271,6 +277,8 @@ type BoardRow = {
   /** Whether the signed authorization has returned, used to count the
    * servicing-access population (the stage between Outreach and Ops Prep). */
   form_received_at: string | null
+  /** A correction the carrier asked for (Confirm with the Carrier needs work now). */
+  carrier_correction: string | null
   refused_at: string | null
   /** Lightweight per-item facts (soft lease / engagement marker); carries the
    * engagedAt signal that puts a responding customer into Customer Interaction.
@@ -558,7 +566,7 @@ export async function getMyWork(options: MyWorkOptions): Promise<MyWorkState> {
   const { data: boardData, error: boardErr } = await supabase
     .from('stewardship_outreach')
     .select(`
-      id, queue, call_reason, research_reason, last_call_outcome, email_sent_at, intro_email_recipient, callback_date, follow_up_due, form_received_at, refused_at, action_context, claimed_by_producer_id,
+      id, queue, call_reason, research_reason, last_call_outcome, email_sent_at, intro_email_recipient, callback_date, follow_up_due, form_received_at, carrier_correction, refused_at, action_context, claimed_by_producer_id,
       customer_prereviews!inner ( decision, customer_id, customers!inner ( phone, email ) )
     `)
     .order('updated_at', { ascending: true })
@@ -1395,8 +1403,12 @@ export async function getMyWork(options: MyWorkOptions): Promise<MyWorkState> {
       // screen, landing straight on the first eligible customer — no intermediate
       // customer-list screen. It is NOT informational: this is actionable work
       // the My Work count should surface and route directly.
+      // Two screens: Receive Signed Forms (form in hand, not yet sent to the
+      // carrier) and Confirm with the Carrier (sent; the carrier's answer).
       let servicingAccess = 0
       const servicingAccessByProject = new Map<string, number>()
+      let carrierConfirmation = 0
+      const carrierByProject = new Map<string, number>()
       for (const r of openRows) {
         // Servicing Access is the signed authorization IN HAND — RECEIPT, not
         // merely having SENT the form. A waiting-for-form item without a recorded
@@ -1411,6 +1423,21 @@ export async function getMyWork(options: MyWorkOptions): Promise<MyWorkState> {
         const itemProjects = projectsByCustomer.get(r.customer_prereviews.customer_id) ?? new Set<string>()
         if (!canActOnItem(profile, 'outreach', requiredQualByActivity.get('outreach') ?? null, itemProjects)) continue
         if (claimedByOther(r.claimed_by_producer_id, myProducerId)) continue
+        // Sent to the carrier: Confirm with the Carrier. It counts only when there
+        // is something to do now (a correction, or a carrier follow-up that has
+        // come due); simply waiting on the carrier is not work yet.
+        if (r.queue === 'waiting-for-carrier') {
+          const dueNow = !!r.carrier_correction || isWaitingFollowUpDue(
+            { queue: r.queue, follow_up_due: r.follow_up_due, refused_at: r.refused_at },
+            now,
+          )
+          if (!dueNow) continue
+          carrierConfirmation += 1
+          for (const pid of itemProjects) {
+            carrierByProject.set(pid, (carrierByProject.get(pid) ?? 0) + 1)
+          }
+          continue
+        }
         servicingAccess += 1
         for (const pid of itemProjects) {
           servicingAccessByProject.set(pid, (servicingAccessByProject.get(pid) ?? 0) + 1)
@@ -1465,6 +1492,33 @@ export async function getMyWork(options: MyWorkOptions): Promise<MyWorkState> {
           dueToMe: 0,
           informational: true,
           projectScopes: saScopes,
+        })
+      }
+      // Confirm with the Carrier: always reachable for an outreach-eligible
+      // employee (customers simply waiting on the carrier can be opened there if
+      // the carrier confirms early); the count is only what needs work now.
+      if (carrierConfirmation > 0 || outreachEligibleAnywhere) {
+        const scopes: Record<string, WorkSourceProjectScope> = {}
+        for (const [pid, n] of carrierByProject) {
+          if (n <= 0) continue
+          scopes[pid] = {
+            count: n, ownedByMe: 0, availableToMe: n, claimedByOthers: 0, notEligible: 0, dueToMe: 0,
+            route: carrierConfirmationRoute(pid),
+          }
+        }
+        outreach.sources.push({
+          kind: 'stewardship',
+          label: 'Shared Stewardship board — Carrier confirmation',
+          count: carrierConfirmation,
+          route: carrierConfirmationRoute(),
+          projectId: null,
+          ownedByMe: 0,
+          availableToMe: carrierConfirmation,
+          claimedByOthers: 0,
+          notEligible: 0,
+          dueToMe: 0,
+          informational: true,
+          projectScopes: Object.keys(scopes).length > 0 ? scopes : undefined,
         })
       }
     }
