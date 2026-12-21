@@ -19,7 +19,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import {
-  Check, Upload, ExternalLink, Loader2, Mail, Clock, MessageSquareWarning, BadgeCheck, Send,
+  Check, Upload, ExternalLink, Loader2, Mail, Clock, MessageSquareWarning, Send,
   ShieldCheck, ShieldAlert,
 } from 'lucide-react'
 import {
@@ -32,7 +32,7 @@ import type { Detail, Holding } from '../types'
 import { shortDate } from '../shared'
 
 type StepKey = 'save' | 'email'
-type CarrierAnswer = 'confirmed' | 'follow-up' | 'correction'
+type CarrierAnswer = 'follow-up' | 'correction'
 
 const STEP_LABELS: Record<StepKey, string> = {
   save: 'Save signed form',
@@ -78,12 +78,12 @@ export function ServicingAccessAction({
       p = step === 'save'
         ? { summary: 'Authorization Saved', description: 'Signed servicing-agent authorization saved to the customer\u2019s documents.' }
         : { summary: 'Submitted to Carrier', description: 'Signed servicing-agent authorization submitted to the carrier for processing.' }
-    } else if (answer === 'confirmed') {
-      p = { summary: 'Servicing Access Confirmed', description: 'Carrier confirmed servicing access on the policy you confirm.' }
     } else if (answer === 'follow-up') {
       p = { summary: 'Carrier Follow-up', description: 'Followed up with the carrier on servicing-agent confirmation (still outstanding).' }
     } else if (answer === 'correction') {
       p = { summary: 'Carrier Correction', description: 'Carrier requested a correction.' }
+    } else {
+      p = { summary: 'Servicing Access Confirmed', description: 'Carrier confirmed servicing access on the policy you confirm.' }
     }
     onPreviewChange(p)
   }, [carrierStage, step, answer, onPreviewChange])
@@ -121,9 +121,36 @@ export function ServicingAccessAction({
             <p className="text-base text-ink-secondary">Sent to the carrier {shortDate(detail.submitted_at)}</p>
           )}
           <QuestionPrompt>Does the carrier show we are the servicing agent?</QuestionPrompt>
+          {/* One line per policy. Confirm each one the carrier shows; the customer
+              stays here until every policy is confirmed, and the last one opens
+              determination. */}
+          <div className="space-y-2">
+            {pending.map(h => (
+              <PolicyRow key={h.id} h={h}>
+                <WorkflowButton
+                  icon={Check}
+                  selected={false}
+                  disabled={busy}
+                  onClick={() => act(
+                    { type: 'carrier-confirmed', policy_id: h.id, note: notes || undefined },
+                    undefined,
+                    { onSuccess: () => onHistoryNoteChange('') },
+                  )}
+                >
+                  Confirmed
+                </WorkflowButton>
+              </PolicyRow>
+            ))}
+            {confirmed.map(h => (
+              <PolicyRow key={h.id} h={h}>
+                <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-status-confirmed-strong">
+                  <Check className="size-4" aria-hidden /> Confirmed
+                </span>
+              </PolicyRow>
+            ))}
+          </div>
           <div className="flex flex-col gap-2">
             {([
-              { id: 'confirmed', label: 'Yes, confirmed', icon: BadgeCheck },
               { id: 'follow-up', label: 'Not yet: I followed up', icon: Clock },
               { id: 'correction', label: 'They need a correction', icon: MessageSquareWarning },
             ] as const).map(o => (
@@ -139,34 +166,6 @@ export function ServicingAccessAction({
               </WorkflowButton>
             ))}
           </div>
-
-          {answer === 'confirmed' && (
-            <div className="space-y-2">
-              {pending.map(h => (
-                <PolicyRow key={h.id} h={h}>
-                  <WorkflowButton
-                    icon={Check}
-                    selected
-                    disabled={busy}
-                    onClick={() => act(
-                      { type: 'carrier-confirmed', policy_id: h.id, note: notes || undefined },
-                      undefined,
-                      { onSuccess: () => onHistoryNoteChange('') },
-                    )}
-                  >
-                    Confirm
-                  </WorkflowButton>
-                </PolicyRow>
-              ))}
-              {confirmed.map(h => (
-                <PolicyRow key={h.id} h={h}>
-                  <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-status-confirmed-strong">
-                    <Check className="size-4" aria-hidden /> Confirmed
-                  </span>
-                </PolicyRow>
-              ))}
-            </div>
-          )}
 
           {answer === 'follow-up' && (
             <>
