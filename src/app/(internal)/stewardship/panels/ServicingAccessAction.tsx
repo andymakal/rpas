@@ -164,19 +164,22 @@ export function ServicingAccessAction({
           detail={detail}
           busy={busy}
           onFile={onFile}
-          onUploaded={() => { setOnFile(true); void reload() }}
-          reminder={<AddNotesReminder>How the signed form came back, if it matters.</AddNotesReminder>}
-          onContinue={() => {
+          onUploaded={() => {
+            setOnFile(true)
+            // Saving the form is the whole step: move straight on to the carrier
+            // email (recording receipt first if it was not recorded yet).
             if (!received) {
               act(
-                { type: detail.queue === 'waiting-for-form' ? 'form-received' : 'form-returned', note: notes || undefined },
+                { type: detail.queue === 'waiting-for-form' ? 'form-received' : 'form-returned' },
                 'Signed form saved. Email the carrier next.',
-                { onSuccess: () => { setViewing(null); onHistoryNoteChange('') } },
+                { onSuccess: () => setViewing(null) },
               )
             } else {
               setViewing(null)
+              void reload()
             }
           }}
+          onContinue={() => setViewing(null)}
         />
       )}
 
@@ -190,7 +193,7 @@ export function ServicingAccessAction({
           submitted={submitted}
           emailOpened={emailOpened}
           onEmailOpened={() => setEmailOpened(true)}
-          reminder={<AddNotesReminder>Who you sent it to, if it went somewhere other than usual.</AddNotesReminder>}
+          reminder={<AddNotesReminder />}
           onSent={() => act(
             { type: 'submit-to-carrier', note: notes || undefined },
             'Sent to the carrier. Next customer.',
@@ -246,7 +249,7 @@ export function ServicingAccessAction({
                   </span>
                 </PolicyRow>
               ))}
-              <AddNotesReminder>Who at the carrier confirmed it, if you have a name or reference.</AddNotesReminder>
+              <AddNotesReminder />
             </div>
           )}
 
@@ -317,13 +320,13 @@ function PolicyRow({ h, children }: { h: Holding; children: React.ReactNode }) {
 
 /** Step 1: save the signed form to the customer's documents. */
 function SaveStep({
-  detail, busy, onFile, onUploaded, reminder, onContinue,
+  detail, busy, onFile, onUploaded, onContinue,
 }: {
   detail: Detail
   busy: boolean
   onFile: boolean
   onUploaded: () => void
-  reminder: React.ReactNode
+  /** Shown only when the worker came back to this step with a form already saved. */
   onContinue: () => void
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
@@ -349,7 +352,7 @@ function SaveStep({
 
   return (
     <DecisionArea>
-      <QuestionPrompt>{onFile ? 'Signed form saved. Ready to email the carrier?' : 'Upload the signed form'}</QuestionPrompt>
+      <QuestionPrompt>{onFile ? 'Signed form saved' : 'Upload the signed form'}</QuestionPrompt>
       <input
         ref={inputRef}
         type="file"
@@ -373,12 +376,13 @@ function SaveStep({
         </p>
       )}
       {err && <p className="text-sm text-status-missing-strong">{err}</p>}
-      {reminder}
-      <div>
-        <WorkflowButton icon={Check} selected disabled={busy || !onFile} onClick={onContinue}>
-          Yes, next: email the carrier
-        </WorkflowButton>
-      </div>
+      {onFile && (
+        <div>
+          <WorkflowButton icon={Check} selected disabled={busy} onClick={onContinue}>
+            Next: email the carrier
+          </WorkflowButton>
+        </div>
+      )}
     </DecisionArea>
   )
 }

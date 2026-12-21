@@ -8,8 +8,8 @@
  * to the carrier, oldest first; then a carrier correction; then a carrier
  * follow-up that has come due, oldest first). A dropdown lists everyone in
  * Servicing Access, including customers simply waiting on the carrier, so any of
- * them can be opened (a carrier often confirms early). Find a customer reaches
- * anyone. A recorded step that finishes the customer's part for now (email sent,
+ * them can be opened (a carrier often confirms early). A signed form that just
+ * arrived is recorded on Customer Interaction, which opens the customer here. A recorded step that finishes the customer's part for now (email sent,
  * carrier follow-up recorded) moves to the next customer; the last carrier
  * confirmation opens the customer's determination.
  *
@@ -23,7 +23,6 @@ import { Loader2, FileCheck2, RefreshCw } from 'lucide-react'
 import { WorkCompleteState, SearchSelect, type SearchSelectOption } from '@/components/workflow'
 import { useWorkReservation } from '@/lib/reservations/useWorkReservation'
 import { StewardshipTask } from '../StewardshipClient'
-import { CustomerSearch, type CustomerSearchHit } from '@/components/CustomerSearch'
 
 type PopulationCustomer = {
   id: string
@@ -41,8 +40,6 @@ type PopulationItem = {
   follow_up_due_now?: boolean
   carrier_correction: string | null
 }
-
-type SearchResult = CustomerSearchHit
 
 function fullName(c: PopulationCustomer): string {
   return `${c.first_name ?? ''} ${c.last_name ?? ''}`.trim() || 'this customer'
@@ -183,30 +180,6 @@ export function ServicingAccessClient({
     void advance()
   }, [release, router, advance])
 
-  const [searchError, setSearchError] = useState<string | null>(null)
-  const [opening, setOpening] = useState(false)
-  const openCustomer = useCallback(async (customerId: string) => {
-    setOpening(true)
-    setSearchError(null)
-    try {
-      const res = await fetch('/api/stewardship/servicing-access/open', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ customer_id: customerId }),
-      })
-      const json = await res.json().catch(() => null)
-      if (!res.ok || !json?.data?.item_id) {
-        setSearchError(json?.error ?? 'Could not open this customer for servicing access.')
-        return
-      }
-      await openCustomerItem(json.data.item_id as string)
-    } catch {
-      setSearchError('Network error opening the customer.')
-    } finally {
-      setOpening(false)
-    }
-  }, [openCustomerItem])
-
   const options: SearchSelectOption[] = useMemo(
     () => items.map(it => ({ value: it.id, label: fullName(it.customer), detail: standing(it).line })),
     [items],
@@ -218,7 +191,7 @@ export function ServicingAccessClient({
   }
 
   const pickers = (
-    <div className="grid gap-3 md:grid-cols-2">
+    <div className="max-w-2xl">
       <div className="flex items-end gap-2">
         <div className="min-w-0 flex-1">
           <SearchSelect
@@ -240,21 +213,6 @@ export function ServicingAccessClient({
         >
           <RefreshCw className="size-4" aria-hidden />
         </button>
-      </div>
-      <div className="space-y-1">
-        <p className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-supporting">Find a customer</p>
-        <CustomerSearch<SearchResult>
-          scopePicker={{ projectId, defaultChoice: projectId ? 'project' : 'myWork' }}
-          onSelect={r => { void openCustomer(r.id) }}
-          placeholder="Search by name or phone…"
-          ariaLabel="Find a customer by name or phone"
-        />
-        {searchError && <p className="text-sm text-status-missing-strong">{searchError}</p>}
-        {opening && (
-          <p className="flex items-center gap-1.5 text-sm text-ink-supporting">
-            <Loader2 className="size-3.5 animate-spin" aria-hidden /> Opening…
-          </p>
-        )}
       </div>
     </div>
   )

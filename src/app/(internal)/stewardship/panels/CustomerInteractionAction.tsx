@@ -46,8 +46,8 @@ const NOTE_GUIDE: Record<Choice, { required: boolean; line: string }> = {
   'follow-up': { required: true, line: 'What is the follow-up for?' },
   chase: { required: true, line: 'Who did you reach, or did you leave a message? What did they say about the form?' },
   declined: { required: true, line: 'Why did they decline, and how did they tell us?' },
-  form: { required: false, line: 'Anything the customer said about the form is worth writing down.' },
-  signed: { required: false, line: 'Anything about how the form came back is worth writing down.' },
+  form: { required: false, line: '' },
+  signed: { required: false, line: '' },
 }
 
 const REQUIRED_TITLE = 'Write what happened in the notes box before you save.'
@@ -98,7 +98,7 @@ export function CustomerInteractionAction({
   const disabled = busy || recBusy
 
   const reminder = guide && (
-    <AddNotesReminder title={guide.required ? REQUIRED_TITLE : undefined}>{guide.line}</AddNotesReminder>
+    <AddNotesReminder title={guide.required ? REQUIRED_TITLE : undefined}>{guide.line || undefined}</AddNotesReminder>
   )
 
   const done = (message: string) => {
