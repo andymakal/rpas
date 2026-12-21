@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { WorkflowPage, WorkflowPageHeader, WorkflowBackLink, VersionToggle } from '@/components/workflow'
-import { resolveScreenVersion, versionSwitchingEnabled } from '@/lib/screen-versions'
+import { WorkflowPage, WorkflowPageHeader, WorkflowBackLink } from '@/components/workflow'
 import { getActorTimeZone } from '@/lib/time/actor-timezone-server'
 import { CallsDueClient } from './CallsDueClient'
 
@@ -29,10 +28,9 @@ export const dynamic = 'force-dynamic'
 export default async function CallsDuePage({
   searchParams,
 }: {
-  searchParams: Promise<{ project_id?: string; v?: string }>
+  searchParams: Promise<{ project_id?: string }>
 }) {
-  const { project_id: projectId, v } = await searchParams
-  const version = resolveScreenVersion(v)
+  const { project_id: projectId } = await searchParams
   const supabase = createAdminClient()
 
   // Optional project scope: when present, scope the session to that project's
@@ -62,7 +60,6 @@ export default async function CallsDuePage({
         <WorkflowPageHeader
           title="Make the Calls That Are Due"
           back={<WorkflowBackLink href="/my-work">Back to My Work</WorkflowBackLink>}
-          actions={versionSwitchingEnabled() ? <VersionToggle current={version} keep={{ project_id: projectId }} /> : undefined}
         />
       }
     >
@@ -70,7 +67,6 @@ export default async function CallsDuePage({
         population="calls-due"
         projectId={project?.id ?? null}
         actorTimeZone={actorTimeZone}
-        version={version}
       />
     </WorkflowPage>
   )

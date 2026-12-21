@@ -53,8 +53,6 @@ import {
 import { useWorkReservation } from '@/lib/reservations/useWorkReservation'
 import { reserveNextDirectCandidate } from '@/lib/reservations/reserveNextDirectCandidate'
 import { StewardshipTask } from '../StewardshipClient'
-import { CallLayoutProvider } from '../call/CallLayout'
-import type { ScreenVersion } from '@/lib/screen-versions'
 
 type PopulationCustomer = {
   id: string
@@ -111,10 +109,7 @@ export function CallsDueClient({
   population = 'calls-due',
   projectId = null,
   actorTimeZone = null,
-  version = 'a',
 }: {
-  /** Which layout of the call panel to show (design comparison). */
-  version?: ScreenVersion
   /** Which callable population to work. Defaults to the Available to Call
    * population so existing links keep their behavior. */
   population?: CallingPopulation
@@ -401,7 +396,6 @@ export function CallsDueClient({
     const remainingVirtuals = remaining.filter(it => it.id === null)
     const hasNext = otherRemaining.length > 0 || remainingVirtuals.length > 1
     return (
-      <CallLayoutProvider value={version}>
       <StewardshipTask
         key={openId}
         itemId={openId}
@@ -423,7 +417,6 @@ export function CallsDueClient({
         // the population — do NOT advance.
         onBack={() => { void load() }}
       />
-      </CallLayoutProvider>
     )
   }
 

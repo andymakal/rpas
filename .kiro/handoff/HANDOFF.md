@@ -963,13 +963,12 @@ or dropped. Bob's call on each; none are started.
   customers; reset/remove SQL in scripts/demo-data/verify-servicing-agent.sql. Dulce test login
   password is "password" (Bob's choice).
 
-## Make the Calls That Are Due: Version B (2026-12-20, on preview, NOT in production)
-- ?v=b on /stewardship/calls-due shows the call panel one step at a time with a StepTrail Lego across the top
-  (Call > Reached? > Decision > Send form/Callback/Confirm, or Call > Reached? > Voicemail > Text > Email > Record).
-  Finished steps are clickable to go back and change. Clicking Call moves to "Did you reach the customer?".
-- Same state, Legos and recording as Version A (OutreachCallPanel; layout picked via CallLayout context).
-- Bob's outcome wording (Huthwaite four outcomes kept): Yes, they agreed to let us be servicing agent / No, they
-  decided not to agree / Later: call them back at a time or date / They want to discuss something else.
-- Divert ("They want to discuss something else") books an appointment with any life-review producer (investments: caller knows to pick Bob or Andy), downloads the invite, records the reached call as a callback the day AFTER the appointment (pauses SA calls until then). History: "Spoke with customer. Wants to discuss something else. Appointment set with X on MM/DD/YYYY at H:MM PM." Tested end to end on dev (Doni Strunk) and undone. Defer snooze
-  ("after the first of the year") works today as a specific date + Any time + a note; no separate snooze control.
-- Browser-checked as Dulce through every step without recording anything. Record buttons themselves not clicked.
+## Make the Calls That Are Due: one-step call flow (2026-12-21, promoted to production)
+- Version B won and is the only layout (A, the toggle and CallLayout removed). OutreachCallPanel now always
+  runs one step at a time with the StepTrail Lego. Applies to every screen using the outreach call panel.
+- Outcomes, notes reminders, callback history wording and the "something else" producer appointment are
+  recorded in memory reached-call-four-outcomes-and-producer-booking (the standard for every call screen).
+- Run-through 2026-12-21 on dev as Dulce, all nine paths recorded for real and restored from a snapshot:
+  didn't reach (all touches), bad number, agreed (already has form), declined, later any time, later exact
+  time, later recurring bands, something else (Tyler, email to producer), skip.
+- No database migrations in this release.

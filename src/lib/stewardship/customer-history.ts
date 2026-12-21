@@ -1661,7 +1661,7 @@ export function describeCallSelection(
       if (selection.callbackIsAppointment && label) {
         return {
           summary: `Reached · Appointment Scheduled ${label}`,
-          description: `Spoke with customer. Appointment set for ${label}.`,
+          description: `Spoke with customer. Customer requested a callback: ${label}.`,
           note: extraNote,
         }
       }

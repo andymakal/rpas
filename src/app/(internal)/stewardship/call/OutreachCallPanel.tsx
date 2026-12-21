@@ -23,7 +23,7 @@ import {
 } from 'lucide-react'
 import {
   ActionPanel, WorkflowButton, CallButton, SkipForNowButton,
-  CallMentorCap, TalkPathCard, CallOutcomeChoice, Divider,
+  CallMentorCap, TalkPathCard, CallOutcomeChoice,
   VoicemailAttempt, useVoicemailDraft, voicemailOutcome,
   TextAttempt, useTextDraft, textOutcome, type TextUnavailableReason,
   EmailAttempt, useFollowUpEmailDraft, emailOutcome,
@@ -42,7 +42,6 @@ import { type CallSelection } from '@/lib/stewardship/customer-history'
 import type { Detail, Holding } from '../types'
 import { fullName, textActionAvailable, shortDate, CallContext } from '../shared'
 import { ServicingFormDelivery } from '../panels/ServicingFormDelivery'
-import { useCallLayout } from './CallLayout'
 
 export type ReachChoice = null | 'reached' | 'not-reached'
 
@@ -130,9 +129,8 @@ export function OutreachCallPanel({
   // reach choice.
   const reached = detail.last_call_outcome === 'reached'
   const [reach, setReach] = useState<ReachChoice>(reached ? 'reached' : null)
-  // Layout B only: which step is showing. A reload after a recorded reached call
-  // resumes at the finish step (the form), like layout A.
-  const layout = useCallLayout()
+  // Which step is showing. A reload after a recorded reached call resumes at the
+  // finish step (the form).
   const [step, setStep] = useState<CallStepKey>(reached ? 'finish' : 'call')
 
   // ── Didn\u2019t-reach sub-state ──────────────────────────────────────────────
@@ -337,8 +335,10 @@ export function OutreachCallPanel({
       // The rich summary (exact time, or recurring days×bands) and whether this
       // is a timed appointment, so the preview shows the time / the availability.
       callbackLabel: (() => {
+        // Same full date (with the year) the saved history uses, so the preview
+        // reads exactly like the entry that will be recorded.
         const dd = resolveDueDate(callbackCtx, cbDraft.draft)
-        return commitmentSummary(cbDraft.draft, dd ? shortDate(dd) : null)
+        return commitmentSummary(cbDraft.draft, dd ? `${dd.slice(5, 7)}/${dd.slice(8, 10)}/${dd.slice(0, 4)}` : null)
       })(),
       callbackIsAppointment: hasExactTime(cbDraft.draft),
       // The form is treated as sent once it has been GENERATED-and-opened, so
@@ -557,17 +557,7 @@ export function OutreachCallPanel({
   function resetNotReached() {
     voicemailDraft.reset(); textDraft.reset(); emailDraft.reset(); setBadNumber(false)
   }
-  function chooseReached() {
-    if (reach === 'reached') { setReach(null); setDecision(null); setApptError(null); return }
-    setReach('reached')
-    // Entering Reached: drop any Didn't-Reach channel drafts, collapse the top
-    // Talk Path (the lower copy takes over), and start the lower Talk Path
-    // collapsed so it opens only if the caller wants it.
-    resetNotReached()
-    setTalkPathTopOpen(false)
-    setTalkPathReachedOpen(false)
-  }
-  // Layout B navigation, written for a worker we are trying not to confuse:
+  // Step navigation, written for a worker we are trying not to confuse:
   //   - The trail shows ONLY the steps behind the current one, plus the current
   //     one. Nothing ahead is ever shown, so a check always means "answered".
   //   - The only way forward is answering the step on screen (or Next once it is
@@ -596,12 +586,6 @@ export function OutreachCallPanel({
     if (v === null) { setDecision(null); return }
     if (v !== decision) { setDecision(v); setApptError(null) }
     setStep('finish')
-  }
-  function chooseNotReached() {
-    if (reach === 'not-reached') { setReach(null); resetNotReached(); return }
-    setReach('not-reached')
-    // Entering Didn't Reach: drop any Reached decision.
-    setDecision(null); setApptError(null)
   }
 
   // The situation content comes from the resolved (project type, phase) catalog
@@ -803,303 +787,148 @@ export function OutreachCallPanel({
   )
 
 
-  // ── LAYOUT B: one step at a time ───────────────────────────────────────────
-  // Same state, same Legos, same recording as layout A. Only the arrangement
-  // differs: a trail of steps across the top, and only the CURRENT step's
-  // content on screen. Answering a step moves to the next; a finished step in
-  // the trail can be clicked to go back and change the answer.
-  if (layout === 'b') {
-    const flow = callFlow(reach)
-    const currentIndex = Math.max(0, flow.indexOf(step))
-    const finishLabel =
-      decision === 'advance' ? 'Send form'
-      : decision === 'defer' ? 'Callback'
-      : decision === 'decline' ? 'Confirm'
-      : decision === 'divert' ? 'Appointment'
-      : 'Next step'
-    const stepLabel: Record<CallStepKey, string> = {
-      call: 'Call', reach: 'Reached?', decision: 'Decision', finish: finishLabel,
-      voicemail: 'Voicemail', text: 'Text', email: 'Email', record: 'Record',
-    }
-    const decisionSummary =
-      decision === 'advance' ? 'Agreed' : decision === 'decline' ? 'Declined'
-      : decision === 'defer' ? 'Later' : decision === 'divert' ? 'Something else' : null
-    const stepSummary = (k: CallStepKey): string | null =>
-      k === 'reach' ? (reach === 'reached' ? 'Reached' : reach === 'not-reached' ? 'Didn\u2019t reach' : null)
-      : k === 'decision' ? decisionSummary
-      : null
-    // Only the steps behind the current one, and the current one, show.
-    const visible = flow.slice(0, currentIndex + 1)
-    const trail: StepTrailItem[] = visible.map((k, idx) => ({
-      key: k,
-      label: stepLabel[k],
-      summary: stepSummary(k),
-      state: idx < currentIndex ? 'done' : 'current',
-    }))
-
-    const nextButton = (to: CallStepKey, ready: boolean) => (
-      <WorkflowButton icon={ArrowRight} selected disabled={busy || !ready} onClick={() => goToStep(to)}>
-        Next
-      </WorkflowButton>
-    )
-
-    const workingNumberRow = (
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-medium text-ink-secondary">Is this a working number?</span>
-        <WorkflowButton selected={!badNumber} disabled={busy} onClick={() => setBadNumber(false)}>Yes</WorkflowButton>
-        <WorkflowButton icon={PhoneOff} selected={badNumber} disabled={busy} onClick={() => setBadNumber(true)}>Bad number</WorkflowButton>
-      </div>
-    )
-
-    const attemptSummary = [
-      badNumber ? 'Number is not working.' : null,
-      vmOut.fragment, textOut.fragment, emailOut.fragment,
-    ].filter(Boolean) as string[]
-
-    return (
-      <ActionPanel>
-        {noteBox}
-        <CallMentorCap heading={`Call ${name}`}>{resolvedReason}</CallMentorCap>
-        <CallContext detail={detail} />
-        <StepTrail steps={trail} onGoTo={k => setStep(k as CallStepKey)} />
-
-        {step === 'call' && (
-          <div className="space-y-3">
-            {onSkip ? (
-              <div className="grid grid-cols-2 items-stretch gap-2">
-                <CallButton phone={phone} onCalled={() => goToStep('reach')} />
-                <SkipForNowButton onSkip={onSkip} disabled={busy} className="h-14 w-full justify-center" />
-              </div>
-            ) : (
-              <CallButton phone={phone} onCalled={() => goToStep('reach')} />
-            )}
-            <TalkPathCard body={talkPathBody} open={talkPathTopOpen} onOpenChange={setTalkPathTopOpen} />
-          </div>
-        )}
-
-        {step === 'reach' && (
-          <DecisionArea>
-            <QuestionPrompt>Did you reach the customer?</QuestionPrompt>
-            <div className="grid grid-cols-2 gap-2">
-              <WorkflowButton icon={PhoneCall} selected={reach === 'reached'} disabled={busy}
-                className="w-full justify-center" onClick={() => pickReach('reached')}>
-                Reached
-              </WorkflowButton>
-              <WorkflowButton icon={PhoneOff} selected={reach === 'not-reached'} disabled={busy}
-                className="w-full justify-center" onClick={() => pickReach('not-reached')}>
-                Didn&apos;t reach
-              </WorkflowButton>
-            </div>
-          </DecisionArea>
-        )}
-
-        {step === 'decision' && (
-          <div className="space-y-4">
-            <TalkPathCard body={talkPathBody} open={talkPathReachedOpen} onOpenChange={setTalkPathReachedOpen} />
-            <DecisionArea>
-              <QuestionPrompt>What did the customer decide?</QuestionPrompt>
-              <CallOutcomeChoice
-                heading=""
-                stacked
-                labels={CALL_OUTCOME_LABELS}
-                selected={decision}
-                disabled={busy}
-                onSelect={pickDecision}
-              />
-            </DecisionArea>
-          </div>
-        )}
-
-        {step === 'finish' && finishEl}
-
-        {step === 'voicemail' && (
-          <div className="space-y-4">
-            {workingNumberRow}
-            {voicemailEl}
-            {nextButton('text', vmOut.complete)}
-          </div>
-        )}
-
-        {step === 'text' && (
-          <div className="space-y-4">
-            {textEl}
-            {nextButton('email', textOut.complete)}
-          </div>
-        )}
-
-        {step === 'email' && (
-          <div className="space-y-4">
-            {emailEl}
-            {nextButton('record', emailOut.complete)}
-          </div>
-        )}
-
-        {step === 'record' && (
-          <DecisionArea>
-            <QuestionPrompt>Record this attempt?</QuestionPrompt>
-            {attemptSummary.length > 0 && (
-              <ul className="list-disc space-y-1 pl-5 text-base text-ink">
-                {attemptSummary.map(s => <li key={s}>{s}</li>)}
-              </ul>
-            )}
-            <WorkflowButton icon={PenLine} selected disabled={busy || !channelsComplete} onClick={recordNotReached}>
-              {busy ? 'Recording\u2026' : 'Record this attempt'}
-            </WorkflowButton>
-          </DecisionArea>
-        )}
-      </ActionPanel>
-    )
+  // ── One step at a time ─────────────────────────────────────────────────────
+  // A trail of steps across the top, and only the CURRENT step's content on
+  // screen. Answering a step moves to the next; a finished step in the trail
+  // can be clicked to go back and change the answer.
+  const flow = callFlow(reach)
+  const currentIndex = Math.max(0, flow.indexOf(step))
+  const finishLabel =
+    decision === 'advance' ? 'Send form'
+    : decision === 'defer' ? 'Callback'
+    : decision === 'decline' ? 'Confirm'
+    : decision === 'divert' ? 'Appointment'
+    : 'Next step'
+  const stepLabel: Record<CallStepKey, string> = {
+    call: 'Call', reach: 'Reached?', decision: 'Decision', finish: finishLabel,
+    voicemail: 'Voicemail', text: 'Text', email: 'Email', record: 'Record',
   }
+  const decisionSummary =
+    decision === 'advance' ? 'Agreed' : decision === 'decline' ? 'Declined'
+    : decision === 'defer' ? 'Later' : decision === 'divert' ? 'Something else' : null
+  const stepSummary = (k: CallStepKey): string | null =>
+    k === 'reach' ? (reach === 'reached' ? 'Reached' : reach === 'not-reached' ? 'Didn\u2019t reach' : null)
+    : k === 'decision' ? decisionSummary
+    : null
+  // Only the steps behind the current one, and the current one, show.
+  const visible = flow.slice(0, currentIndex + 1)
+  const trail: StepTrailItem[] = visible.map((k, idx) => ({
+    key: k,
+    label: stepLabel[k],
+    summary: stepSummary(k),
+    state: idx < currentIndex ? 'done' : 'current',
+  }))
+
+  const nextButton = (to: CallStepKey, ready: boolean) => (
+    <WorkflowButton icon={ArrowRight} selected disabled={busy || !ready} onClick={() => goToStep(to)}>
+      Next
+    </WorkflowButton>
+  )
+
+  const workingNumberRow = (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-sm font-medium text-ink-secondary">Is this a working number?</span>
+      <WorkflowButton selected={!badNumber} disabled={busy} onClick={() => setBadNumber(false)}>Yes</WorkflowButton>
+      <WorkflowButton icon={PhoneOff} selected={badNumber} disabled={busy} onClick={() => setBadNumber(true)}>Bad number</WorkflowButton>
+    </div>
+  )
+
+  const attemptSummary = [
+    badNumber ? 'Number is not working.' : null,
+    vmOut.fragment, textOut.fragment, emailOut.fragment,
+  ].filter(Boolean) as string[]
 
   return (
-    // The panel heading is rendered by CallMentorCap below (so the cap can sit
-    // beside the instruction), not by ActionPanel's own heading.
     <ActionPanel>
       {noteBox}
-
-      {/* The call instruction with the mentoring cap beside it: "Call <name>"
-          plus a standalone graduation cap. If the worker is unsure WHY this
-          call on this workflow, they tap the cap and the reason opens inline.
-          Content is fed in (callMentorBody) — the Lego owns only display. */}
-      <CallMentorCap heading={`Call ${name}`}>
-        {resolvedReason}
-      </CallMentorCap>
-
+      <CallMentorCap heading={`Call ${name}`}>{resolvedReason}</CallMentorCap>
       <CallContext detail={detail} />
+      <StepTrail steps={trail} onGoTo={k => setStep(k as CallStepKey)} />
 
-      {/* 1. Dial + Skip share the top line as EQUAL halves (grid-cols-2) when a
-          skip handler is supplied. Call is the solid teal primary — it is what
-          we want the worker to do — and Skip is the quiet outline beside it,
-          equal width and height, so the row reads balanced while the emphasis
-          stays on calling. The CallButton Lego dials the stored number through
-          the team member\u2019s configured phone (RingCentral); launching the
-          dialer is not proof the call happened. With no skip handler, Call fills
-          the row. */}
-      {onSkip ? (
-        <div className="grid grid-cols-2 items-stretch gap-2">
-          <CallButton phone={phone} />
-          <SkipForNowButton onSkip={onSkip} disabled={busy} className="h-14 w-full justify-center" />
+      {step === 'call' && (
+        <div className="space-y-3">
+          {onSkip ? (
+            <div className="grid grid-cols-2 items-stretch gap-2">
+              <CallButton phone={phone} onCalled={() => goToStep('reach')} />
+              <SkipForNowButton onSkip={onSkip} disabled={busy} className="h-14 w-full justify-center" />
+            </div>
+          ) : (
+            <CallButton phone={phone} onCalled={() => goToStep('reach')} />
+          )}
+          <TalkPathCard body={talkPathBody} open={talkPathTopOpen} onOpenChange={setTalkPathTopOpen} />
         </div>
-      ) : (
-        <CallButton phone={phone} />
       )}
 
-      {/* The Talk Path, collapsed, sits right under the Call button BEFORE the
-          reach decision, so the worker can read what they will say before they
-          dial. Reaching the customer collapses this copy and opens the one
-          below the reach decision, so the talk path is never shown twice. It is
-          hidden entirely once the call is reached (the lower copy takes over). */}
-      {reach !== 'reached' && (
-        <TalkPathCard
-          body={talkPathBody}
-          open={talkPathTopOpen}
-          onOpenChange={setTalkPathTopOpen}
-          className="mt-3"
-        />
-      )}
-
-      {/* 2. With Skip moved up, this line holds only the two real outcomes of an
-          outbound call — Reached and Didn\u2019t Reach — as EQUAL halves filling
-          the box (two options, two halves). The opening script stays hidden
-          until Reached is chosen, so the worker decides the outcome first. */}
-      <Divider className="my-4" />
-      <div>
-        <p className="mb-2 text-sm font-semibold uppercase tracking-wide text-ink-supporting">Did you reach the customer?</p>
-        <div className="grid grid-cols-2 gap-2">
-          <WorkflowButton icon={PhoneCall} selected={reach === 'reached'} disabled={busy}
-            className="w-full justify-center" onClick={chooseReached}>
-            Reached
-          </WorkflowButton>
-          <WorkflowButton icon={PhoneOff} selected={reach === 'not-reached'} disabled={busy}
-            className="w-full justify-center" onClick={chooseNotReached}>
-            Didn&apos;t reach
-          </WorkflowButton>
-        </div>
-      </div>
-
-      {/* Optional Call Notes now live in the HISTORY column (HistoryNotesField),
-          next to the Next History Entry preview they contribute to, so the work
-          column stays focused on the call steps. The task owns the text; this
-          panel only reads it (noteForAction) to fold into the recorded outcome.
-          The behavior is unchanged: the note is saved WITH the completed outcome
-          and nothing is recorded if no outcome is completed. */}
-
-      {/* ── DIDN\u2019T REACH ─────────────────────────────────────────────────── */}
-      {reach === 'not-reached' && (
-        <><Divider className="my-4" /><div className="space-y-4">
-          {/* Bad number sits FIRST, as immediate feedback: the moment the worker
-              knows the number is dead, marking it grays the phone-dependent
-              channels below (voicemail + text) so they don't ask questions that
-              can't apply, while the follow-up email stays available. It is a
-              toggle, not a separate record action — the single Record this
-              attempt button below still finishes, and a recorded bad number
-              routes the customer to Contact Research. */}
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-medium text-ink-secondary">Is this a working number?</span>
-            <WorkflowButton selected={!badNumber} disabled={busy} onClick={() => setBadNumber(false)}>Yes</WorkflowButton>
-            <WorkflowButton icon={PhoneOff} selected={badNumber} disabled={busy} onClick={() => setBadNumber(true)}>Bad number</WorkflowButton>
-          </div>
-
-          {/* The three didn't-reach channel Legos. Each owns its own script,
-              Yes/No, reasons, and the history fragment it emits; the panel only
-              composes them and reads their resolved outcomes. Scripts are passed
-              in (context-driven), so the same Legos serve any call workbench. */}
-          {voicemailEl}
-
-          {textEl}
-
-          {emailEl}
-
-          {/* Record the whole no-reach interaction as ONE grouped attempt.
-              Grayed until every AVAILABLE channel is answered enough to record
-              (a Yes, or a No with a reason; an "Other" reason needs typed text),
-              so the attempt is honest about what was completed. */}
-          <div className="space-y-3 rounded-xl border border-surface-border bg-surface-card p-4">
-            <WorkflowButton icon={PenLine} selected disabled={busy || !channelsComplete} onClick={recordNotReached}>
-              {busy ? 'Recording\u2026' : 'Record this attempt'}
+      {step === 'reach' && (
+        <DecisionArea>
+          <QuestionPrompt>Did you reach the customer?</QuestionPrompt>
+          <div className="grid grid-cols-2 gap-2">
+            <WorkflowButton icon={PhoneCall} selected={reach === 'reached'} disabled={busy}
+              className="w-full justify-center" onClick={() => pickReach('reached')}>
+              Reached
+            </WorkflowButton>
+            <WorkflowButton icon={PhoneOff} selected={reach === 'not-reached'} disabled={busy}
+              className="w-full justify-center" onClick={() => pickReach('not-reached')}>
+              Didn&apos;t reach
             </WorkflowButton>
           </div>
-        </div></>
+        </DecisionArea>
       )}
 
-      {/* ── REACHED ──────────────────────────────────────────────────────────── */}
-      {reach === 'reached' && (
-        <><Divider className="my-4" /><div className="space-y-4">
-          {/* The Talk Path is the guidance for HAVING the conversation, so it
-              shows only until the caller records what the customer decided. Once
-              a decision is selected (Agreed / Callback / Not interested) it is
-              hidden to keep the column focused on the decision's next actions;
-              clearing the decision brings it back. The "why you're calling"
-              mentoring is NOT repeated here — it lives on the cap beside the
-              call instruction at the top of the panel. This lower Talk Path is
-              the same Lego as the top one, forced open (this is the worker's
-              next step, so it opens rather than waiting for a click), and the
-              top copy is collapsed whenever the call is reached, so the talk
-              path is shown in exactly one place. */}
-          {decision === null && (
-            <TalkPathCard
-              body={talkPathBody}
-              open={talkPathReachedOpen}
-              onOpenChange={setTalkPathReachedOpen}
+      {step === 'decision' && (
+        <div className="space-y-4">
+          <TalkPathCard body={talkPathBody} open={talkPathReachedOpen} onOpenChange={setTalkPathReachedOpen} />
+          <DecisionArea>
+            <QuestionPrompt>What did the customer decide?</QuestionPrompt>
+            <CallOutcomeChoice
+              heading=""
+              stacked
+              labels={CALL_OUTCOME_LABELS}
+              selected={decision}
+              disabled={busy}
+              onSelect={pickDecision}
             />
-          )}
-
-          {/* Capture the customer’s actual decision. Each choice toggles: picking
-              the one already selected clears it, which restores the script and
-              mentoring above. Clearing never un-records an already-recorded
-              reached attempt (that call happened); it only reopens the choice. */}
-          {/* The four universal reached-call outcomes (CallOutcomeChoice Lego):
-              Advance / Decline on top, Defer / Divert below. Labels here are the
-              structural PLACEHOLDERS; a situation table will later pass the real
-              per-situation wording (e.g. Advance → "Agreed to authorize" on this
-              servicing call, "Agreed to an appointment" on a referral) and the
-              host still owns each outcome's downstream action below. */}
-          <CallOutcomeChoice selected={decision} onSelect={setDecision} disabled={busy} />
-
-          {finishEl}
-        </div></>
+          </DecisionArea>
+        </div>
       )}
 
+      {step === 'finish' && finishEl}
+
+      {step === 'voicemail' && (
+        <div className="space-y-4">
+          {workingNumberRow}
+          {voicemailEl}
+          {nextButton('text', vmOut.complete)}
+        </div>
+      )}
+
+      {step === 'text' && (
+        <div className="space-y-4">
+          {textEl}
+          {nextButton('email', textOut.complete)}
+        </div>
+      )}
+
+      {step === 'email' && (
+        <div className="space-y-4">
+          {emailEl}
+          {nextButton('record', emailOut.complete)}
+        </div>
+      )}
+
+      {step === 'record' && (
+        <DecisionArea>
+          <QuestionPrompt>Record this attempt?</QuestionPrompt>
+          {attemptSummary.length > 0 && (
+            <ul className="list-disc space-y-1 pl-5 text-base text-ink">
+              {attemptSummary.map(s => <li key={s}>{s}</li>)}
+            </ul>
+          )}
+          <WorkflowButton icon={PenLine} selected disabled={busy || !channelsComplete} onClick={recordNotReached}>
+            {busy ? 'Recording\u2026' : 'Record this attempt'}
+          </WorkflowButton>
+        </DecisionArea>
+      )}
     </ActionPanel>
   )
 }
