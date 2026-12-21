@@ -29,8 +29,10 @@ import {
   EmailAttempt, useFollowUpEmailDraft, emailOutcome,
   CallbackPrecisionFields, useCallbackPrecisionDraft,
   StepTrail, type StepTrailItem, DecisionArea, QuestionPrompt, AddNotesReminder,
+  AppointmentFields, useAppointmentDraft,
 } from '@/components/workflow'
-import { hasExactTime, commitmentSummary, resolveDueDate } from '@/lib/calendar/callback-precision'
+import { hasExactTime, commitmentSummary, resolveDueDate, clockLabel } from '@/lib/calendar/callback-precision'
+import { bookAppointment } from '@/lib/calendar/book-appointment'
 import { deriveCustomerZone } from '@/lib/calendar/customer-zone'
 import { zoneAbbreviation, createTimeContext } from '@/lib/time'
 import { SERVICING_CALL_SCRIPTS, interpolate } from '@/lib/templates'
@@ -164,8 +166,8 @@ export function OutreachCallPanel({
   //   Advance → the servicing-agent authorization-form delivery (form-sent)
   //   Defer   → promised-callback date capture (record-attempt call=callback)
   //   Decline → the reversible not-interested stop (record-attempt call=not-interested)
-  //   Divert  → "something else is the right move" — placeholder, no action
-  //             wired yet; the situation table will supply the diversions.
+  //   Divert  → wants to discuss something else: book an appointment with a
+  //             producer (record-attempt call=callback, the day after it).
   const [decision, setDecision] = useState<null | 'advance' | 'decline' | 'defer' | 'divert'>(reached ? 'advance' : null)
   // Whether the worker has indicated the customer ALREADY has the authorization
   // form (reported up by ServicingFormDelivery). Folded into the live Next
@@ -192,6 +194,19 @@ export function OutreachCallPanel({
   // exact case into a calendar appointment; windows/anytime record callback
   // availability on the outreach row.
   const cbDraft = useCallbackPrecisionDraft()
+
+  // Divert: the customer wants to discuss something else, so they are booked
+  // with a producer (anyone on the life review list; investments go to Bob or
+  // Andy, which the caller knows). No producer is preselected.
+  const apptDraft = useAppointmentDraft('', 60)
+  const apptTeam = detail.appointment_team ?? []
+  const apptWithName = apptTeam.find(m => m.id === apptDraft.draft.withId)?.name ?? null
+  const apptDateLabel = apptDraft.draft.date
+    ? `${apptDraft.draft.date.slice(5, 7)}/${apptDraft.draft.date.slice(8, 10)}/${apptDraft.draft.date.slice(0, 4)}`
+    : null
+  const divertLabel = apptWithName && apptDateLabel && apptDraft.draft.clock
+    ? `with ${apptWithName} on ${apptDateLabel} at ${clockLabel(apptDraft.draft.clock) ?? apptDraft.draft.clock}`
+    : null
   // Set when an exact-time appointment was just created, so the panel can offer
   // the .ics download for the operator to attach in Outlook (the generate →
   // send → confirm contract; Right Path never sends the invite itself).
@@ -218,13 +233,12 @@ export function OutreachCallPanel({
   // Map the universal UI outcome onto the CONCRETE disposition the history layer
   // records. Storage/reporting stays concrete (see the decision-state note):
   // Advance→agreed (the reached authorization), Defer→callback, Decline→not
-  // -interested. Divert has no wired action yet, so it reports no disposition
-  // (null) and the preview shows a plain "Reached" until the situation table
-  // gives Divert its own recorded outcomes.
-  const decisionDisposition: 'agreed' | 'callback' | 'not-interested' | null =
+  // -interested, Divert→divert (an appointment with a producer).
+  const decisionDisposition: 'agreed' | 'callback' | 'not-interested' | 'divert' | null =
     decision === 'advance' ? 'agreed'
     : decision === 'defer' ? 'callback'
     : decision === 'decline' ? 'not-interested'
+    : decision === 'divert' ? 'divert'
     : null
 
   const nextSuffix = hasNextInActivity ? ' Next customer.' : ''
@@ -341,12 +355,13 @@ export function OutreachCallPanel({
       // When the customer already has the form, the preview describes the
       // agreement to sign and return it rather than a pending send.
       formAlreadyHeld,
+      divertLabel,
       note: callNote.trim() || null,
     })
   }, [
     onSelectionChange, reach, badNumber,
     vmOut.fragment, textOut.fragment, emailOut.fragment,
-    decisionDisposition, cbDraft.draft, callbackCtx, formMethod, formAlreadyHeld, formGenerated, callNote,
+    decisionDisposition, cbDraft.draft, callbackCtx, formMethod, formAlreadyHeld, formGenerated, divertLabel, callNote,
   ])
 
   // Fold any channel reason text ("Other") into the attempt note alongside the
@@ -468,6 +483,44 @@ export function OutreachCallPanel({
       hasExactTime(cb)
         ? `Appointment set for ${summary}. Calendar invite downloaded to send in Outlook.`
         : `Callback promised: ${summary ?? 'recorded'}.`,
+      { advanceToNext: true },
+    )
+  }
+
+  // Divert: book the customer with a producer, then record the reached call as a
+  // callback the day AFTER the appointment, so the servicing-agent calls pause
+  // until the meeting and the customer comes back onto the call list only if it
+  // did not settle the authorization. bookAppointment downloads the invite.
+  async function saveDivertAppointment() {
+    const d = apptDraft.draft
+    if (!apptDraft.ready || !divertLabel) return
+    setApptError(null)
+    setApptSaving(true)
+    const booked = await bookAppointment({
+      customerId: c.id,
+      date: d.date,
+      clock: d.clock,
+      producerId: d.withId,
+      durationMinutes: d.durationMinutes,
+      sourceType: 'stewardship_outreach',
+      sourceId: detail.id,
+      title: `${name}: wants to discuss something else`,
+      notes: noteForAction ?? undefined,
+      location: phone ? formatPhoneDisplay(phone) : undefined,
+    })
+    setApptSaving(false)
+    if (!booked.ok) { setApptError(booked.error); return }
+    const after = new Date(`${d.date}T12:00:00Z`)
+    after.setUTCDate(after.getUTCDate() + 1)
+    act(
+      {
+        type: 'record-attempt',
+        call: 'callback',
+        callback_date: after.toISOString().slice(0, 10),
+        divert_label: divertLabel,
+        note: noteForAction,
+      },
+      `Appointment set ${divertLabel}. Calendar invite downloaded to send in Outlook.`,
       { advanceToNext: true },
     )
   }
@@ -685,22 +738,35 @@ export function OutreachCallPanel({
             </div>
           )}
 
-          {/* Divert -> "something else is the right next move." PLACEHOLDER: the
-              structure is here, but the actual diversions (e.g. email a quote,
-              reopen as a different review, hand to another workflow) come from
-              the situation table and can route into their own rules. For now it
-              records nothing and wires no action, so no disposition is written
-              from an unfinished branch; it only explains what Divert is for. */}
+          {/* Divert -> they want to discuss something else: set an appointment
+              with a producer. */}
           {decision === 'divert' && (
-            <div className="space-y-2 rounded-xl border border-dashed border-surface-border-strong bg-surface-muted p-4">
-              <p className="flex items-center gap-1.5 text-base font-semibold text-ink">
-                <Shuffle className="size-4 text-ink-supporting" aria-hidden /> Something else is the right next move
+            <div className="space-y-3 rounded-xl border border-surface-border bg-surface-card p-4">
+              <p className="flex items-center gap-2 text-base font-medium text-ink">
+                <Shuffle className="size-4 text-ink-supporting" aria-hidden /> Set an appointment with a producer
               </p>
-              <p className="text-sm text-ink-supporting">
-                The customer is on the phone but wants to talk about something other than this authorization (for
-                example a lapsed policy, or they don&apos;t want us as servicing agent but have another question).
-                No action is wired to this choice yet, so nothing is recorded from here.
-              </p>
+              {detail.appointment_team_error ? (
+                <p className="text-sm text-status-missing-strong">{detail.appointment_team_error}</p>
+              ) : (
+                <AppointmentFields
+                  api={apptDraft}
+                  team={apptTeam}
+                  customerZoneLabel={callbackCustomerZoneLabel}
+                  busy={busy || apptSaving}
+                  idPrefix="divert-appt"
+                />
+              )}
+              {apptError && (
+                <p className="text-sm text-status-missing-strong">{apptError}</p>
+              )}
+              <AddNotesReminder title="Make sure to add additional notes.">
+                What they want to discuss. Investments are scheduled with Bob or Andy.
+              </AddNotesReminder>
+              <WorkflowButton icon={Check} selected
+                disabled={busy || apptSaving || !apptDraft.ready || !!detail.appointment_team_error}
+                onClick={saveDivertAppointment}>
+                {apptSaving ? 'Saving\u2026' : 'Book appointment and download invite'}
+              </WorkflowButton>
             </div>
           )}
     </>
@@ -719,6 +785,7 @@ export function OutreachCallPanel({
       decision === 'advance' ? 'Send form'
       : decision === 'defer' ? 'Callback'
       : decision === 'decline' ? 'Confirm'
+      : decision === 'divert' ? 'Appointment'
       : 'Next step'
     const stepLabel: Record<CallStepKey, string> = {
       call: 'Call', reach: 'Reached?', decision: 'Decision', finish: finishLabel,

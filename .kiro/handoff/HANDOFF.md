@@ -970,6 +970,6 @@ or dropped. Bob's call on each; none are started.
 - Same state, Legos and recording as Version A (OutreachCallPanel; layout picked via CallLayout context).
 - Bob's outcome wording (Huthwaite four outcomes kept): Yes, they agreed to let us be servicing agent / No, they
   decided not to agree / Later: call them back at a time or date / They want to discuss something else.
-- Open: Divert still records nothing (needs Bob's list of what "something else" leads to). Defer snooze
+- Divert ("They want to discuss something else") books an appointment with any life-review producer (investments: caller knows to pick Bob or Andy), downloads the invite, records the reached call as a callback the day AFTER the appointment (pauses SA calls until then). History: "Spoke with customer. Wants to discuss something else. Appointment set with X on MM/DD/YYYY at H:MM PM." Tested end to end on dev (Doni Strunk) and undone. Defer snooze
   ("after the first of the year") works today as a specific date + Any time + a note; no separate snooze control.
 - Browser-checked as Dulce through every step without recording anything. Record buttons themselves not clicked.

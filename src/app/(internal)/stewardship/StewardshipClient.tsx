@@ -1239,6 +1239,7 @@ function sameCallSelection(a: CallSelection | null, b: CallSelection | null): bo
     a.decision === b.decision &&
     a.callbackDate === b.callbackDate &&
     a.callbackLabel === b.callbackLabel &&
+    a.divertLabel === b.divertLabel &&
     a.callbackIsAppointment === b.callbackIsAppointment &&
     a.formSent === b.formSent &&
     a.formDeliveryMethod === b.formDeliveryMethod &&

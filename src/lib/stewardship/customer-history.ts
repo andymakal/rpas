@@ -390,6 +390,7 @@ const SYSTEM_OUTCOME_PHRASES: readonly RegExp[] = [
   // so it never partially strips one of the longer reached sentences.
   /^Spoke with customer\.\s*Customer agreed to authorize our office as servicing agent\.\s*Authorization form (?:emailed|sent by postal mail)\.\s*Awaiting signed authorization\.?/i,
   /^Spoke with customer\.\s*Customer requested a callback(\s+on\s+\S+|:\s+[^.]+)?\.?/i,
+  /^Spoke with customer\.\s*Wants to discuss something else\.\s*Appointment set [^.]+\.?/i,
   /^Spoke with customer\.\s*Customer declined servicing-agent authorization\.\s*Further outreach stopped unless deliberately reopened\.?/i,
   /^Spoke with customer\.\s*$/i,
   // Didn't-reach call sentences. The lead is "Call attempt" (an attempted
@@ -516,6 +517,12 @@ const SYSTEM_DESCRIPTIONS: ReadonlyArray<{ match: RegExp; describe: string }> = 
     // Newer entries carry the time as given ("callback: Any day · 12–3"); older ones a date ("on 2026-11-05").
     match: /^Spoke with customer\.\s*Customer requested a callback(?:\s+on\s+(\S+)|:\s+([^.]+))?\.?$/i,
     describe: 'Spoke with customer. Customer requested a callback.',
+  },
+  {
+    // Reached · wants to discuss something else · booked with a producer (who
+    // and when preserved from the stored sentence).
+    match: /^Spoke with customer\.\s*Wants to discuss something else\.\s*Appointment set ([^.]+)\.?$/i,
+    describe: 'Spoke with customer. Wants to discuss something else. Appointment set.',
   },
   {
     // Reached · not interested.
@@ -653,6 +660,9 @@ export function describeHistoryNote(note: string | null): string | null {
       // matched description uses so the displayed date reads consistently.
       // Both callback rules capture the date in group 1; the current rule also
       // captures the time as the customer gave it in group 2.
+      if (/Wants to discuss something else/.test(describe) && m[1]) {
+        return `Spoke with customer. Wants to discuss something else. Appointment set ${m[1].trim()}.`
+      }
       if (/requested a callback/i.test(describe) && m[2]) {
         return `Spoke with customer. Customer requested a callback: ${m[2].trim()}.`
       }
@@ -1554,7 +1564,10 @@ export interface CallSelection {
   notReachedFragments?: string[]
   badNumber?: boolean
   // Reached branch — the customer's decision and, for a callback, the date.
-  decision?: 'agreed' | 'callback' | 'not-interested' | null
+  decision?: 'agreed' | 'callback' | 'not-interested' | 'divert' | null
+  /** Divert: who and when the appointment is with (e.g. "with Ashley Smith on
+   * 01/06/2027 at 2:00 PM"), once picked. */
+  divertLabel?: string | null
   callbackDate?: string | null
   /** A prebuilt callback/availability summary (e.g. "11/17/2026 at 2:00 PM" for
    * an exact appointment, or "Mon, Tue, Wed · 3–6" for a recurring availability).
@@ -1630,6 +1643,15 @@ export function describeCallSelection(
   }
 
   if (selection.reach === 'reached') {
+    if (selection.decision === 'divert') {
+      return {
+        summary: 'Reached · Appointment Set',
+        description: selection.divertLabel
+          ? `Spoke with customer. Wants to discuss something else. Appointment set ${selection.divertLabel}.`
+          : 'Spoke with customer. Wants to discuss something else.',
+        note: extraNote,
+      }
+    }
     if (selection.decision === 'callback') {
       // Prefer the prebuilt label (carries the exact time, or the recurring
       // days×bands availability); fall back to the plain date for older callers.
