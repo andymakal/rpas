@@ -176,13 +176,13 @@ export function CustomerInteractionAction({
   )
 
   return (
-    <ActionPanel heading={`Work ${name}\u2019s conversation`}>
+    <ActionPanel heading={`Work ${name}\u2019s interaction`}>
       {/* Collapsible Mentoring at the top of the working column (the purple
           Mentor identity, distinct from the teal Assistant). It carries the
           coaching that explains how to work the conversation — the guidance
           that previously sat at the bottom of this column — so the explanatory
           text now lives in Mentoring rather than as a trailing note. */}
-      <MentorGuidance label="Mentoring on this conversation">
+      <MentorGuidance label="Mentoring on this interaction">
         Record incoming responses and outgoing replies, add conversation notes, and set the next
         follow-up you promised. Keep working toward the signed servicing-agent authorization: when
         it comes back, record it to hand off to Servicing Access. A refusal stops outreach
@@ -204,7 +204,7 @@ export function CustomerInteractionAction({
               <p className="text-sm">
                 {awaitingSignature
                   ? `A follow-up on ${name}\u2019s outstanding signed authorization was due ${followUpDueDate}. Reach out and record the interaction below, mark it done, and schedule the next follow-up if the form is still pending.`
-                  : `You promised to follow up with ${name} on ${followUpDueDate}. Reach out and record the interaction below, mark it done, and set the next follow-up if the conversation continues.`}
+                  : `You promised to follow up with ${name} on ${followUpDueDate}. Reach out and record the interaction below, mark it done, and set the next follow-up if the interaction continues.`}
               </p>
             </div>
           </div>
@@ -229,7 +229,7 @@ export function CustomerInteractionAction({
         onFocusCapture={() => setActiveGroup('communication')}
         onPointerDownCapture={() => setActiveGroup('communication')}
       >
-        <p className="text-sm font-semibold uppercase tracking-wide text-ink-supporting">Record the conversation</p>
+        <p className="text-sm font-semibold uppercase tracking-wide text-ink-supporting">Record the interaction</p>
 
         {/* Direction. */}
         <div className="flex flex-wrap gap-2">
@@ -359,7 +359,7 @@ export function CustomerInteractionAction({
       {/* Direct outcomes that move the customer OUT of Customer Interaction,
           both reusing existing transitions and the existing handoff/history. */}
       <div className="space-y-3 rounded-xl border border-surface-border bg-surface-card p-4">
-        <p className="text-sm font-semibold uppercase tracking-wide text-ink-supporting">Resolve the conversation</p>
+        <p className="text-sm font-semibold uppercase tracking-wide text-ink-supporting">Resolve the interaction</p>
 
         {/* Chase the signature. The form went out but has not come back, so the
             follow-up on the signature belongs here, in the conversation, BEFORE

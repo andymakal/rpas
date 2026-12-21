@@ -117,7 +117,7 @@ export function CustomerInteractionClient({
     try {
       setOpenId(await reserveNext(list.map(it => it.id)))
     } catch {
-      setError('Could not reserve the next conversation. Try again.')
+      setError('Could not reserve the next customer. Try again.')
     }
   }, [reserveNext])
 
@@ -200,19 +200,19 @@ export function CustomerInteractionClient({
         <div className="min-w-0 flex-1">
           <SearchSelect
             id="ci-conversation"
-            label={`Conversations (${items.length})`}
+            label={`Customer Interaction (${items.length})`}
             options={options}
             value={openId}
             onSelect={v => { void openConversation(v) }}
-            placeholder="Pick a conversation"
+            placeholder="Pick a customer"
             searchPlaceholder="Type a name…"
-            emptyText="No conversation matches."
+            emptyText="No customer matches."
           />
         </div>
         <button
           type="button"
           onClick={() => { setLoading(true); void load() }}
-          aria-label="Refresh conversations"
+          aria-label="Refresh customer interactions"
           className="mb-1.5 text-ink-supporting transition-colors hover:text-ink"
         >
           <RefreshCw className="size-4" aria-hidden />
@@ -239,7 +239,7 @@ export function CustomerInteractionClient({
   if (loading && !openId) {
     return (
       <div className="flex items-center gap-2 rounded-2xl border border-surface-border bg-surface-card p-6 text-ink-supporting">
-        <Loader2 className="size-4 animate-spin" aria-hidden /> Loading conversations…
+        <Loader2 className="size-4 animate-spin" aria-hidden /> Loading customer interactions…
       </div>
     )
   }

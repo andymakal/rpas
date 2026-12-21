@@ -189,14 +189,14 @@ export function CustomerInteractionPanel({
   return (
     <ActionPanel>
       <WorkPanelHeader
-        direction="Work this conversation"
+        direction="Work this customer interaction"
         mentoring={
           <>
             Record what the customer sent or what you sent back, and set the follow-up you promised.
             Write what happened in the notes box on the right; it is saved with the entry. Keep working
             toward the signed servicing-agent authorization: when it comes back, record it to hand the
             customer to Servicing Access. A refusal stops outreach and can be reversed if the customer
-            re-engages. Leaving the conversation records nothing.
+            re-engages. Leaving the customer interaction records nothing.
           </>
         }
       />

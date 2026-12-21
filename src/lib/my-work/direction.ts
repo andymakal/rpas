@@ -672,9 +672,9 @@ export function buildWorkingPlan(actionable: ActivityGroup[]): PlanStep[] {
         if (customerInteraction) {
           steps.push({
             key: 'outreach:customer-interaction',
-            title: 'Work active customer conversations',
+            title: 'Work customer interactions',
             reason:
-              'Manage ongoing customer conversations, record responses and follow-up commitments, and obtain the signed authorization form to proceed to Servicing Access.',
+              'Manage ongoing customer interactions, record responses and follow-up commitments, and obtain the signed authorization form to proceed to Servicing Access.',
             count: customerInteraction.count,
             actionLabel: 'Open Customer Interaction',
             route: customerInteraction.route,
