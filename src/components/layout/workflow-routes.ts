@@ -18,6 +18,7 @@ const WORKFLOW_ROUTE_PREFIXES = [
   '/projects',
   '/stewardship',
   '/quote-follow-up',
+  '/discovery',
   '/admin/todays-focus',
   '/admin/screen-usage',
 ] as const
