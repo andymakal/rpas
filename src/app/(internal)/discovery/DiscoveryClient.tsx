@@ -113,6 +113,13 @@ function glanceItems(ctx: DiscoveryContext): GlanceItem[] {
   ]
 }
 
+/** The health entry saved WITH a discovery: the earliest one pointing at it. */
+function linkedHealthFor(ctx: DiscoveryContext, discoveryId: string): ObservationRow | null {
+  const mine = ctx.observations.filter((o) => o.discovery_id === discoveryId)
+  if (mine.length === 0) return null
+  return mine.reduce((a, b) => (a.recorded_at <= b.recorded_at ? a : b))
+}
+
 function observationLine(o: ObservationRow): string {
   const parts = [
     o.tobacco_status ? tobaccoText(o.tobacco_status as TobaccoStatus, o.tobacco_last_used) : null,
@@ -214,9 +221,25 @@ export function DiscoveryClient({
 
             {view.kind === 'none' && (
               <div className="flex flex-wrap gap-3">
-                <WorkflowButton size="sm" icon={ClipboardList} selected onClick={() => setView({ kind: 'new-discovery' })}>
-                  Record a discovery
-                </WorkflowButton>
+                {ctx.discoveries.length > 0 ? (
+                  <>
+                    <WorkflowButton
+                      size="sm"
+                      icon={ClipboardList}
+                      selected
+                      onClick={() => setView({ kind: 'correct-discovery', row: ctx.discoveries[0] })}
+                    >
+                      Open discovery
+                    </WorkflowButton>
+                    <WorkflowButton size="sm" onClick={() => setView({ kind: 'new-discovery' })}>
+                      New discovery
+                    </WorkflowButton>
+                  </>
+                ) : (
+                  <WorkflowButton size="sm" icon={ClipboardList} selected onClick={() => setView({ kind: 'new-discovery' })}>
+                    Record a discovery
+                  </WorkflowButton>
+                )}
                 <WorkflowButton size="sm" icon={Plus} onClick={() => setView({ kind: 'new-info' })}>
                   Record new information
                 </WorkflowButton>
@@ -237,6 +260,7 @@ export function DiscoveryClient({
                 context={ctx}
                 mode="correct"
                 existing={view.row}
+                linkedHealth={linkedHealthFor(ctx, view.row.id)}
                 source="triage_call"
                 onSaved={() => void saved()}
                 onCancel={() => setView({ kind: 'none' })}
@@ -282,7 +306,7 @@ export function DiscoveryClient({
                       {labelOf(KIND_OPTIONS, d.kind)} · {usDate(d.taken_at)}
                     </p>
                     <WorkflowButton size="sm" onClick={() => setView({ kind: 'correct-discovery', row: d })}>
-                      Correct
+                      Edit
                     </WorkflowButton>
                   </div>
                   <p className="text-base text-ink-secondary">By {d.author_name}</p>
@@ -342,7 +366,7 @@ export function DiscoveryClient({
                     </p>
                   )}
                   {d.notes && <p className="text-base text-ink-secondary">{d.notes}</p>}
-                  {d.edited_at && <p className="text-base text-ink-supporting">Corrected {usDate(d.edited_at)}</p>}
+                  {d.edited_at && <p className="text-base text-ink-supporting">Edited {usDate(d.edited_at)}</p>}
                 </article>
               ))}
             </section>

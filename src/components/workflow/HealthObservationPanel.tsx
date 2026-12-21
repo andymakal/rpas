@@ -26,7 +26,7 @@ import type { ObservationRow } from '@/lib/discovery/server'
 import { HealthFactsFields } from './HealthFactsFields'
 import { WorkflowButton } from './primitives'
 
-function draftFromEntry(e: ObservationRow): HealthDraft {
+export function draftFromEntry(e: ObservationRow): HealthDraft {
   const h = splitHeight(e.height_in)
   return {
     observed_on: e.observed_on,

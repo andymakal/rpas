@@ -485,8 +485,10 @@ export async function createDiscovery(db: Db, input: DiscoveryCreate, author: Au
   return discoveryId
 }
 
-/** A correction: edits THIS discovery in place and stamps who and when. Health
- * answers are corrected as observations, not here. The kind cannot change. */
+/** Reopening a saved discovery: edits THIS discovery in place and stamps who and
+ * when. The health entry saved WITH it is edited in place too (an unchanged one
+ * is left alone); later changes in fact are new information, recorded as new
+ * health entries. The kind cannot change. */
 export async function correctDiscovery(
   db: Db,
   discoveryId: string,
@@ -495,7 +497,7 @@ export async function correctDiscovery(
 ): Promise<void> {
   const { data: existing, error } = await db
     .from('case_discovery')
-    .select('id, kind, covered_customer_id')
+    .select('id, kind, covered_customer_id, source')
     .eq('id', discoveryId)
     .maybeSingle()
   if (error) fail('read discovery', error)
@@ -567,6 +569,51 @@ export async function correctDiscovery(
     })
     .eq('id', discoveryId)
   if (uErr) fail('save correction', uErr)
+
+  if (payload.health) await saveLinkedHealth(db, discoveryId, existing.covered_customer_id as string, existing.source as string, payload.health, author)
+}
+
+const same = <T,>(a: T | null | undefined, b: T | null | undefined) => (a ?? null) === (b ?? null)
+
+/** The health entry that was saved with a discovery: edit it in place if it
+ * changed, or create it if the discovery was saved without one. */
+async function saveLinkedHealth(
+  db: Db,
+  discoveryId: string,
+  customerId: string,
+  source: string,
+  h: HealthFacts,
+  author: Author,
+): Promise<void> {
+  const { data: linked, error } = await db
+    .from('person_health_observations')
+    .select('id, observed_on, tobacco_status, tobacco_last_used, health_rating, height_in, weight_lb, notes')
+    .eq('discovery_id', discoveryId)
+    .order('recorded_at', { ascending: true })
+    .limit(1)
+    .maybeSingle()
+  if (error) fail('read health entry', error)
+  if (!linked) {
+    await insertObservation(db, {
+      clientRequestId: crypto.randomUUID(),
+      customerId,
+      discoveryId,
+      source,
+      health: h,
+      author,
+    })
+    return
+  }
+  const unchanged =
+    same(linked.observed_on, h.observed_on) &&
+    same(linked.tobacco_status, h.tobacco_status) &&
+    same(linked.tobacco_last_used, h.tobacco_last_used) &&
+    same(linked.health_rating, h.health_rating) &&
+    same(linked.height_in, h.height_in) &&
+    same(linked.weight_lb, h.weight_lb) &&
+    same(linked.notes, h.notes)
+  if (unchanged) return
+  await correctObservation(db, linked.id as string, h, author)
 }
 
 /** New information: a new dated row. The earlier answers stay as they were. */

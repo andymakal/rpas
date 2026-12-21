@@ -11,10 +11,10 @@ import {
 } from '@/lib/discovery/route-helpers'
 
 /**
- * PATCH /api/discovery/[id]  A CORRECTION: fix an entry that was typed wrongly.
- * It edits that discovery in place and stamps who and when. It never creates a
- * new dated entry (new information is POST /api/discovery/observations). Health
- * answers are corrected as health entries, not here, and the kind is fixed.
+ * PATCH /api/discovery/[id]  Reopen a saved discovery and change it. It edits
+ * that discovery (and the health entry saved with it) in place and stamps who
+ * and when. It never creates a new dated entry (new information is POST
+ * /api/discovery/observations). The kind is fixed.
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await authorizeDiscovery()
@@ -23,7 +23,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (!isUuid(id)) return Response.json({ error: 'Unknown discovery.' }, { status: 400 })
   const body = await readJson(request)
   if (!body) return Response.json({ error: 'Send the correction as JSON.' }, { status: 400 })
-  const payload = { ...body, health: null } as unknown as DiscoveryPayload
+  const payload = body as unknown as DiscoveryPayload
   const errors = validatePayload(payload, todayUtc())
   if (errors.length > 0) return problems(errors)
   try {

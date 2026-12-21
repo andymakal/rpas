@@ -26,9 +26,10 @@ import {
   type DiscoverySource,
 } from '@/lib/discovery/options'
 import { blankDraft, parseDraft, type DiscoveryDraft, type FieldError } from '@/lib/discovery/rules'
-import type { DiscoveryContext, DiscoveryRow } from '@/lib/discovery/server'
+import type { DiscoveryContext, DiscoveryRow, ObservationRow } from '@/lib/discovery/server'
 import { Divider } from './Divider'
 import { CompactField, HealthFactsFields, compactFieldCls } from './HealthFactsFields'
+import { draftFromEntry } from './HealthObservationPanel'
 import { OptionChoice } from './OptionChoice'
 import { WorkflowButton } from './primitives'
 import { ReasonChecklist } from './ReasonChecklist'
@@ -63,10 +64,11 @@ function str(n: number | null | undefined): string {
 const boolToYn = (b: boolean | null): 'yes' | 'no' | null => (b == null ? null : b ? 'yes' : 'no')
 const ynToBool = (v: 'yes' | 'no' | null): boolean | null => (v == null ? null : v === 'yes')
 
-function draftFromRow(row: DiscoveryRow, today: string): DiscoveryDraft {
+function draftFromRow(row: DiscoveryRow, today: string, linkedHealth: ObservationRow | null): DiscoveryDraft {
   const d = blankDraft(row.kind, today)
   return {
     ...d,
+    health: linkedHealth ? draftFromEntry(linkedHealth) : d.health,
     product_interest: row.product_interest as DiscoveryDraft['product_interest'],
     reasons: row.reasons,
     in_own_words: row.in_own_words ?? '',
@@ -104,14 +106,17 @@ export function DiscoveryPanel({
   context,
   mode,
   existing,
+  linkedHealth = null,
   source,
   onSaved,
   onCancel,
 }: {
   context: DiscoveryContext
   mode: 'new' | 'correct'
-  /** The discovery being corrected (mode 'correct'). */
+  /** The saved discovery being reopened (mode 'correct'). */
   existing?: DiscoveryRow
+  /** The health entry that was saved with that discovery, so it reopens filled in. */
+  linkedHealth?: ObservationRow | null
   source: DiscoverySource
   onSaved: (discoveryId: string) => void
   onCancel?: () => void
@@ -120,7 +125,7 @@ export function DiscoveryPanel({
   const correcting = mode === 'correct' && existing != null
   const [draft, setDraft] = useState<DiscoveryDraft>(() =>
     correcting
-      ? draftFromRow(existing, today)
+      ? draftFromRow(existing, today, linkedHealth)
       : { ...blankDraft(context.suggested_kind, today), reasons: context.suggested_reasons },
   )
   const [errors, setErrors] = useState<FieldError[]>([])
@@ -189,7 +194,7 @@ export function DiscoveryPanel({
     <section className="space-y-3 rounded-2xl border border-brand-subtle bg-surface-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
         <h3 className="text-xl font-semibold leading-tight tracking-tight text-ink">
-          {correcting ? 'Correct this discovery' : 'Discovery'}
+          Discovery
         </h3>
         {!correcting && (
           <OptionChoice
@@ -396,18 +401,14 @@ export function DiscoveryPanel({
         </div>
       )}
 
-      {!correcting && (
-        <>
-          <Divider />
-          <HealthFactsFields
-            value={draft.health}
-            onChange={(patch) => setDraft((d) => ({ ...d, health: { ...d.health, ...patch } }))}
-            errors={errors}
-            idPrefix="disc-health"
-            disabled={busy}
-          />
-        </>
-      )}
+      <Divider />
+      <HealthFactsFields
+        value={draft.health}
+        onChange={(patch) => setDraft((d) => ({ ...d, health: { ...d.health, ...patch } }))}
+        errors={errors}
+        idPrefix="disc-health"
+        disabled={busy}
+      />
 
       <Divider />
       <div className="flex flex-wrap items-end gap-3">
@@ -463,7 +464,7 @@ export function DiscoveryPanel({
       )}
       <div className="flex flex-wrap items-center gap-3">
         <WorkflowButton icon={Save} selected disabled={busy} onClick={() => void save()}>
-          {busy ? 'Saving…' : correcting ? 'Save correction' : 'Save discovery'}
+          {busy ? 'Saving…' : correcting ? 'Save changes' : 'Save discovery'}
         </WorkflowButton>
         {onCancel && (
           <WorkflowButton disabled={busy} onClick={onCancel}>
