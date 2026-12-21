@@ -191,7 +191,7 @@ export function ServicingAccessClient({
   }
 
   const pickers = (
-    <div className="max-w-2xl">
+    <div>
       <div className="flex items-end gap-2">
         <div className="min-w-0 flex-1">
           <SearchSelect
@@ -247,19 +247,23 @@ export function ServicingAccessClient({
 
   return (
     <div className="space-y-4">
-      {pickers}
       {openId ? (
         <StewardshipTask
           key={openId}
           itemId={openId}
           forceServicingAccess
           servicingVersion={version}
+          // The picker sits over the work column only, so the contact card and
+          // history start at the top of their columns.
+          actionTop={pickers}
           hideBackHeader
           onAdvanceToNext={() => { void advance() }}
           onComplete={handleComplete}
           onBack={() => { void load() }}
         />
       ) : (
+        <div className="max-w-2xl space-y-4">
+        {pickers}
         <WorkCompleteState
           done={handled > 0}
           title="All caught up"
@@ -268,6 +272,7 @@ export function ServicingAccessClient({
           footerIcon={FileCheck2}
           footerLabel="Servicing Access"
         />
+        </div>
       )}
     </div>
   )

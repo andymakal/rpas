@@ -914,6 +914,7 @@ export function StewardshipTask({
   forceServicingAccess = false, forceCustomerInteraction = false, forceUnableToCall = false,
   onSignedFormRecorded,
   servicingVersion = 'b',
+  actionTop = null,
   introHeader = null,
 }: {
   /** Send Introductory Emails: the count, mentoring cap and customer picker built
@@ -924,6 +925,9 @@ export function StewardshipTask({
   onSignedFormRecorded?: (itemId: string) => void
   /** Servicing Access layout under comparison ('a' previous, 'b' one step at a time). */
   servicingVersion?: 'a' | 'b'
+  /** Shown at the top of the left (work) column only, e.g. the customer picker,
+   * so it does not push the other two columns down. */
+  actionTop?: React.ReactNode
   itemId: string
   onBack: () => void
   /** Whether another customer remains in this activity to advance to. */
@@ -1164,7 +1168,9 @@ export function StewardshipTask({
         columns={(forceCall || unableToCallWithPhone) ? 'wide-work' : (introEmail || forceCustomerInteraction || (forceServicingAccess && servicingVersion === 'b')) ? 'work-lead' : 'even'}
         header={hideBackHeader ? null : <SlimTaskHeader onBack={onBack} backLabel="All queues" />}
         action={
-          forceServicingAccess && servicingVersion === 'a' ? (
+          <div className="space-y-4">
+          {actionTop}
+          {forceServicingAccess && servicingVersion === 'a' ? (
             <ServicingAccessActionClassic
               detail={detail} request={request} busy={busy} note={note} act={act}
             />
@@ -1194,7 +1200,8 @@ export function StewardshipTask({
               callNote={callNote}
               introHeader={introHeader}
             />
-          )
+          )}
+          </div>
         }
         context={
           <StewardshipContextPanel
