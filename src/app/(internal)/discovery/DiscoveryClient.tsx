@@ -77,7 +77,7 @@ function glanceItems(ctx: DiscoveryContext): GlanceItem[] {
         detail: l.tobacco_status ? 'From an older record' : null,
         missing: !l.tobacco_status,
       },
-      { label: 'Has that changed?', value: 'No earlier answer to compare', missing: true },
+      { label: 'Changed?', value: 'No earlier answer', missing: true },
       { label: 'Health', value: 'Not asked yet', missing: true },
       { label: 'Build', value: build || 'Not asked yet', detail: build ? 'From an older record' : null, missing: !build },
     ]
@@ -94,7 +94,7 @@ function glanceItems(ctx: DiscoveryContext): GlanceItem[] {
       missing: !cur?.tobacco_status,
     },
     {
-      label: 'Has that changed?',
+      label: 'Changed?',
       value: changeText(change),
       missing: change.state === 'unknown',
     },
@@ -177,7 +177,7 @@ export function DiscoveryClient({
   }
 
   return (
-    <div className="space-y-6 font-workflow">
+    <div className="space-y-4 font-workflow">
       {loadError && <p className="text-base font-semibold text-status-missing-strong">{loadError}</p>}
 
       <div className="max-w-xl">
@@ -199,11 +199,11 @@ export function DiscoveryClient({
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-[3fr_2fr]">
           <div className="space-y-6">
             <header className="space-y-1">
-              <h2 className="text-3xl font-semibold text-ink">
+              <h2 className="text-2xl font-semibold text-ink">
                 {ctx.customer.first_name} {ctx.customer.last_name}
               </h2>
               <p className="text-lg text-ink-secondary">
-                {ctx.customer.age != null ? `Age ${ctx.customer.age}` : 'Age not on file'}
+                {ctx.customer.age != null ? `Age ${ctx.customer.age}` : 'Age unknown'}
               </p>
             </header>
 
@@ -214,10 +214,10 @@ export function DiscoveryClient({
 
             {view.kind === 'none' && (
               <div className="flex flex-wrap gap-3">
-                <WorkflowButton icon={ClipboardList} selected onClick={() => setView({ kind: 'new-discovery' })}>
+                <WorkflowButton size="sm" icon={ClipboardList} selected onClick={() => setView({ kind: 'new-discovery' })}>
                   Record a discovery
                 </WorkflowButton>
-                <WorkflowButton icon={Plus} onClick={() => setView({ kind: 'new-info' })}>
+                <WorkflowButton size="sm" icon={Plus} onClick={() => setView({ kind: 'new-info' })}>
                   Record new information
                 </WorkflowButton>
               </div>
@@ -274,10 +274,9 @@ export function DiscoveryClient({
             )}
 
             <section className="space-y-3">
-              <ContextLabel>Discoveries</ContextLabel>
-              {ctx.discoveries.length === 0 && <p className="text-base text-ink-supporting">None recorded yet.</p>}
+              <ContextLabel>Discoveries ({ctx.discoveries.length})</ContextLabel>
               {ctx.discoveries.map((d) => (
-                <article key={d.id} className="space-y-1.5 rounded-xl border border-surface-border bg-surface-card p-4">
+                <article key={d.id} className="space-y-1 rounded-lg border border-surface-border bg-surface-card p-3">
                   <div className="flex items-start justify-between gap-3">
                     <p className="text-lg font-semibold text-ink">
                       {labelOf(KIND_OPTIONS, d.kind)} · {usDate(d.taken_at)}
@@ -349,10 +348,9 @@ export function DiscoveryClient({
             </section>
 
             <section className="space-y-3">
-              <ContextLabel>Health entries</ContextLabel>
-              {ctx.observations.length === 0 && <p className="text-base text-ink-supporting">None recorded yet.</p>}
+              <ContextLabel>Health entries ({ctx.observations.length})</ContextLabel>
               {ctx.observations.map((o) => (
-                <article key={o.id} className="space-y-1 rounded-xl border border-surface-border bg-surface-card p-4">
+                <article key={o.id} className="space-y-0.5 rounded-lg border border-surface-border bg-surface-card p-3">
                   <div className="flex items-start justify-between gap-3">
                     <p className="text-lg font-semibold text-ink">True on {usDate(o.observed_on)}</p>
                     <WorkflowButton size="sm" onClick={() => setView({ kind: 'correct-entry', row: o })}>

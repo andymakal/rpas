@@ -24,7 +24,7 @@ import {
 import type { ObservationSource } from '@/lib/discovery/options'
 import type { ObservationRow } from '@/lib/discovery/server'
 import { HealthFactsFields } from './HealthFactsFields'
-import { PrimaryAction, WorkflowButton } from './primitives'
+import { WorkflowButton } from './primitives'
 
 function draftFromEntry(e: ObservationRow): HealthDraft {
   const h = splitHeight(e.height_in)
@@ -124,17 +124,10 @@ export function HealthObservationPanel({
   }
 
   return (
-    <section className="space-y-5 rounded-2xl border border-brand-subtle bg-surface-card p-6">
-      <div className="space-y-1">
-        <h3 className="text-2xl font-semibold leading-tight tracking-tight text-ink">
-          {mode === 'correct' ? 'Correct this entry' : 'Record new information'}
-        </h3>
-        <p className="text-base text-ink-supporting">
-          {mode === 'correct'
-            ? 'Use this to fix a mistake. It changes the entry itself.'
-            : 'Use this when something has changed. Earlier answers are kept.'}
-        </p>
-      </div>
+    <section className="space-y-3 rounded-2xl border border-brand-subtle bg-surface-card p-4">
+      <h3 className="text-xl font-semibold leading-tight tracking-tight text-ink">
+        {mode === 'correct' ? 'Correct this entry' : 'Record new information'}
+      </h3>
       <HealthFactsFields
         value={draft}
         onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))}
@@ -149,14 +142,9 @@ export function HealthObservationPanel({
         </p>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <div className="min-w-64 flex-1">
-          <PrimaryAction
-            icon={Save}
-            disabled={busy}
-            label={busy ? 'Saving…' : mode === 'correct' ? 'Save correction' : 'Save new information'}
-            onClick={() => void save()}
-          />
-        </div>
+        <WorkflowButton icon={Save} selected disabled={busy} onClick={() => void save()}>
+          {busy ? 'Saving…' : mode === 'correct' ? 'Save correction' : 'Save new information'}
+        </WorkflowButton>
         {onCancel && (
           <WorkflowButton disabled={busy} onClick={onCancel}>
             Cancel

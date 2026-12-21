@@ -24,8 +24,8 @@ export const KIND_OPTIONS: readonly Option<DiscoveryKind>[] = [
 export const PRODUCT_INTERESTS = ['term', 'permanent', 'either', 'unsure'] as const
 export type ProductInterest = (typeof PRODUCT_INTERESTS)[number]
 export const PRODUCT_INTEREST_OPTIONS: readonly Option<ProductInterest>[] = [
-  { value: 'term', label: 'Term (for a set number of years)' },
-  { value: 'permanent', label: 'Permanent (for life)' },
+  { value: 'term', label: 'Term' },
+  { value: 'permanent', label: 'Permanent' },
   { value: 'either', label: 'Either' },
   { value: 'unsure', label: 'Not sure' },
 ]
@@ -60,7 +60,7 @@ export const HEALTH_SINCE_ISSUE = ['better', 'same', 'worse', 'unsure'] as const
 export type HealthSinceIssue = (typeof HEALTH_SINCE_ISSUE)[number]
 export const HEALTH_SINCE_ISSUE_OPTIONS: readonly Option<HealthSinceIssue>[] = [
   { value: 'better', label: 'Better' },
-  { value: 'same', label: 'About the same' },
+  { value: 'same', label: 'Same' },
   { value: 'worse', label: 'Worse' },
   { value: 'unsure', label: 'Not sure' },
 ]

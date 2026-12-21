@@ -621,7 +621,7 @@ export function healthText(rating: HealthRating | null): string {
 }
 
 export function changeText(c: TobaccoChange): string {
-  if (c.state === 'unknown') return 'No earlier answer to compare'
+  if (c.state === 'unknown') return 'No earlier answer'
   if (c.state === 'same') return 'Has not changed'
   return `Changed from ${tobaccoText(c.from, null).toLowerCase()} to ${tobaccoText(c.to, null).toLowerCase()}`
 }

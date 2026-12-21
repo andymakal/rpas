@@ -1,29 +1,25 @@
 'use client'
 /**
- * HealthFactsFields: the light health questions (smoker, health, build, a free
- * notes line), as headless fields over a HealthDraft. It owns the questions and
- * their wording; the host owns the draft, the Save button and the endpoint, so
- * the same fields serve "record a discovery", "record new information" and
- * "correct this entry".
- *
- * Wording is plain and non-clinical on purpose: a general picture for the next
- * person, not an application. Rules (what is valid) live in
- * src/lib/discovery/rules.ts.
+ * HealthFactsFields: the light health questions (smoker, health, build, notes),
+ * as compact headless fields over a HealthDraft. It owns the questions and their
+ * wording; the host owns the draft, the Save button and the endpoint, so the same
+ * fields serve "record a discovery", "record new information" and "correct this
+ * entry". Rules (what is valid) live in src/lib/discovery/rules.ts.
  */
 import { HEALTH_OPTIONS, TOBACCO_OPTIONS } from '@/lib/discovery/options'
 import type { FieldError, HealthDraft } from '@/lib/discovery/rules'
 import { cn } from '@/lib/utils'
 import { OptionChoice } from './OptionChoice'
-import { QuestionPrompt } from './QuestionPrompt'
 
-const fieldCls =
-  'w-full rounded-lg border border-surface-border-strong bg-surface-card px-3 py-2 text-base text-ink focus:border-brand-ring focus:outline-none focus:ring-2 focus:ring-brand-ring/40'
+export const compactFieldCls =
+  'w-full rounded-md border border-surface-border-strong bg-surface-card px-2.5 py-1.5 text-base text-ink focus:border-brand-ring focus:outline-none focus:ring-2 focus:ring-brand-ring/40'
 
 function messageFor(errors: FieldError[], name: string): string | null {
   return errors.find((e) => e.field === name || e.field === `health.${name}`)?.message ?? null
 }
 
-function Labeled({
+/** A small label over an input, with its error under it. */
+export function CompactField({
   label,
   htmlFor,
   error,
@@ -32,12 +28,12 @@ function Labeled({
 }: {
   label: string
   htmlFor: string
-  error: string | null
+  error?: string | null
   children: React.ReactNode
   className?: string
 }) {
   return (
-    <div className={cn('space-y-1', className)}>
+    <div className={cn('space-y-0.5', className)}>
       <label htmlFor={htmlFor} className="block text-sm font-semibold uppercase tracking-wide text-ink-supporting">
         {label}
       </label>
@@ -68,11 +64,11 @@ export function HealthFactsFields({
   disabled?: boolean
 }) {
   const smokerKnown = value.tobacco_status === 'former' || value.tobacco_status === 'current'
+  const generalError = errors.find((e) => e.field === 'health')?.message
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <OptionChoice
-        question="Do they use tobacco or nicotine?"
-        questionStyle="prompt"
+        question="Tobacco"
         options={TOBACCO_OPTIONS}
         value={value.tobacco_status}
         disabled={disabled}
@@ -89,101 +85,89 @@ export function HealthFactsFields({
           {messageFor(errors, 'tobacco_status')}
         </p>
       )}
-      {smokerKnown && (
-        <Labeled
-          label="Last time used (if they know)"
-          htmlFor={`${idPrefix}-last-used`}
-          error={messageFor(errors, 'tobacco_last_used')}
-          className="max-w-xs"
-        >
-          <input
-            id={`${idPrefix}-last-used`}
-            type="date"
-            value={value.tobacco_last_used}
-            disabled={disabled}
-            onChange={(e) => onChange({ tobacco_last_used: e.target.value })}
-            className={fieldCls}
-          />
-        </Labeled>
-      )}
-
       <OptionChoice
-        question="How is their health overall?"
-        questionStyle="prompt"
+        question="Health"
         options={HEALTH_OPTIONS}
         value={value.health_rating}
         disabled={disabled}
         onChange={(next) => onChange({ health_rating: next })}
       />
 
-      <div className="space-y-2">
-        <QuestionPrompt>Height and weight, if they know</QuestionPrompt>
-        <div className="flex flex-wrap items-start gap-3">
-          <Labeled label="Feet" htmlFor={`${idPrefix}-ft`} error={messageFor(errors, 'height_ft')} className="w-24">
+      <div className="flex flex-wrap items-start gap-3">
+        <CompactField label="Feet" htmlFor={`${idPrefix}-ft`} error={messageFor(errors, 'height_ft')} className="w-20">
+          <input
+            id={`${idPrefix}-ft`}
+            inputMode="numeric"
+            value={value.height_ft}
+            disabled={disabled}
+            onChange={(e) => onChange({ height_ft: e.target.value })}
+            className={compactFieldCls}
+          />
+        </CompactField>
+        <CompactField label="Inches" htmlFor={`${idPrefix}-in`} error={messageFor(errors, 'height_in')} className="w-20">
+          <input
+            id={`${idPrefix}-in`}
+            inputMode="numeric"
+            value={value.height_in}
+            disabled={disabled}
+            onChange={(e) => onChange({ height_in: e.target.value })}
+            className={compactFieldCls}
+          />
+        </CompactField>
+        <CompactField label="Weight (lb)" htmlFor={`${idPrefix}-wt`} error={messageFor(errors, 'weight_lb')} className="w-28">
+          <input
+            id={`${idPrefix}-wt`}
+            inputMode="numeric"
+            value={value.weight_lb}
+            disabled={disabled}
+            onChange={(e) => onChange({ weight_lb: e.target.value })}
+            className={compactFieldCls}
+          />
+        </CompactField>
+        {smokerKnown && (
+          <CompactField
+            label="Last used"
+            htmlFor={`${idPrefix}-last-used`}
+            error={messageFor(errors, 'tobacco_last_used')}
+            className="w-44"
+          >
             <input
-              id={`${idPrefix}-ft`}
-              inputMode="numeric"
-              value={value.height_ft}
+              id={`${idPrefix}-last-used`}
+              type="date"
+              value={value.tobacco_last_used}
               disabled={disabled}
-              onChange={(e) => onChange({ height_ft: e.target.value })}
-              className={fieldCls}
+              onChange={(e) => onChange({ tobacco_last_used: e.target.value })}
+              className={compactFieldCls}
             />
-          </Labeled>
-          <Labeled label="Inches" htmlFor={`${idPrefix}-in`} error={messageFor(errors, 'height_in')} className="w-24">
+          </CompactField>
+        )}
+        {showDate && (
+          <CompactField label="True on" htmlFor={`${idPrefix}-observed`} error={messageFor(errors, 'observed_on')} className="w-44">
             <input
-              id={`${idPrefix}-in`}
-              inputMode="numeric"
-              value={value.height_in}
+              id={`${idPrefix}-observed`}
+              type="date"
+              value={value.observed_on}
               disabled={disabled}
-              onChange={(e) => onChange({ height_in: e.target.value })}
-              className={fieldCls}
+              onChange={(e) => onChange({ observed_on: e.target.value })}
+              className={compactFieldCls}
             />
-          </Labeled>
-          <Labeled label="Weight (lb)" htmlFor={`${idPrefix}-wt`} error={messageFor(errors, 'weight_lb')} className="w-32">
-            <input
-              id={`${idPrefix}-wt`}
-              inputMode="numeric"
-              value={value.weight_lb}
-              disabled={disabled}
-              onChange={(e) => onChange({ weight_lb: e.target.value })}
-              className={fieldCls}
-            />
-          </Labeled>
-        </div>
+          </CompactField>
+        )}
       </div>
 
-      <Labeled label="Anything they want us to know" htmlFor={`${idPrefix}-notes`} error={messageFor(errors, 'notes')}>
+      <CompactField label="Health notes" htmlFor={`${idPrefix}-notes`} error={messageFor(errors, 'notes')}>
         <textarea
           id={`${idPrefix}-notes`}
           rows={2}
           value={value.notes}
           disabled={disabled}
           onChange={(e) => onChange({ notes: e.target.value })}
-          placeholder="For example, medications or a recent diagnosis, in their words."
-          className={fieldCls}
+          className={compactFieldCls}
         />
-      </Labeled>
-
-      {showDate && (
-        <Labeled
-          label="This was true on"
-          htmlFor={`${idPrefix}-observed`}
-          error={messageFor(errors, 'observed_on')}
-          className="max-w-xs"
-        >
-          <input
-            id={`${idPrefix}-observed`}
-            type="date"
-            value={value.observed_on}
-            disabled={disabled}
-            onChange={(e) => onChange({ observed_on: e.target.value })}
-            className={fieldCls}
-          />
-        </Labeled>
-      )}
-      {errors.find((e) => e.field === 'health') && (
+      </CompactField>
+      {generalError && (
         <p role="alert" className="text-base font-semibold text-status-missing-strong">
-          {errors.find((e) => e.field === 'health')?.message}
+          {generalError}
         </p>
       )}
     </div>
