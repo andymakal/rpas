@@ -82,7 +82,10 @@ export function ServicingAccessClient({
   projectId = null,
   actorTimeZone = null,
   initialItemId = null,
+  version = 'b',
 }: {
+  /** Layout under comparison: 'a' the previous panel, 'b' the one-step panel. */
+  version?: 'a' | 'b'
   /** When set, the session is scoped to this project's servicing-access population. */
   projectId?: string | null
   /** Reserved for parity with the board's population fetch. */
@@ -292,6 +295,7 @@ export function ServicingAccessClient({
           key={openId}
           itemId={openId}
           forceServicingAccess
+          servicingVersion={version}
           hideBackHeader
           onAdvanceToNext={() => { void advance() }}
           onComplete={handleComplete}

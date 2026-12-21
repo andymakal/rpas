@@ -54,6 +54,7 @@ import { CarrierAction } from './panels/CarrierAction'
 import { ResearchAction } from './panels/ResearchAction'
 import { FormAction } from './panels/FormAction'
 import { ServicingAccessAction } from './panels/ServicingAccessAction'
+import { ServicingAccessActionClassic } from './panels/ServicingAccessActionClassic'
 import { CustomerInteractionAction } from './panels/CustomerInteractionAction'
 import { UnableToCallAction } from './panels/UnableToCallAction'
 import { RecordAttemptPanel } from './panels/RecordAttemptPanel'
@@ -912,6 +913,7 @@ export function StewardshipTask({
   itemId, onBack, hasNextInActivity = false, onAdvanceToNext, onSkip, onComplete, hideBackHeader = false, forceCall = false,
   forceServicingAccess = false, forceCustomerInteraction = false, forceUnableToCall = false,
   onSignedFormRecorded,
+  servicingVersion = 'b',
   introHeader = null,
 }: {
   /** Send Introductory Emails: the count, mentoring cap and customer picker built
@@ -920,6 +922,8 @@ export function StewardshipTask({
   /** Customer Interaction: the signed form was recorded for this item;
    * open its Servicing Access step right away. */
   onSignedFormRecorded?: (itemId: string) => void
+  /** Servicing Access layout under comparison ('a' previous, 'b' one step at a time). */
+  servicingVersion?: 'a' | 'b'
   itemId: string
   onBack: () => void
   /** Whether another customer remains in this activity to advance to. */
@@ -1157,10 +1161,14 @@ export function StewardshipTask({
         // Panel, so give the work column the weight (46/27/27); the customer
         // context and history each take a narrower track. Other working screens
         // keep equal thirds.
-        columns={(forceCall || unableToCallWithPhone) ? 'wide-work' : (introEmail || forceCustomerInteraction || forceServicingAccess) ? 'work-lead' : 'even'}
+        columns={(forceCall || unableToCallWithPhone) ? 'wide-work' : (introEmail || forceCustomerInteraction || (forceServicingAccess && servicingVersion === 'b')) ? 'work-lead' : 'even'}
         header={hideBackHeader ? null : <SlimTaskHeader onBack={onBack} backLabel="All queues" />}
         action={
-          forceServicingAccess ? (
+          forceServicingAccess && servicingVersion === 'a' ? (
+            <ServicingAccessActionClassic
+              detail={detail} request={request} busy={busy} note={note} act={act}
+            />
+          ) : forceServicingAccess ? (
             <ServicingAccessAction
               detail={detail} request={request} busy={busy} note={note} act={act} reload={load}
               historyNote={callNote} onHistoryNoteChange={setCallNote}
@@ -1193,7 +1201,7 @@ export function StewardshipTask({
             detail={detail} request={request} context={context} busy={busy} act={act}
             setDetail={setDetail} reload={load} forceCall={forceCall || unableToCallWithPhone}
             forceCustomerInteraction={forceCustomerInteraction}
-            forceServicingAccess={forceServicingAccess}
+            forceServicingAccess={forceServicingAccess && servicingVersion === 'b'}
             withHistoryColumn={isWorkingScreen}
             // The guided call's live reach decision, lifted through the SAME
             // callSelection channel the history column already uses. Drives the
@@ -1210,7 +1218,8 @@ export function StewardshipTask({
               detail={detail} forceCall={forceCall || unableToCallWithPhone} callSelection={callSelection}
               interactionSelection={interactionSelection}
               forceServicingAccess={forceServicingAccess}
-              servicingPreview={servicingPreview}
+              servicingPreview={servicingVersion === 'b' ? servicingPreview : null}
+              servicingStepPanel={servicingVersion === 'b'}
               forceCustomerInteraction={forceCustomerInteraction}
               contactPreview={contactPreview}
               callNote={callNote}
@@ -1308,7 +1317,7 @@ function withInteractionNote(
 
 function StewardshipHistoryColumn({
   detail, forceCall, callSelection, interactionSelection = null, forceServicingAccess = false, forceCustomerInteraction = false,
-  contactPreview = null, callNote = '', onCallNoteChange, servicingPreview = null,
+  contactPreview = null, callNote = '', onCallNoteChange, servicingPreview = null, servicingStepPanel = false,
 }: {
   detail: Detail
   forceCall: boolean
@@ -1330,6 +1339,8 @@ function StewardshipHistoryColumn({
   forceServicingAccess?: boolean
   /** Servicing Access: what the panel's current step will record. */
   servicingPreview?: NextHistoryEntryPreview | null
+  /** Servicing Access version B (the step panel with the history notes box). */
+  servicingStepPanel?: boolean
   /** The Customer Interaction working screen. It shows the shared Next History
    * Entry preview (built from the single prepared action) above the one shared
    * Customer History card. */
@@ -1364,7 +1375,7 @@ function StewardshipHistoryColumn({
   }
   // Servicing Access: the step panel's own preview, with the worker's note, and
   // the history notes box the panel's amber reminder points at.
-  if (forceServicingAccess) {
+  if (forceServicingAccess && servicingStepPanel) {
     const n = callNote.trim()
     const p = servicingPreview && n
       ? { ...servicingPreview, description: [servicingPreview.description, n].filter(Boolean).join(' ') }
