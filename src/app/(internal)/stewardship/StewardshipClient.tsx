@@ -1276,7 +1276,7 @@ function sameInteractionSelection(a: InteractionSelection | null, b: Interaction
     return a.direction === b.direction && a.channel === b.channel && (a.note ?? null) === (b.note ?? null)
   }
   if (a.kind === 'follow-up' && b.kind === 'follow-up') {
-    return (a.date ?? null) === (b.date ?? null)
+    return (a.date ?? null) === (b.date ?? null) && (a.label ?? null) === (b.label ?? null)
   }
   if (a.kind === 'form' && b.kind === 'form') {
     return a.method === b.method && a.alreadyHeld === b.alreadyHeld && a.generated === b.generated

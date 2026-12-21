@@ -1794,6 +1794,9 @@ export type InteractionSelection =
       kind: 'follow-up'
       /** The chosen follow-up date (YYYY-MM-DD), or null before one is picked. */
       date: string | null
+      /** The follow-up as the worker gave it (a time, days and bands, or any time),
+       * which wins over the bare date when present. */
+      label?: string | null
     }
   | {
       kind: 'form'
@@ -1848,7 +1851,7 @@ export function describeInteractionSelection(
       return { summary, note }
     }
     case 'follow-up': {
-      const when = selection.date ? formatCallbackDate(selection.date) : null
+      const when = selection.label ?? (selection.date ? formatCallbackDate(selection.date) : null)
       return {
         summary: when ? `Follow-up Scheduled ${when}` : 'Follow-up Scheduled',
         description: when

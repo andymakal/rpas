@@ -16,10 +16,15 @@ import {
 } from 'lucide-react'
 import {
   ActionPanel, WorkflowButton, WorkPanelHeader, QuestionPrompt, DecisionArea, StepTrail, AddNotesReminder,
+  CallbackPrecisionFields, useCallbackPrecisionDraft,
   type StepTrailItem,
 } from '@/components/workflow'
 import { ServicingFormDelivery } from './ServicingFormDelivery'
 import { isCallbackDue } from '@/lib/daily-direction/business-calendar'
+import { hasExactTime, commitmentSummary, resolveDueDate } from '@/lib/calendar/callback-precision'
+import { deriveCustomerZone } from '@/lib/calendar/customer-zone'
+import { zoneAbbreviation, createTimeContext } from '@/lib/time'
+import { formatPhoneDisplay } from '@/lib/contact-input'
 import { type InteractionSelection } from '@/lib/stewardship/customer-history'
 import type { Detail, Holding } from '../types'
 import { fullName } from '../shared'
@@ -39,7 +44,7 @@ const NOTE_GUIDE: Record<Choice, { required: boolean; line: string }> = {
   incoming: { required: true, line: 'What did the customer say?' },
   outgoing: { required: true, line: 'What did you tell them?' },
   'follow-up': { required: true, line: 'What is the follow-up for?' },
-  chase: { required: true, line: 'Who did you reach, or did you leave a message?' },
+  chase: { required: true, line: 'Who did you reach, or did you leave a message? What did they say about the form?' },
   declined: { required: true, line: 'Why did they decline, and how did they tell us?' },
   form: { required: false, line: 'Anything the customer said about the form is worth writing down.' },
   signed: { required: false, line: 'Anything about how the form came back is worth writing down.' },
@@ -67,7 +72,8 @@ export function CustomerInteractionPanel({
   const [choice, setChoice] = useState<Choice | null>(null)
   const [channel, setChannel] = useState<'email' | 'call' | 'text'>('email')
   const [automated, setAutomated] = useState(false)
-  const [followUpDate, setFollowUpDate] = useState('')
+  // The follow-up steps own their own when-picker; they report the preview up.
+  const [stepPreview, setStepPreview] = useState<InteractionSelection | null>(null)
   const [recBusy, setRecBusy] = useState(false)
   const [localNote, setLocalNote] = useState<string | null>(null)
   const [formMethod, setFormMethod] = useState<'email' | 'postal'>(detail.form_delivery_method ?? 'email')
@@ -142,8 +148,8 @@ export function CustomerInteractionPanel({
         direction: choice === 'outgoing' ? 'outgoing' : automated ? 'automated' : 'incoming',
         channel, note: notes || null,
       })
-    } else if (choice === 'follow-up') {
-      onSelectionChange({ kind: 'follow-up', date: followUpDate || null })
+    } else if (choice === 'follow-up' || choice === 'chase') {
+      onSelectionChange(stepPreview)
     } else if (choice === 'form') {
       onSelectionChange({ kind: 'form', method: formMethod, alreadyHeld: formAlreadyHeld, generated: formGenerated })
     } else if (choice === 'signed') {
@@ -153,7 +159,7 @@ export function CustomerInteractionPanel({
     } else {
       onSelectionChange(null)
     }
-  }, [onSelectionChange, choice, automated, channel, notes, followUpDate, formMethod, formAlreadyHeld, formGenerated])
+  }, [onSelectionChange, choice, automated, channel, notes, stepPreview, formMethod, formAlreadyHeld, formGenerated])
 
   const choices: { id: Choice; label: string; icon: typeof Mail; show: boolean }[] = [
     { id: 'incoming', label: 'They contacted us', icon: Inbox, show: true },
@@ -214,7 +220,7 @@ export function CustomerInteractionPanel({
                 selected={false}
                 disabled={disabled}
                 className="w-full justify-start"
-                onClick={() => { setChoice(c.id); setLocalNote(null) }}
+                onClick={() => { setChoice(c.id); setLocalNote(null); setStepPreview(null) }}
               >
                 {c.label}
               </WorkflowButton>
@@ -287,53 +293,19 @@ export function CustomerInteractionPanel({
         />
       )}
 
-      {choice === 'follow-up' && (
-        <DecisionArea>
-          <QuestionPrompt>When will you follow up?</QuestionPrompt>
-          <input
-            id="ci-followup"
-            type="date"
-            aria-label="Follow-up date"
-            value={followUpDate}
-            onChange={e => setFollowUpDate(e.target.value)}
-            className="rounded-lg border border-surface-border-strong bg-surface-card px-3 py-2 text-base text-ink focus:border-brand-ring focus:outline-none focus:ring-2 focus:ring-brand-ring/40"
-          />
-          {reminder}
-          <div>
-            <WorkflowButton
-              icon={Check}
-              selected
-              disabled={disabled || !followUpDate || !noteOk}
-              onClick={() => {
-                act({ type: 'set-follow-up', follow_up_date: followUpDate, note: notes || undefined }, 'Follow-up recorded. It will surface when due.')
-                setFollowUpDate('')
-                done('Follow-up recorded. It will surface when due.')
-              }}
-            >
-              Set follow-up
-            </WorkflowButton>
-          </div>
-        </DecisionArea>
-      )}
-
-      {choice === 'chase' && (
-        <DecisionArea>
-          <QuestionPrompt>Did you follow up on the signature?</QuestionPrompt>
-          {reminder}
-          <div>
-            <WorkflowButton
-              icon={Clock}
-              selected
-              disabled={disabled || !noteOk}
-              onClick={() => {
-                act({ type: 'record-follow-up', note: notes || undefined }, 'Follow-up recorded. Next one scheduled.')
-                done('Follow-up recorded. Next one scheduled.')
-              }}
-            >
-              Yes, record the follow-up
-            </WorkflowButton>
-          </div>
-        </DecisionArea>
+      {(choice === 'follow-up' || choice === 'chase') && (
+        <FollowUpStep
+          key={choice}
+          mode={choice}
+          detail={detail}
+          act={act}
+          busy={disabled}
+          notes={notes}
+          noteOk={noteOk}
+          reminder={reminder}
+          onPreview={setStepPreview}
+          onDone={done}
+        />
       )}
 
       {choice === 'signed' && (
@@ -378,5 +350,142 @@ export function CustomerInteractionPanel({
         </DecisionArea>
       )}
     </ActionPanel>
+  )
+}
+
+/**
+ * The follow-up steps. "Set a follow-up date" asks only when. "Followed up on the
+ * signature" is a conversation with the customer, so it first records how (phone,
+ * email, or text) with the note, then asks when the next follow-up is. When is the
+ * shared two-way picker used on the call screens: a specific date or recurring
+ * days, with an exact time (which becomes an appointment on the calendar), time
+ * bands, or any time.
+ */
+function FollowUpStep({
+  mode, detail, act, busy, notes, noteOk, reminder, onPreview, onDone,
+}: {
+  mode: 'follow-up' | 'chase'
+  detail: Detail
+  act: (action: unknown, successNote?: string, opts?: { advanceToNext?: boolean }) => void
+  busy: boolean
+  notes: string
+  noteOk: boolean
+  reminder: React.ReactNode
+  onPreview: (selection: InteractionSelection | null) => void
+  onDone: (message: string) => void
+}) {
+  const chase = mode === 'chase'
+  const cbDraft = useCallbackPrecisionDraft()
+  const [channel, setChannel] = useState<'email' | 'call' | 'text'>('call')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const zone = deriveCustomerZone(detail.customer.state ?? null)?.timeZone ?? null
+  const zoneLabel = zone ? zoneAbbreviation(zone, new Date()) : null
+  const ctx = createTimeContext({ customerTimeZone: zone })
+  const cb = cbDraft.draft
+  const dueDate = resolveDueDate(ctx, cb)
+  const fullDate = dueDate ? `${dueDate.slice(5, 7)}/${dueDate.slice(8, 10)}/${dueDate.slice(0, 4)}` : null
+  const label = commitmentSummary(cb, fullDate)
+  const signatureNote = chase && notes ? `Followed up on the signature. ${notes}` : notes
+
+  // Report what saving will record, so the preview follows the picker.
+  useEffect(() => {
+    if (chase) {
+      onPreview({ kind: 'communication', direction: 'outgoing', channel, note: signatureNote || null })
+    } else {
+      onPreview({ kind: 'follow-up', date: dueDate, label })
+    }
+  }, [chase, channel, signatureNote, dueDate, label, onPreview])
+
+  async function save() {
+    setError(null)
+    setSaving(true)
+    try {
+      if (chase) {
+        const res = await fetch(`/api/stewardship/${detail.id}/touch`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ touch_type: channel, notes: signatureNote, direction: 'outgoing' }),
+        })
+        const json = await res.json().catch(() => null)
+        if (!res.ok) { setError(json?.error ?? 'Could not record the follow-up.'); return }
+      }
+      // An exact time is an appointment on the calendar (with an invite to attach
+      // in Outlook), exactly as a promised callback is on the call screens.
+      if (hasExactTime(cb)) {
+        const phone = detail.customer.phone?.trim()
+        const res = await fetch('/api/calendar/appointments', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customer_id: detail.customer.id,
+            date: cb.date,
+            clock: cb.clock,
+            source_type: 'stewardship_outreach',
+            source_id: detail.id,
+            location: phone ? formatPhoneDisplay(phone) : undefined,
+            notes: notes || undefined,
+          }),
+        })
+        const json = await res.json().catch(() => null)
+        if (!res.ok) { setError(json?.error ?? 'Could not save the appointment.'); return }
+        if (json?.data?.ics) {
+          const a = document.createElement('a')
+          a.href = `data:text/calendar;charset=utf-8,${encodeURIComponent(json.data.ics)}`
+          a.download = json.data.ics_filename ?? 'appointment.ics'
+          document.body.appendChild(a)
+          a.click()
+          document.body.removeChild(a)
+        }
+      }
+      const action: Record<string, unknown> = {
+        type: 'set-follow-up',
+        follow_up_date: dueDate,
+        follow_up_label: label,
+      }
+      if (!chase && notes) action.note = notes
+      if (cb.timeMode === 'bands' || cb.whenMode === 'recurring') {
+        action.callback_windows = { whenMode: cb.whenMode, days: cb.days, bands: cb.bands }
+      }
+      act(action, label ? `Follow-up recorded for ${label}.` : 'Follow-up recorded.')
+      onDone(label ? `Follow-up recorded for ${label}.` : 'Follow-up recorded.')
+    } catch {
+      setError('Could not reach the server.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const off = busy || saving
+  return (
+    <DecisionArea>
+      {chase && (
+        <>
+          <QuestionPrompt>How did you follow up?</QuestionPrompt>
+          <div className="flex flex-wrap gap-2">
+            {CHANNELS.map(c => (
+              <WorkflowButton key={c.id} icon={c.icon} selected={channel === c.id} disabled={off} onClick={() => setChannel(c.id)}>
+                {c.label}
+              </WorkflowButton>
+            ))}
+          </div>
+        </>
+      )}
+      <QuestionPrompt>{chase ? 'When is the next follow-up?' : 'When will you follow up?'}</QuestionPrompt>
+      <CallbackPrecisionFields api={cbDraft} busy={off} idPrefix="ci-fu" customerZoneLabel={zoneLabel} />
+      {error && <p className="text-sm text-status-missing-strong">{error}</p>}
+      {reminder}
+      <div>
+        <WorkflowButton
+          icon={Check}
+          selected
+          disabled={off || !noteOk || cbDraft.validation.status !== 'valid'}
+          onClick={() => void save()}
+        >
+          {saving ? 'Saving…' : hasExactTime(cb) ? 'Save appointment and download invite' : chase ? 'Record the follow-up' : 'Set follow-up'}
+        </WorkflowButton>
+      </div>
+    </DecisionArea>
   )
 }

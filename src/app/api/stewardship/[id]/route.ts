@@ -603,7 +603,7 @@ export async function PATCH(
 
   const { id } = await params
 
-  let body: { action?: OutreachAction & { email?: string; phone?: string; note?: string | null } }
+  let body: { action?: OutreachAction & { email?: string; phone?: string; note?: string | null; follow_up_label?: string | null } }
   try {
     body = await request.json()
   } catch {
@@ -1288,9 +1288,15 @@ export async function PATCH(
   if (action.type === 'set-follow-up') {
     const touchedBy = await resolveEmployeeName(supabase)
     const awaitingSignature = state.queue === 'waiting-for-form' && state.form_received_at == null
+    // The follow-up as the worker gave it (an exact time, days and bands, or any
+    // time) when supplied, so history says WHEN; otherwise the bare date.
+    const givenWhen = typeof action.follow_up_label === 'string'
+      ? action.follow_up_label.replace(/[.\r\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)
+      : ''
+    const whenText = givenWhen || action.follow_up_date
     const what = awaitingSignature
-      ? `Follow-up scheduled on the outstanding signed authorization for ${action.follow_up_date}.`
-      : `Follow-up with the customer scheduled for ${action.follow_up_date}.`
+      ? `Follow-up scheduled on the outstanding signed authorization for ${whenText}.`
+      : `Follow-up with the customer scheduled for ${whenText}.`
     const { error: touchErr } = await supabase
       .from('case_touches')
       .insert({
@@ -1799,7 +1805,7 @@ export async function PATCH(
   // window; the exact-time case is an appointment, not a window, so it never
   // sets this. Nullable/absent leaves action_context untouched.
   const rawWindows =
-    action.type === 'record-attempt' && action.call === 'callback'
+    (action.type === 'record-attempt' && action.call === 'callback') || action.type === 'set-follow-up'
       ? (body.action as { callback_windows?: unknown } | undefined)?.callback_windows
       : undefined
   const callbackWindows =
