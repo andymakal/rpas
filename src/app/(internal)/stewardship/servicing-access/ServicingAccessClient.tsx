@@ -52,6 +52,7 @@ type SearchResult = CustomerSearchHit
 export function ServicingAccessClient({
   projectId = null,
   actorTimeZone = null,
+  initialItemId = null,
 }: {
   /** When set, the session is scoped to this project's servicing-access
    * population (carried to the server fetch exactly as the board does). */
@@ -59,6 +60,9 @@ export function ServicingAccessClient({
   /** The signed-in employee's detected timezone. Reserved for parity with the
    * board's population fetch; the server derives the actor calendar itself. */
   actorTimeZone?: string | null
+  /** Open this specific item first (the customer whose signed form was just recorded),
+   * instead of the first in the list. */
+  initialItemId?: string | null
 }) {
   void actorTimeZone
 
@@ -111,6 +115,10 @@ export function ServicingAccessClient({
   useEffect(() => {
     if (loading || error || directOpenedRef.current) return
     directOpenedRef.current = true
+    if (initialItemId) {
+      void reserveOne(initialItemId).finally(() => setOpenId(initialItemId))
+      return
+    }
     const candidates = remaining.map(it => it.id)
     // When the eligible population is empty, do NOT attempt a reservation —
     // there is nothing to reserve. Fall straight through to the empty-state
@@ -124,7 +132,7 @@ export function ServicingAccessClient({
         directOpenedRef.current = false
         setError('Could not reserve a customer to work. Try again.')
       })
-  }, [loading, error, remaining, reserveNext])
+  }, [loading, error, remaining, reserveNext, reserveOne, initialItemId])
 
   // Advance to the next available item after a recorded step that removes this
   // customer from the servicing-access population (a submission, or a completed

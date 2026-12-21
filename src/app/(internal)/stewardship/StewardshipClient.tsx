@@ -911,11 +911,15 @@ function ProjectOnboardingNote({ project }: { project: { id: string; name: strin
 export function StewardshipTask({
   itemId, onBack, hasNextInActivity = false, onAdvanceToNext, onSkip, onComplete, hideBackHeader = false, forceCall = false,
   forceServicingAccess = false, forceCustomerInteraction = false, forceUnableToCall = false,
+  onSignedFormRecorded,
   introHeader = null,
 }: {
   /** Send Introductory Emails: the count, mentoring cap and customer picker built
    * by the screen, shown at the top of the left panel. */
   introHeader?: React.ReactNode
+  /** Customer Interaction: the signed form was recorded for this item;
+   * open its Servicing Access step right away. */
+  onSignedFormRecorded?: (itemId: string) => void
   itemId: string
   onBack: () => void
   /** Whether another customer remains in this activity to advance to. */
@@ -1041,7 +1045,7 @@ export function StewardshipTask({
   const act = useCallback(async (
     action: unknown,
     successNote?: string,
-    opts?: { advanceToNext?: boolean },
+    opts?: { advanceToNext?: boolean; onSuccess?: () => void },
   ) => {
     setBusy(true); setNote(null)
     try {
@@ -1062,6 +1066,9 @@ export function StewardshipTask({
         setNote(json.error ?? 'The send could not be recorded. Please try again.')
         return
       }
+      // The server accepted the action: let the caller chain the next step (for
+      // example, open Servicing Access on this same customer).
+      opts?.onSuccess?.()
       if (json.completed_outreach) {
         // Every request policy is confirmed: the outreach row is gone and the
         // customer has advanced out of outreach. When a completion handler is
@@ -1143,7 +1150,7 @@ export function StewardshipTask({
         // Panel, so give the work column the weight (46/27/27); the customer
         // context and history each take a narrower track. Other working screens
         // keep equal thirds.
-        columns={(forceCall || unableToCallWithPhone) ? 'wide-work' : introEmail ? 'work-lead' : 'even'}
+        columns={(forceCall || unableToCallWithPhone) ? 'wide-work' : (introEmail || forceCustomerInteraction) ? 'work-lead' : 'even'}
         header={hideBackHeader ? null : <SlimTaskHeader onBack={onBack} backLabel="All queues" />}
         action={
           forceServicingAccess ? (
@@ -1153,7 +1160,8 @@ export function StewardshipTask({
           ) : forceCustomerInteraction ? (
             <CustomerInteractionAction
               detail={detail} request={request} busy={busy} note={note} act={act} reload={load}
-              onAdvanceToNext={onAdvanceToNext}
+              historyNote={callNote} onHistoryNoteChange={setCallNote}
+              onSignedFormRecorded={onSignedFormRecorded}
               onSelectionChange={reportInteractionSelection}
             />
           ) : (
@@ -1262,13 +1270,29 @@ function sameInteractionSelection(a: InteractionSelection | null, b: Interaction
     return a.direction === b.direction && a.channel === b.channel && (a.note ?? null) === (b.note ?? null)
   }
   if (a.kind === 'follow-up' && b.kind === 'follow-up') {
-    return (a.date ?? null) === (b.date ?? null)
+    return (a.date ?? null) === (b.date ?? null) && (a.label ?? null) === (b.label ?? null)
   }
   if (a.kind === 'form' && b.kind === 'form') {
     return a.method === b.method && a.alreadyHeld === b.alreadyHeld && a.generated === b.generated
   }
   // 'authorization' and 'refusal' carry no fields.
   return true
+}
+
+/**
+ * Add the worker's history note to the interaction preview. A communication already
+ * carries its note inside the selection; every other action (form, follow-up,
+ * signed authorization, refusal) shows it on the description line, matching what
+ * the saved entry will read.
+ */
+function withInteractionNote(
+  preview: NextHistoryEntryPreview | null,
+  selection: InteractionSelection | null,
+  note: string,
+): NextHistoryEntryPreview | null {
+  const n = note.trim()
+  if (!preview || !selection || selection.kind === 'communication' || !n) return preview
+  return { ...preview, description: [preview.description, n].filter(Boolean).join(' ') }
 }
 
 function StewardshipHistoryColumn({
@@ -1315,7 +1339,12 @@ function StewardshipHistoryColumn({
       <>
         {/* The contact card's live unified-edit preview wins while it is open;
             otherwise the prepared interaction preview. */}
-        <NextHistoryEntry preview={contactPreview ?? describeInteractionSelection(interactionSelection)} />
+        <NextHistoryEntry preview={contactPreview ?? withInteractionNote(describeInteractionSelection(interactionSelection), interactionSelection, callNote)} />
+        {/* The history note lives here once an action is chosen, and the panel's
+            amber reminder points at it. */}
+        {interactionSelection && onCallNoteChange && (
+          <HistoryNotesField value={callNote} onChange={onCallNoteChange} idPrefix="interaction-note" />
+        )}
         <CustomerHistoryCard events={detail.customer_history ?? []} />
       </>
     )

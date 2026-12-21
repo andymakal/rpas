@@ -54,12 +54,14 @@ export function CustomerInteractionHeading() {
         title="Customer Interaction"
         back={<WorkflowBackLink href="/my-work">Back to My Work</WorkflowBackLink>}
         actions={
-          !mentorOpen ? (
-            <MentorCapButton
-              onOpen={() => setMentorOpen(true)}
-              label="Show mentoring on customer interaction"
-            />
-          ) : undefined
+          <>
+            {!mentorOpen && (
+              <MentorCapButton
+                onOpen={() => setMentorOpen(true)}
+                label="Show mentoring on customer interaction"
+              />
+            )}
+          </>
         }
       />
       {mentorOpen && (
@@ -68,11 +70,10 @@ export function CustomerInteractionHeading() {
           onClose={() => setMentorOpen(false)}
         >
           <span className="block space-y-2">
-            <span className="block">Find a customer in the list or search by name.</span>
-            <span className="block">Customers with follow-ups due appear first.</span>
-            <span className="block">Open the customer to record a call, email, or text.</span>
-            <span className="block">Add important conversation notes and set a follow-up date when needed.</span>
-            <span className="block">When finished, return to Conversations.</span>
+            <span className="block">This opens on the customer who has waited longest, with due follow-ups first.</span>
+            <span className="block">Pick someone else from the Customer Interaction list, or find any customer by name or phone.</span>
+            <span className="block">Record a call, email, or text, add notes, and set a follow-up date when needed.</span>
+            <span className="block">A signed authorization or a refusal moves you to the next customer.</span>
           </span>
         </MentorCapPanel>
       )}

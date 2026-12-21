@@ -53,9 +53,9 @@ export const WORK_CLASS_META: Record<
       'Initiate contact and attempt to establish communication. Live calling work, best during appropriate calling hours.',
   },
   customer_engagement: {
-    label: 'Customer Engagement',
+    label: 'Customer Interaction',
     purpose:
-      'Manage established customer dialogue, responses, appointments, and decisions while a conversation is live.',
+      'Manage established customer dialogue, responses, appointments, and decisions while an interaction is live.',
   },
   casework: {
     label: 'Casework',

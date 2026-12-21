@@ -27,9 +27,9 @@ export const dynamic = 'force-dynamic'
 export default async function ServicingAccessPage({
   searchParams,
 }: {
-  searchParams: Promise<{ project_id?: string }>
+  searchParams: Promise<{ project_id?: string; item_id?: string }>
 }) {
-  const { project_id: projectId } = await searchParams
+  const { project_id: projectId, item_id: initialItemId } = await searchParams
   const supabase = createAdminClient()
 
   // Optional project scope: when present, scope the session to that project's
@@ -57,6 +57,7 @@ export default async function ServicingAccessPage({
     >
       <ServicingAccessClient
         projectId={project?.id ?? null}
+        initialItemId={initialItemId ?? null}
         actorTimeZone={actorTimeZone}
       />
     </WorkflowPage>
