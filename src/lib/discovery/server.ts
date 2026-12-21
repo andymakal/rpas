@@ -175,7 +175,7 @@ export async function loadContext(db: Db, caseId: string, today: string): Promis
     db
       .from('case_discovery')
       .select(
-        'id, case_id, kind, product_interest, taken_at, author_name, source, has_employer_coverage, has_individual_coverage, working_with_other_advisor, deadline_date, deadline_note, in_own_words, notes, coverage_amount_requested, monthly_budget, term_years_requested, edited_at, case_discovery_reasons ( reason_code ), case_discovery_mortgage ( mortgage_balance, years_remaining, closing_date, lender_required ), case_discovery_1035 ( policy_id, why_reviewing, has_policy_loans, health_since_issue, tobacco_changed_since_issue, cash_value_seen, cash_value_as_of )',
+        'id, case_id, kind, product_interest, taken_at, author_name, source, has_employer_coverage, has_individual_coverage, working_with_other_advisor, deadline_date, deadline_note, in_own_words, notes, coverage_amount_requested, monthly_budget, term_years_requested, edited_at, case_discovery_reasons ( reason_code ), case_discovery_1035 ( policy_id, why_reviewing, has_policy_loans, health_since_issue, tobacco_changed_since_issue, cash_value_seen, cash_value_as_of )',
       )
       .eq('case_id', caseId)
       .eq('covered_customer_id', customerId)
@@ -208,19 +208,35 @@ export async function loadContext(db: Db, caseId: string, today: string): Promis
   const cust = custRes.data
   if (!cust) throw new DiscoveryError('That customer was not found.', 404)
 
+  // Mortgage details hang off the discovery's reason (a composite key to the
+  // reasons table), not off the discovery itself, so they are read separately.
+  const discoveryIds = (discRes.data ?? []).map((d) => (d as { id: string }).id)
+  const mortgageById = new Map<string, DiscoveryRow['mortgage']>()
+  if (discoveryIds.length > 0) {
+    const { data: mortgages, error: mErr } = await db
+      .from('case_discovery_mortgage')
+      .select('discovery_id, mortgage_balance, years_remaining, closing_date, lender_required')
+      .in('discovery_id', discoveryIds)
+    if (mErr) fail('read mortgage details', mErr)
+    for (const m of mortgages ?? []) {
+      const { discovery_id, ...facts } = m as { discovery_id: string } & NonNullable<DiscoveryRow['mortgage']>
+      mortgageById.set(discovery_id, facts)
+    }
+  }
+
   const discoveries: DiscoveryRow[] = (discRes.data ?? []).map((d) => {
     const row = d as unknown as Record<string, unknown> & {
+      id: string
       case_discovery_reasons: { reason_code: string }[]
-      case_discovery_mortgage: unknown
       case_discovery_1035: unknown
     }
     // A one-to-one child embeds as an object (or null); tolerate an array too.
     const one = <T,>(v: unknown): T | null => (Array.isArray(v) ? ((v[0] as T) ?? null) : ((v as T) ?? null))
-    const { case_discovery_reasons, case_discovery_mortgage, case_discovery_1035, ...rest } = row
+    const { case_discovery_reasons, case_discovery_1035, ...rest } = row
     return {
       ...(rest as unknown as Omit<DiscoveryRow, 'reasons' | 'mortgage' | 'review_1035'>),
       reasons: (case_discovery_reasons ?? []).map((r) => r.reason_code),
-      mortgage: one<DiscoveryRow['mortgage']>(case_discovery_mortgage),
+      mortgage: mortgageById.get(row.id) ?? null,
       review_1035: one<DiscoveryRow['review_1035']>(case_discovery_1035),
     }
   })

@@ -18,6 +18,7 @@ import {
 } from '@/components/workflow'
 import {
   KIND_OPTIONS,
+  HEALTH_SINCE_ISSUE_OPTIONS,
   PRODUCT_INTEREST_OPTIONS,
   YES_NO_UNSURE_OPTIONS,
   labelOf,
@@ -305,6 +306,42 @@ export function DiscoveryClient({
                       .filter(Boolean)
                       .join(' · ')}
                   </p>
+                  {d.mortgage && (
+                    <p className="text-base text-ink-secondary">
+                      {[
+                        'Mortgage',
+                        d.mortgage.mortgage_balance != null ? money(Number(d.mortgage.mortgage_balance)) : null,
+                        d.mortgage.years_remaining != null ? `${d.mortgage.years_remaining} years left` : null,
+                        d.mortgage.closing_date ? `closing ${usDate(d.mortgage.closing_date)}` : null,
+                        d.mortgage.lender_required != null
+                          ? `lender ${d.mortgage.lender_required ? 'required it' : 'did not require it'}`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  )}
+                  {d.review_1035 && (
+                    <p className="text-base text-ink-secondary">
+                      {[
+                        d.review_1035.why_reviewing ? `Why now: ${d.review_1035.why_reviewing}` : null,
+                        d.review_1035.has_policy_loans
+                          ? `Loans: ${labelOf(YES_NO_UNSURE_OPTIONS, d.review_1035.has_policy_loans as never)}`
+                          : null,
+                        d.review_1035.health_since_issue
+                          ? `Health since issue: ${labelOf(HEALTH_SINCE_ISSUE_OPTIONS, d.review_1035.health_since_issue as never)}`
+                          : null,
+                        d.review_1035.tobacco_changed_since_issue
+                          ? `Tobacco changed: ${labelOf(YES_NO_UNSURE_OPTIONS, d.review_1035.tobacco_changed_since_issue as never)}`
+                          : null,
+                        d.review_1035.cash_value_seen != null
+                          ? `Cash value ${money(Number(d.review_1035.cash_value_seen))}${d.review_1035.cash_value_as_of ? ` as of ${usDate(d.review_1035.cash_value_as_of)}` : ''}`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  )}
                   {d.notes && <p className="text-base text-ink-secondary">{d.notes}</p>}
                   {d.edited_at && <p className="text-base text-ink-supporting">Corrected {usDate(d.edited_at)}</p>}
                 </article>
