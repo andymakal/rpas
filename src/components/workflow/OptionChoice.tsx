@@ -39,9 +39,9 @@ export function OptionChoice<T extends string>({
     <div
       role="radiogroup"
       aria-label={question}
-      className={cn('flex flex-wrap items-center gap-x-4 gap-y-1', className)}
+      className={cn('flex flex-wrap items-center gap-x-3 gap-y-1', className)}
     >
-      {question && <span className="text-base font-semibold text-ink-heading sm:w-48">{question}</span>}
+      {question && <span className="text-base font-semibold text-ink-heading sm:w-40">{question}</span>}
       {options.map((o) => (
         <label
           key={o.value}
