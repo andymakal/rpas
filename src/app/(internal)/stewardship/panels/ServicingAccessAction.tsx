@@ -1,88 +1,335 @@
 'use client'
 
 /**
- * Servicing Access — the signed-authorization stage: upload the signed form,
- * record receipt, prepare + confirm the carrier email (the submit-to-carrier
- * transition), run the seven-day carrier follow-up, and record per-policy
- * carrier confirmation. When every request policy is confirmed, the existing
- * handoff sends the customer straight to determination. Chasing the customer
- * for the signature is NOT done here: it belongs to Customer Interaction, before
- * the signed authorization is recorded as received.
+ * Servicing Access: the signed-authorization stage, one step at a time.
+ *
+ *   1. Save the signed form (upload it to the customer's documents; this also
+ *      records receipt when the customer was opened by search).
+ *   2. Email the carrier (download the saved form to attach, open the prepared
+ *      carrier email, confirm it was sent = submit-to-carrier).
+ *   3. Carrier confirms (confirm each policy as the carrier confirms it, record a
+ *      follow-up with the carrier, or record a correction the carrier asked for).
+ *
+ * The step trail shows only steps behind the current one plus the current one,
+ * and a check always means the step was actually recorded. The worker's words go
+ * in the history notes box in the history column; the amber reminder above each
+ * commit points there. When every policy is confirmed, the existing handoff opens
+ * the customer's determination.
  */
 
-import { useRef, useState } from 'react'
-import { Check, FileText, Building2, Mail, CircleAlert, Upload, Download, Loader2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import {
-  ActionPanel, WorkflowButton, PrimaryAction, NextNote, ExternalActionConfirm,
+  Check, Upload, Download, Loader2, Mail, CircleAlert, ShieldCheck, ShieldAlert, Clock,
+  MessageSquareWarning, BadgeCheck, Send,
+} from 'lucide-react'
+import {
+  ActionPanel, WorkflowButton, WorkPanelHeader, QuestionPrompt, DecisionArea, StepTrail,
+  AddNotesReminder, type StepTrailItem,
 } from '@/components/workflow'
 import {
   carrierEmailSubject, carrierEmailMessage, uniqueCarriers, resolveCarrierRecipient,
 } from '@/lib/stewardship/carrier-email'
 import { openPreparedEmail, type PreparedEmail } from '@/lib/email/prepared-email'
+import { isPermanent } from '@/lib/policies/product-type'
+import type { NextHistoryEntryPreview } from '@/lib/stewardship/customer-history'
 import type { Detail, Holding } from '../types'
 import { fullName, shortDate } from '../shared'
-import { FormCoverage } from './FormCoverage'
-import { CarrierAction } from './CarrierAction'
+
+type StepKey = 'save' | 'email' | 'confirm'
+type CarrierAnswer = 'confirmed' | 'follow-up' | 'correction'
+
+const STEP_LABELS: Record<StepKey, string> = {
+  save: 'Save signed form',
+  email: 'Email the carrier',
+  confirm: 'Carrier confirms',
+}
+
+const REQUIRED_TITLE = 'Write what happened in the notes box before you save.'
 
 export function ServicingAccessAction({
-  detail, request, busy, note, act,
+  detail, request, busy, note, act, reload, historyNote, onHistoryNoteChange, onPreviewChange,
 }: {
   detail: Detail
   request: Holding[]
   busy: boolean
   note: string | null
-  act: (action: unknown, successNote?: string, opts?: { advanceToNext?: boolean }) => void
+  act: (action: unknown, successNote?: string, opts?: { advanceToNext?: boolean; onSuccess?: () => void }) => void
+  /** Refresh the task (history) after an upload, which does not go through act. */
+  reload: () => Promise<void>
+  /** The worker's history note, owned by the task and typed in the history column. */
+  historyNote: string
+  onHistoryNoteChange: (next: string) => void
+  /** What saving the current step will record, for the Next History Entry card. */
+  onPreviewChange: (preview: NextHistoryEntryPreview | null) => void
 }) {
   const name = fullName(detail.customer)
-  const noteBox = note && (
+  const notes = historyNote.trim()
+
+  // Durable facts decide which steps are done.
+  const received = !!detail.form_received_at
+  const submitted = detail.queue === 'waiting-for-carrier'
+  const [onFile, setOnFile] = useState(!!detail.authorization_on_file)
+  // A customer already sent to the carrier is past saving, even without an upload.
+  const saveDone = (onFile && received) || submitted
+  const firstOpen: StepKey = !saveDone ? 'save' : !submitted ? 'email' : 'confirm'
+  const [viewing, setViewing] = useState<StepKey | null>(null)
+  const step: StepKey = viewing ?? firstOpen
+  const order: StepKey[] = ['save', 'email', 'confirm']
+  const steps: StepTrailItem[] = order
+    .slice(0, order.indexOf(step) + 1)
+    .map(k => ({
+      key: k,
+      label: STEP_LABELS[k],
+      state: k === step ? 'current' : 'done',
+      summary: k === 'save' && k !== step ? 'Saved to documents'
+        : k === 'email' && k !== step ? (detail.submitted_at ? `Sent ${shortDate(detail.submitted_at)}` : 'Sent')
+        : null,
+    }))
+
+  const [answer, setAnswer] = useState<CarrierAnswer | null>(null)
+  const [emailOpened, setEmailOpened] = useState(false)
+
+  const carriers = uniqueCarriers(request.map(h => h.carrier))
+  const pending = request.filter(h => h.sa_status !== 'confirmed')
+  const confirmedPolicies = request.filter(h => h.sa_status === 'confirmed')
+  const followUpDue = submitted && !!detail.follow_up_due && new Date(detail.follow_up_due).getTime() <= Date.now()
+
+  // The Next History Entry follows the step on screen.
+  useEffect(() => {
+    let p: NextHistoryEntryPreview | null = null
+    if (step === 'save') {
+      p = received
+        ? { summary: 'Authorization Saved', description: 'Signed servicing-agent authorization saved to the customer\u2019s documents.' }
+        : { summary: 'Authorization Received', description: 'Signed servicing-agent authorization received and saved to the customer\u2019s documents.' }
+    } else if (step === 'email') {
+      p = { summary: 'Submitted to Carrier', description: 'Signed servicing-agent authorization submitted to the carrier for processing.' }
+    } else if (answer === 'confirmed') {
+      p = { summary: 'Servicing Access Confirmed', description: 'Carrier confirmed servicing access on the policy you confirm.' }
+    } else if (answer === 'follow-up') {
+      p = { summary: 'Carrier Follow-up', description: 'Followed up with the carrier on servicing-agent confirmation (still outstanding).' }
+    } else if (answer === 'correction') {
+      p = { summary: 'Carrier Correction', description: 'Carrier requested a correction.' }
+    }
+    onPreviewChange(p)
+  }, [step, answer, received, onPreviewChange])
+
+  const pickStep = (k: string) => { setViewing(k as StepKey); setAnswer(null); onHistoryNoteChange('') }
+
+  const flash = note && (
     <div className="flex items-center gap-2 rounded-xl border border-status-confirmed-border bg-status-confirmed-soft p-4 text-base text-status-confirmed-strong">
-      <Check className="size-5" aria-hidden /> {note}
+      <Check className="size-5 shrink-0" aria-hidden /> {note}
     </div>
   )
-  // Stage within servicing access, derived from the SAME durable facts the
-  // transitions use. Waiting for Carrier means the form is submitted and the
-  // carrier confirmation is outstanding; otherwise the request is pre-submission
-  // (receipt + upload + prepare-and-send the carrier email).
-  const awaitingCarrier = detail.queue === 'waiting-for-carrier'
+
+  const direction = step === 'save' ? 'Save the signed form'
+    : step === 'email' ? 'Email the carrier'
+    : 'Record what the carrier said'
+
   return (
-    <ActionPanel heading={awaitingCarrier
-      ? `Confirm servicing access for ${name}`
-      : `Process ${name}\u2019s signed authorization`}>
-      {noteBox}
-      {/* Step 1 — save the signed authorization into the existing repository. */}
-      <AuthorizationUpload detail={detail} busy={busy} />
-      {awaitingCarrier ? (
-        // Step 4+ — the existing per-policy carrier-confirmation flow (with the
-        // seven-day carrier follow-up chase), reused verbatim.
-        <CarrierAction detail={detail} request={request} busy={busy} noteBox={null} act={act} />
-      ) : (
-        // Steps 2-3 — record receipt (if not yet), then prepare the carrier
-        // email and confirm it sent (which is the submit-to-carrier transition).
-        <ServicingAccessSubmit detail={detail} request={request} name={name} busy={busy} act={act} />
+    <ActionPanel>
+      <WorkPanelHeader
+        direction={direction}
+        mentoring={
+          <>
+            Three steps for each customer. Save the signed authorization to the customer&apos;s documents.
+            Email it to the carrier: download the saved form, open the prepared email, attach the form and send
+            it, then say it was sent. Then record what the carrier says: confirm each policy as the carrier
+            confirms it, record a follow-up when you check on it (the next one comes due in seven days), or record
+            a correction the carrier asked for. When every policy is confirmed, the customer opens in
+            determination.
+          </>
+        }
+      />
+
+      {flash}
+
+      {detail.carrier_correction && (
+        <div className="space-y-1 rounded-xl border-2 border-status-known-strong bg-status-known-soft p-4">
+          <p className="flex items-center gap-2 text-base font-semibold text-status-known-strong">
+            <MessageSquareWarning className="size-5 shrink-0" aria-hidden /> Carrier asked for a correction
+          </p>
+          <p className="text-base text-ink">{detail.carrier_correction}</p>
+        </div>
+      )}
+      {followUpDue && !detail.carrier_correction && (
+        <p className="flex items-center gap-2 rounded-xl border-2 border-status-known-strong bg-status-known-soft p-4 text-base font-semibold text-status-known-strong">
+          <Clock className="size-5 shrink-0" aria-hidden /> Carrier follow-up due {shortDate(detail.follow_up_due!)}
+        </p>
+      )}
+
+      <StepTrail steps={steps} onGoTo={pickStep} />
+
+      {step === 'save' && (
+        <SaveStep
+          detail={detail}
+          busy={busy}
+          onFile={onFile}
+          onUploaded={() => { setOnFile(true); void reload() }}
+          reminder={<AddNotesReminder>How the signed form came back, if it matters.</AddNotesReminder>}
+          onContinue={() => {
+            if (!received) {
+              act(
+                { type: detail.queue === 'waiting-for-form' ? 'form-received' : 'form-returned', note: notes || undefined },
+                'Signed form saved. Email the carrier next.',
+                { onSuccess: () => { setViewing(null); onHistoryNoteChange('') } },
+              )
+            } else {
+              setViewing(null)
+            }
+          }}
+        />
+      )}
+
+      {step === 'email' && (
+        <EmailStep
+          detail={detail}
+          request={request}
+          name={name}
+          carriers={carriers}
+          busy={busy}
+          submitted={submitted}
+          emailOpened={emailOpened}
+          onEmailOpened={() => setEmailOpened(true)}
+          reminder={<AddNotesReminder>Who you sent it to, if it went somewhere other than usual.</AddNotesReminder>}
+          onSent={() => act(
+            { type: 'submit-to-carrier', note: notes || undefined },
+            'Sent to the carrier. Next customer.',
+            { advanceToNext: true },
+          )}
+        />
+      )}
+
+      {step === 'confirm' && (
+        <DecisionArea>
+          <QuestionPrompt>What did the carrier say?</QuestionPrompt>
+          <div className="flex flex-col gap-2">
+            {([
+              { id: 'confirmed', label: 'They confirmed a policy', icon: BadgeCheck },
+              { id: 'follow-up', label: 'Still processing: I followed up', icon: Clock },
+              { id: 'correction', label: 'They need a correction', icon: MessageSquareWarning },
+            ] as const).map(o => (
+              <WorkflowButton
+                key={o.id}
+                icon={o.icon}
+                selected={answer === o.id}
+                disabled={busy}
+                className="w-full justify-start"
+                onClick={() => setAnswer(answer === o.id ? null : o.id)}
+              >
+                {o.label}
+              </WorkflowButton>
+            ))}
+          </div>
+
+          {answer === 'confirmed' && (
+            <div className="space-y-2">
+              {pending.map(h => (
+                <PolicyRow key={h.id} h={h}>
+                  <WorkflowButton
+                    icon={Check}
+                    selected
+                    disabled={busy}
+                    onClick={() => act(
+                      { type: 'carrier-confirmed', policy_id: h.id, note: notes || undefined },
+                      `${h.policy_number} confirmed.`,
+                      { onSuccess: () => onHistoryNoteChange('') },
+                    )}
+                  >
+                    Confirm
+                  </WorkflowButton>
+                </PolicyRow>
+              ))}
+              {confirmedPolicies.map(h => (
+                <PolicyRow key={h.id} h={h}>
+                  <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-status-confirmed-strong">
+                    <Check className="size-4" aria-hidden /> Confirmed
+                  </span>
+                </PolicyRow>
+              ))}
+              <AddNotesReminder>Who at the carrier confirmed it, if you have a name or reference.</AddNotesReminder>
+            </div>
+          )}
+
+          {answer === 'follow-up' && (
+            <>
+              <AddNotesReminder title={REQUIRED_TITLE}>
+                Who you spoke with or wrote to, and what they said about timing.
+              </AddNotesReminder>
+              <div>
+                <WorkflowButton
+                  icon={Check}
+                  selected
+                  disabled={busy || !notes}
+                  onClick={() => act(
+                    { type: 'record-follow-up', note: notes },
+                    'Carrier follow-up recorded. Next customer.',
+                    { advanceToNext: true },
+                  )}
+                >
+                  Record follow-up. Next customer
+                </WorkflowButton>
+              </div>
+            </>
+          )}
+
+          {answer === 'correction' && (
+            <>
+              <AddNotesReminder title={REQUIRED_TITLE}>
+                What the carrier needs before they can confirm.
+              </AddNotesReminder>
+              <div>
+                <WorkflowButton
+                  icon={Check}
+                  selected
+                  disabled={busy || !notes}
+                  onClick={() => act(
+                    { type: 'carrier-correction', note: notes },
+                    'Correction recorded.',
+                    { onSuccess: () => { setAnswer(null); onHistoryNoteChange('') } },
+                  )}
+                >
+                  Record correction
+                </WorkflowButton>
+              </div>
+            </>
+          )}
+        </DecisionArea>
       )}
     </ActionPanel>
   )
 }
 
-/**
- * Save the signed servicing-agent authorization into Right Path's existing
- * document repository (the shared rightpath-documents bucket + policy_documents
- * table) via the stewardship authorization route. Upload, replace, and
- * open/download of the stored form; uploading records a receipt in Customer
- * History on the server. This is the task's "upload and save the signed form"
- * step; it adds no new storage system.
- */
-function AuthorizationUpload({
-  detail, busy,
+function PolicyRow({ h, children }: { h: Holding; children: React.ReactNode }) {
+  const done = h.sa_status === 'confirmed'
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-card p-3">
+      <div className="flex items-center gap-2">
+        {done
+          ? <ShieldCheck className="size-4 text-status-confirmed-strong" aria-hidden />
+          : <ShieldAlert className="size-4 text-status-known-strong" aria-hidden />}
+        <span className="font-mono text-base text-ink">{h.policy_number}</span>
+        <span className="text-sm text-ink-supporting">{isPermanent(h.product_type) ? 'Permanent' : 'Term / other'}</span>
+      </div>
+      {children}
+    </div>
+  )
+}
+
+/** Step 1: save the signed form to the customer's documents. */
+function SaveStep({
+  detail, busy, onFile, onUploaded, reminder, onContinue,
 }: {
   detail: Detail
   busy: boolean
+  onFile: boolean
+  onUploaded: () => void
+  reminder: React.ReactNode
+  onContinue: () => void
 }) {
-  const [onFile, setOnFile] = useState(!!detail.authorization_on_file)
-  const [uploading, setUploading] = useState(false)
-  const [opening, setOpening] = useState(false)
-  const [err, setErr] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const [uploading, setUploading] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
   async function upload(file: File) {
     setErr(null)
     setUploading(true)
@@ -92,179 +339,133 @@ function AuthorizationUpload({
       const res = await fetch(`/api/stewardship/${detail.id}/authorization`, { method: 'POST', body })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) { setErr(json.error ?? 'Upload failed.'); return }
-      setOnFile(true)
+      onUploaded()
     } catch {
       setErr('Network error during upload.')
     } finally {
       setUploading(false)
     }
   }
-  async function openStored() {
-    setErr(null)
-    setOpening(true)
-    try {
-      const res = await fetch(`/api/stewardship/${detail.id}/authorization`, { cache: 'no-store' })
-      const json = await res.json().catch(() => ({}))
-      if (!res.ok) { setErr(json.error ?? 'Could not open the saved authorization.'); return }
-      if (json?.data?.url) window.open(json.data.url as string, '_blank', 'noopener')
-    } catch {
-      setErr('Network error opening the saved authorization.')
-    } finally {
-      setOpening(false)
-    }
-  }
+
   return (
-    <div className={`space-y-2 rounded-xl border p-4 ${onFile ? 'border-emerald-200 bg-emerald-50' : 'border-slate-200 bg-white'}`}>
-      <p className="flex items-center gap-2 text-base font-semibold text-slate-900">
-        <FileText className="size-4 text-slate-600" aria-hidden /> Signed authorization
-      </p>
-      {onFile ? (
-        <p className="flex items-center gap-1.5 text-sm text-emerald-800">
-          <Check className="size-4" aria-hidden /> Saved to the customer&apos;s documents.
-        </p>
-      ) : (
-        <p className="text-sm text-slate-600">
-          Upload the signed servicing-agent authorization to save it in the customer&apos;s documents.
-        </p>
-      )}
+    <DecisionArea>
+      <QuestionPrompt>{onFile ? 'Signed form saved. Ready to email the carrier?' : 'Upload the signed form'}</QuestionPrompt>
       <input
         ref={inputRef}
         type="file"
         className="hidden"
         onChange={e => { const f = e.target.files?.[0]; if (f) void upload(f); e.currentTarget.value = '' }}
       />
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <WorkflowButton
           icon={uploading ? Loader2 : Upload}
+          selected={!onFile}
           disabled={busy || uploading}
           onClick={() => inputRef.current?.click()}
         >
-          {uploading ? 'Uploading\u2026' : (onFile ? 'Replace signed form' : 'Upload signed form')}
+          {uploading ? 'Uploading\u2026' : onFile ? 'Replace signed form' : 'Upload signed form'}
         </WorkflowButton>
-        {onFile && (
-          <WorkflowButton
-            icon={opening ? Loader2 : Download}
-            disabled={busy || opening}
-            onClick={() => void openStored()}
-          >
-            {opening ? 'Opening\u2026' : 'Open saved form'}
-          </WorkflowButton>
-        )}
+        {onFile && <OpenSavedForm detailId={detail.id} label="Open saved form" />}
       </div>
-      {err && <p className="text-sm text-rose-700">{err}</p>}
-      <NextNote>Saved to the customer&apos;s documents and recorded in their history. Signature verification is not required here.</NextNote>
-    </div>
+      {onFile && (
+        <p className="flex items-center gap-1.5 text-base text-status-confirmed-strong">
+          <Check className="size-4" aria-hidden /> Saved to the customer&apos;s documents
+        </p>
+      )}
+      {err && <p className="text-sm text-status-missing-strong">{err}</p>}
+      {reminder}
+      <div>
+        <WorkflowButton icon={Check} selected disabled={busy || !onFile} onClick={onContinue}>
+          Yes, next: email the carrier
+        </WorkflowButton>
+      </div>
+    </DecisionArea>
   )
 }
 
-/**
- * Record receipt (if not yet recorded), then prepare the carrier email and
- * confirm it sent. "Email Sent" is the existing submit-to-carrier transition:
- * it moves the customer to Waiting for Carrier and starts the existing
- * seven-day carrier follow-up. The employee attaches the signed form and sends
- * the email manually from the opened draft; launching is not completion.
- */
-function ServicingAccessSubmit({
-  detail, request, name, busy, act,
+/** Download / open the saved signed form (to look at it or attach it). */
+function OpenSavedForm({ detailId, label }: { detailId: string; label: string }) {
+  const [opening, setOpening] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  async function open() {
+    setErr(null)
+    setOpening(true)
+    try {
+      const res = await fetch(`/api/stewardship/${detailId}/authorization`, { cache: 'no-store' })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) { setErr(json.error ?? 'Could not open the saved form.'); return }
+      if (json?.data?.url) window.open(json.data.url as string, '_blank', 'noopener')
+    } catch {
+      setErr('Network error opening the saved form.')
+    } finally {
+      setOpening(false)
+    }
+  }
+  return (
+    <span className="inline-flex flex-col">
+      <WorkflowButton icon={opening ? Loader2 : Download} selected={false} disabled={opening} onClick={() => void open()}>
+        {opening ? 'Opening\u2026' : label}
+      </WorkflowButton>
+      {err && <span className="mt-1 text-sm text-status-missing-strong">{err}</span>}
+    </span>
+  )
+}
+
+/** Step 2: email the signed form to the carrier and say it was sent. */
+function EmailStep({
+  detail, request, name, carriers, busy, submitted, emailOpened, onEmailOpened, reminder, onSent,
 }: {
   detail: Detail
   request: Holding[]
   name: string
+  carriers: string[]
   busy: boolean
-  act: (action: unknown, successNote?: string) => void
+  submitted: boolean
+  emailOpened: boolean
+  onEmailOpened: () => void
+  reminder: React.ReactNode
+  onSent: () => void
 }) {
-  const received = !!detail.form_received_at
-  // Which action records receipt depends on where the customer currently sits.
-  // A customer already in Waiting for Form (reached through the normal funnel,
-  // form sent) records receipt with form-received. A customer still earlier in
-  // the pre-authorization funnel — the signed authorization simply ARRIVED
-  // (returned from the introductory email, or opened via the find-a-customer
-  // search) — advances to Waiting for Form AND records receipt in one step via
-  // form-returned, which is valid from anywhere in the funnel. Either way
-  // form_received_at ends up set, after which Submit to carrier is available.
-  const receiptAction = detail.queue === 'waiting-for-form'
-    ? { type: 'form-received' as const }
-    : { type: 'form-returned' as const }
-  // The appropriate carrier(s) and the request's policy numbers for the carrier
-  // email. Carriers come from the request policies (existing data, nothing
-  // invented); the email asks the carrier to process the authorization.
-  const carriers = uniqueCarriers(request.map(h => h.carrier))
   const policyNumbers = request.map(h => h.policy_number).filter(Boolean)
-  // The recipient is resolved from existing carrier contact information only.
-  // Right Path stores no carrier email addresses today, so this is empty and the
-  // draft opens with a blank To: the employee fills in. We never invent an
-  // address. (When carrier addresses are later stored, pass them here and the
-  // draft is pre-addressed automatically.)
-  const carrierRecipient = resolveCarrierRecipient(carriers)
-  // An email to the carrier, not the customer, so it carries no customer copies.
-  const carrierEmail: PreparedEmail = {
-    to: carrierRecipient ?? null,
+  const recipient = resolveCarrierRecipient(carriers)
+  const email: PreparedEmail = {
+    to: recipient ?? null,
     cc: [],
     subject: carrierEmailSubject(carriers),
     body: carrierEmailMessage({ carriers, policyNumbers, customerName: name }),
   }
-  if (!received) {
-    return (
-      <div className="space-y-3">
-        <p className="text-sm text-slate-600">
-          First record that the signed form came back. One form can cover several policy numbers.
-        </p>
-        <PrimaryAction
-          icon={FileText}
-          label="Record authorization received"
-          disabled={busy}
-          onClick={() => act(receiptAction, 'Receipt recorded. Prepare the carrier email below.')}
-        />
-        <NextNote>Recording receipt does not submit anything. After it is recorded, prepare the carrier email and confirm it sent.</NextNote>
-      </div>
-    )
-  }
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
-        <Check className="size-4" aria-hidden /> Authorization received{detail.form_received_at ? ` ${shortDate(detail.form_received_at)}` : ''}.
-      </div>
-      <FormCoverage request={request} />
-      <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
-        <p className="flex items-center gap-2 text-base font-semibold text-slate-900">
-          <Building2 className="size-4 text-slate-600" aria-hidden /> Prepare carrier email
+    <DecisionArea>
+      <QuestionPrompt>Send the signed form to {carriers.length > 0 ? carriers.join(', ') : 'the carrier'}</QuestionPrompt>
+      {policyNumbers.length > 0 && (
+        <p className="text-base text-ink">
+          One form covers <span className="font-mono font-semibold">{policyNumbers.join(', ')}</span>
         </p>
-        <p className="text-sm text-slate-600">
-          Opens a prepared email to {carriers.length > 0 ? carriers.join(', ') : 'the carrier'} asking them to
-          process the authorization. Attach the signed form, send it, then confirm below.
-        </p>
-        {carrierRecipient ? (
-          <p className="flex items-center gap-1.5 text-sm text-slate-600">
-            <Mail className="size-4 shrink-0 text-slate-500" aria-hidden />
-            Prefilled recipient: <span className="font-medium text-slate-900">{carrierRecipient}</span>
-          </p>
-        ) : (
-          <p className="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-sm text-amber-900">
-            <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span>
-              No carrier email address is on file, so the draft opens with the recipient blank. Add
-              {carriers.length === 1 ? ` ${carriers[0]}\u2019s` : ' the carrier\u2019s'} email address before sending.
-            </span>
-          </p>
-        )}
-        <ExternalActionConfirm
-          launchIcon={Mail}
-          launchLabel="Prepare carrier email"
-          confirmLabel="Email Sent"
-          confirmedNote="Submitted to the carrier. Waiting for Carrier, with the seven-day follow-up started."
-          hint="Confirming Email Sent submits the authorization and starts the seven-day carrier follow-up."
-          onLaunch={() => { openPreparedEmail(carrierEmail) }}
-          onConfirmed={() => act(
-            { type: 'submit-to-carrier' },
-            'Submitted. Moved to Waiting for Carrier; seven-day follow-up started.',
-          )}
-        />
+      )}
+      <div className="flex flex-wrap gap-2">
+        <OpenSavedForm detailId={detail.id} label="Download signed form" />
+        <WorkflowButton
+          icon={Mail}
+          selected={!emailOpened}
+          disabled={busy || submitted}
+          onClick={() => { openPreparedEmail(email); onEmailOpened() }}
+        >
+          Open carrier email
+        </WorkflowButton>
       </div>
-      <NextNote>
-        Email Sent is the submission: {name} moves to Waiting for Carrier and the seven-day carrier follow-up
-        begins. Carrier confirmations are recorded there; once every policy is confirmed, {name} goes straight
-        to determination.
-      </NextNote>
-    </div>
+      <p className="flex items-start gap-2 rounded-lg border border-status-known-border bg-status-known-soft p-3 text-base text-status-known-strong">
+        <CircleAlert className="mt-0.5 size-5 shrink-0" aria-hidden />
+        <span>
+          Attach the signed form in Outlook before you send.
+          {!recipient && ' Add the carrier\u2019s address; none is on file.'}
+        </span>
+      </p>
+      {reminder}
+      <div>
+        <WorkflowButton icon={Send} selected disabled={busy || submitted || !emailOpened} onClick={onSent}>
+          Email sent. Next customer
+        </WorkflowButton>
+      </div>
+    </DecisionArea>
   )
 }

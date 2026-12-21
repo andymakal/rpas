@@ -222,7 +222,9 @@ export async function POST(
       customer_id: customerId,
       case_id: null,
       touch_type: 'email', // inbound return (a scan/email is the usual channel)
-      notes: 'Signed servicing-agent authorization received and saved to documents.',
+      // Receipt itself is recorded by the receipt action (form-received /
+      // form-returned), so this entry says only that the form was saved.
+      notes: 'Signed servicing-agent authorization saved to the customer\u2019s documents.',
       touched_at: new Date().toISOString(),
       touched_by: touchedBy,
     })

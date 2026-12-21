@@ -1033,6 +1033,13 @@ export function StewardshipTask({
   // or nothing has changed, in which case the column shows its workflow preview.
   const [contactPreview, setContactPreview] = useState<NextHistoryEntryPreview | null>(null)
   useEffect(() => { setContactPreview(null) }, [itemId])
+  // Servicing Access: the panel reports what saving its current step will record.
+  const [servicingPreview, setServicingPreviewRaw] = useState<NextHistoryEntryPreview | null>(null)
+  const setServicingPreview = useCallback((next: NextHistoryEntryPreview | null) => {
+    setServicingPreviewRaw(prev =>
+      prev?.summary === next?.summary && prev?.description === next?.description ? prev : next)
+  }, [])
+  useEffect(() => { setServicingPreviewRaw(null) }, [itemId])
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/stewardship/${itemId}`, { cache: 'no-store' })
@@ -1150,12 +1157,14 @@ export function StewardshipTask({
         // Panel, so give the work column the weight (46/27/27); the customer
         // context and history each take a narrower track. Other working screens
         // keep equal thirds.
-        columns={(forceCall || unableToCallWithPhone) ? 'wide-work' : (introEmail || forceCustomerInteraction) ? 'work-lead' : 'even'}
+        columns={(forceCall || unableToCallWithPhone) ? 'wide-work' : (introEmail || forceCustomerInteraction || forceServicingAccess) ? 'work-lead' : 'even'}
         header={hideBackHeader ? null : <SlimTaskHeader onBack={onBack} backLabel="All queues" />}
         action={
           forceServicingAccess ? (
             <ServicingAccessAction
-              detail={detail} request={request} busy={busy} note={note} act={act}
+              detail={detail} request={request} busy={busy} note={note} act={act} reload={load}
+              historyNote={callNote} onHistoryNoteChange={setCallNote}
+              onPreviewChange={setServicingPreview}
             />
           ) : forceCustomerInteraction ? (
             <CustomerInteractionAction
@@ -1184,6 +1193,7 @@ export function StewardshipTask({
             detail={detail} request={request} context={context} busy={busy} act={act}
             setDetail={setDetail} reload={load} forceCall={forceCall || unableToCallWithPhone}
             forceCustomerInteraction={forceCustomerInteraction}
+            forceServicingAccess={forceServicingAccess}
             withHistoryColumn={isWorkingScreen}
             // The guided call's live reach decision, lifted through the SAME
             // callSelection channel the history column already uses. Drives the
@@ -1200,6 +1210,7 @@ export function StewardshipTask({
               detail={detail} forceCall={forceCall || unableToCallWithPhone} callSelection={callSelection}
               interactionSelection={interactionSelection}
               forceServicingAccess={forceServicingAccess}
+              servicingPreview={servicingPreview}
               forceCustomerInteraction={forceCustomerInteraction}
               contactPreview={contactPreview}
               callNote={callNote}
@@ -1297,7 +1308,7 @@ function withInteractionNote(
 
 function StewardshipHistoryColumn({
   detail, forceCall, callSelection, interactionSelection = null, forceServicingAccess = false, forceCustomerInteraction = false,
-  contactPreview = null, callNote = '', onCallNoteChange,
+  contactPreview = null, callNote = '', onCallNoteChange, servicingPreview = null,
 }: {
   detail: Detail
   forceCall: boolean
@@ -1317,6 +1328,8 @@ function StewardshipHistoryColumn({
   /** The servicing-access working screen, so the preview names the servicing
    * step this work will record (receipt / submission / confirmation). */
   forceServicingAccess?: boolean
+  /** Servicing Access: what the panel's current step will record. */
+  servicingPreview?: NextHistoryEntryPreview | null
   /** The Customer Interaction working screen. It shows the shared Next History
    * Entry preview (built from the single prepared action) above the one shared
    * Customer History card. */
@@ -1344,6 +1357,23 @@ function StewardshipHistoryColumn({
             amber reminder points at it. */}
         {interactionSelection && onCallNoteChange && (
           <HistoryNotesField value={callNote} onChange={onCallNoteChange} idPrefix="interaction-note" />
+        )}
+        <CustomerHistoryCard events={detail.customer_history ?? []} />
+      </>
+    )
+  }
+  // Servicing Access: the step panel's own preview, with the worker's note, and
+  // the history notes box the panel's amber reminder points at.
+  if (forceServicingAccess) {
+    const n = callNote.trim()
+    const p = servicingPreview && n
+      ? { ...servicingPreview, description: [servicingPreview.description, n].filter(Boolean).join(' ') }
+      : servicingPreview
+    return (
+      <>
+        <NextHistoryEntry preview={contactPreview ?? p} />
+        {onCallNoteChange && (
+          <HistoryNotesField value={callNote} onChange={onCallNoteChange} idPrefix="servicing-note" />
         )}
         <CustomerHistoryCard events={detail.customer_history ?? []} />
       </>
@@ -1476,7 +1506,7 @@ function isIntroductoryEmailActivity(detail: Detail): boolean {
  * both capabilities stay fully available on the call and research activities.
  */
 function StewardshipContextPanel({
-  detail, request, context, busy, act, setDetail, reload, forceCall = false, forceCustomerInteraction = false, withHistoryColumn = false, reached = false,
+  detail, request, context, busy, act, setDetail, reload, forceCall = false, forceCustomerInteraction = false, forceServicingAccess = false, withHistoryColumn = false, reached = false,
   onContactPreviewChange,
 }: {
   detail: Detail
@@ -1502,6 +1532,8 @@ function StewardshipContextPanel({
    * card so contact facts stay visible while handling the conversation, and hide
    * the generic record-an-attempt panel because the interaction action column
    * owns recording (incoming/outgoing email, phone, text, and follow-up). */
+  /** Servicing Access: no customer call-attempt recorder here (the work is with the carrier). */
+  forceServicingAccess?: boolean
   forceCustomerInteraction?: boolean
   /** On the three working screens, history moves to its own third column, so
    * the center context column shows the contact card + the read-only Policy
@@ -1561,7 +1593,7 @@ function StewardshipContextPanel({
           not the fast-send Introductory Emails flow, the find-contact Research
           flow (which records no contact attempt), nor the guided calling
           workbench (whose Reached/Didn't Reach flow IS the single recording). */}
-      {!introEmail && !research && !forceCall && !forceCustomerInteraction && <RecordAttemptPanel detail={detail} busy={busy} act={act} />}
+      {!introEmail && !research && !forceCall && !forceCustomerInteraction && !forceServicingAccess && <RecordAttemptPanel detail={detail} busy={busy} act={act} />}
       {withHistoryColumn ? (
         // Working-screen center column: the read-only Policies card beneath the
         // contact card (it owns its single "Policies" heading). Holdings-as-
