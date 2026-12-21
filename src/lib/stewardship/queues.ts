@@ -191,6 +191,13 @@ export type OutreachAction =
       call?: CallOutcome | null
       /** Promised callback date (YYYY-MM-DD) when call === 'callback'. */
       callback_date?: string | null
+      /** The callback time as the customer gave it, for the history sentence
+       * (e.g. "12/22/2026 · any time", "Any day · 12–3"). */
+      callback_label?: string | null
+      /** Reached, wants to discuss something else, booked with a producer: who
+       * and when, for the history sentence (e.g. "with Ashley Smith on 01/06/2027
+       * at 2:00 PM"). Recorded as a callback the day after the appointment. */
+      divert_label?: string | null
       /** Per-channel recorded outcomes (for the touch grouping + usability).
        * Absent channel = not offered on this attempt. */
       voicemail?: AttemptChannelOutcome | null

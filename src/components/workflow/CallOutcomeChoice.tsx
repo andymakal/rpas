@@ -53,7 +53,10 @@ export function CallOutcomeChoice({
   labels,
   heading = 'What did the customer decide?',
   disabled = false,
+  stacked = false,
 }: {
+  /** Full-width stacked buttons instead of the 2x2 grid, for longer labels. */
+  stacked?: boolean
   /** The currently chosen outcome, or null when none is chosen yet. */
   selected: CallOutcomeChoiceValue | null
   /** Called with the chosen outcome, or null when the selected one is toggled
@@ -70,10 +73,10 @@ export function CallOutcomeChoice({
 
   return (
     <div>
-      <p className="mb-2 text-sm font-semibold uppercase tracking-wide text-ink-supporting">{heading}</p>
+      {heading && <p className="mb-2 text-sm font-semibold uppercase tracking-wide text-ink-supporting">{heading}</p>}
       {/* 2x2: Advance / Decline (the clean yes/no) on top, Defer / Divert on the
           bottom. Positions are fixed; only the labels vary by situation. */}
-      <div className="grid grid-cols-2 gap-2">
+      <div className={stacked ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-2 gap-2'}>
         <WorkflowButton icon={Check} selected={selected === 'advance'} disabled={disabled}
           className="w-full justify-center" onClick={() => toggle('advance')}>
           {l.advance}

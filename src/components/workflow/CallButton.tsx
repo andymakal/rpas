@@ -20,7 +20,11 @@ import { PrimaryAction } from './primitives'
 
 export function CallButton({
   phone,
+  onCalled,
 }: {
+  /** Fired when the worker clicks to dial, so a guided panel can move on to the
+   * reach question. Clicking is not proof the call happened. */
+  onCalled?: () => void
   /** The customer's stored phone (bare digits or any legacy form). Null/empty
    * renders the disabled "No phone on file" state. */
   phone?: string | null
@@ -29,7 +33,7 @@ export function CallButton({
     return <PrimaryAction icon={Phone} label="No phone on file" disabled />
   }
   return (
-    <a href={`tel:${phone}`} className="block">
+    <a href={`tel:${phone}`} onClick={onCalled} className="block">
       <PrimaryAction icon={Phone} label={`Call ${formatPhoneDisplay(phone)}`} />
     </a>
   )

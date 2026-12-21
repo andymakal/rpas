@@ -389,13 +389,14 @@ const SYSTEM_OUTCOME_PHRASES: readonly RegExp[] = [
   // sentence is matched first; only then the bare lead, anchored to end-of-note
   // so it never partially strips one of the longer reached sentences.
   /^Spoke with customer\.\s*Customer agreed to authorize our office as servicing agent\.\s*Authorization form (?:emailed|sent by postal mail)\.\s*Awaiting signed authorization\.?/i,
-  /^Spoke with customer\.\s*Customer requested a callback(\s+on\s+\S+)?\.?/i,
+  /^Spoke with customer\.\s*Customer requested a callback(\s+on\s+\S+|:\s+[^.]+)?\.?/i,
+  /^Spoke with customer\.\s*Wants to discuss something else\.\s*Appointment set [^.]+\.?/i,
   /^Spoke with customer\.\s*Customer declined servicing-agent authorization\.\s*Further outreach stopped unless deliberately reopened\.?/i,
   /^Spoke with customer\.\s*$/i,
   // Didn't-reach call sentences. The lead is "Call attempt" (an attempted
   // outbound call), with or without a voicemail left, and the bad-number
   // variant.
-  /^Call attempt\.(\s*Voicemail left\.)?\s*Next call scheduled\.?/i,
+  /^Call attempt\.(?!\s*Number is not working)(\s*Voicemail left\.)?(\s*Next call scheduled\.?)?/i,
   /^Call attempt\.\s*Number is not working\.\s*Customer referred to Contact Research\.?/i,
   // Legacy "Called customer. No answer." sentences kept so existing history
   // still cleans correctly.
@@ -513,8 +514,15 @@ const SYSTEM_DESCRIPTIONS: ReadonlyArray<{ match: RegExp; describe: string }> = 
   },
   {
     // Reached · wants callback (date preserved from the stored sentence).
-    match: /^Spoke with customer\.\s*Customer requested a callback(\s+on\s+(\S+))?\.?$/i,
+    // Newer entries carry the time as given ("callback: Any day · 12–3"); older ones a date ("on 2026-11-05").
+    match: /^Spoke with customer\.\s*Customer requested a callback(?:\s+on\s+(\S+)|:\s+([^.]+))?\.?$/i,
     describe: 'Spoke with customer. Customer requested a callback.',
+  },
+  {
+    // Reached · wants to discuss something else · booked with a producer (who
+    // and when preserved from the stored sentence).
+    match: /^Spoke with customer\.\s*Wants to discuss something else\.\s*Appointment set ([^.]+)\.?$/i,
+    describe: 'Spoke with customer. Wants to discuss something else. Appointment set.',
   },
   {
     // Reached · not interested.
@@ -524,13 +532,13 @@ const SYSTEM_DESCRIPTIONS: ReadonlyArray<{ match: RegExp; describe: string }> = 
   },
   {
     // Didn't reach · voicemail left. Lead is "Call attempt", never "No answer".
-    match: /^Call attempt\.\s*Voicemail left\.\s*Next call scheduled\.?$/i,
-    describe: 'Call attempt. Voicemail left. Next call scheduled.',
+    match: /^Call attempt\.\s*Voicemail left\.(\s*Next call scheduled\.?)?$/i,
+    describe: 'Call attempt. Voicemail left.',
   },
   {
     // Didn't reach · no voicemail.
-    match: /^Call attempt\.\s*Next call scheduled\.?$/i,
-    describe: 'Call attempt. Next call scheduled.',
+    match: /^Call attempt\.(\s*Next call scheduled\.?)?$/i,
+    describe: 'Call attempt.',
   },
   {
     // Bad number. The dialed digits are appended by describeHistoryNote from the
@@ -543,11 +551,11 @@ const SYSTEM_DESCRIPTIONS: ReadonlyArray<{ match: RegExp; describe: string }> = 
   // "Call attempt" wording so old history rows read consistently.
   {
     match: /^Called customer\.\s*No answer\.\s*Voicemail left\.\s*Next call scheduled\.?$/i,
-    describe: 'Call attempt. Voicemail left. Next call scheduled.',
+    describe: 'Call attempt. Voicemail left.',
   },
   {
     match: /^Called customer\.\s*No answer\.\s*Next call scheduled\.?$/i,
-    describe: 'Call attempt. Next call scheduled.',
+    describe: 'Call attempt.',
   },
   {
     match: /^Called customer\.\s*Number is not working\.\s*Customer referred to Contact Research\.?$/i,
@@ -594,7 +602,7 @@ const SYSTEM_DESCRIPTIONS: ReadonlyArray<{ match: RegExp; describe: string }> = 
   },
   {
     match: /^Left a voicemail\.?(\s*Follow-up auto-scheduled\.?)?$/i,
-    describe: 'Call attempt. Voicemail left. Next call scheduled.',
+    describe: 'Call attempt. Voicemail left.',
   },
   {
     match: /^Bad number\.?(\s*Moved to Research Needed\.?)?$/i,
@@ -606,7 +614,7 @@ const SYSTEM_DESCRIPTIONS: ReadonlyArray<{ match: RegExp; describe: string }> = 
       'Spoke with customer. Customer declined servicing-agent authorization. Further outreach stopped unless deliberately reopened.',
   },
   {
-    match: /^Customer asked for a callback(\s+on\s+(\S+))?\.?$/i,
+    match: /^Customer asked for a callback(?:\s+on\s+(\S+))?\.?$/i,
     // Preserve the date when the stored sentence carries one.
     describe: 'Spoke with customer. Customer requested a callback.',
   },
@@ -650,8 +658,16 @@ export function describeHistoryNote(note: string | null): string | null {
       // rule). The required phrasing is "requested a callback on <date>"; the
       // legacy sentence used "asked for a callback" — honor whichever the
       // matched description uses so the displayed date reads consistently.
+      // Both callback rules capture the date in group 1; the current rule also
+      // captures the time as the customer gave it in group 2.
+      if (/Wants to discuss something else/.test(describe) && m[1]) {
+        return `Spoke with customer. Wants to discuss something else. Appointment set ${m[1].trim()}.`
+      }
       if (/requested a callback/i.test(describe) && m[2]) {
-        const when = formatCallbackDate(m[2])
+        return `Spoke with customer. Customer requested a callback: ${m[2].trim()}.`
+      }
+      if (/requested a callback/i.test(describe) && m[1]) {
+        const when = formatCallbackDate(m[1])
         return when ? `Spoke with customer. Customer requested a callback on ${when}.` : describe
       }
       if (/asked for a callback/i.test(describe) && m[2]) {
@@ -1548,7 +1564,10 @@ export interface CallSelection {
   notReachedFragments?: string[]
   badNumber?: boolean
   // Reached branch — the customer's decision and, for a callback, the date.
-  decision?: 'agreed' | 'callback' | 'not-interested' | null
+  decision?: 'agreed' | 'callback' | 'not-interested' | 'divert' | null
+  /** Divert: who and when the appointment is with (e.g. "with Ashley Smith on
+   * 01/06/2027 at 2:00 PM"), once picked. */
+  divertLabel?: string | null
   callbackDate?: string | null
   /** A prebuilt callback/availability summary (e.g. "11/17/2026 at 2:00 PM" for
    * an exact appointment, or "Mon, Tue, Wed · 3–6" for a recurring availability).
@@ -1614,17 +1633,25 @@ export function describeCallSelection(
         note: extraNote,
       }
     }
+    // History records only what happened with the customer. When the next call
+    // comes up is internal workflow, so it is not part of the entry.
     return {
       summary: 'Call attempt',
-      description: [
-        fragments.length ? `${fragments.join('. ')}.` : null,
-        'Next call scheduled.',
-      ].filter(Boolean).join(' '),
+      description: fragments.length ? `${fragments.join('. ')}.` : undefined,
       note: extraNote,
     }
   }
 
   if (selection.reach === 'reached') {
+    if (selection.decision === 'divert') {
+      return {
+        summary: 'Reached · Appointment Set',
+        description: selection.divertLabel
+          ? `Spoke with customer. Wants to discuss something else. Appointment set ${selection.divertLabel}.`
+          : 'Spoke with customer. Wants to discuss something else.',
+        note: extraNote,
+      }
+    }
     if (selection.decision === 'callback') {
       // Prefer the prebuilt label (carries the exact time, or the recurring
       // days×bands availability); fall back to the plain date for older callers.
@@ -1634,7 +1661,7 @@ export function describeCallSelection(
       if (selection.callbackIsAppointment && label) {
         return {
           summary: `Reached · Appointment Scheduled ${label}`,
-          description: `Spoke with customer. Appointment set for ${label}.`,
+          description: `Spoke with customer. Customer requested a callback: ${label}.`,
           note: extraNote,
         }
       }

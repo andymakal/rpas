@@ -34,6 +34,7 @@ import { activeContactResearchProjectForCustomer } from '@/lib/projects/contact-
 import { loadGatewayPolicyNumbersForCustomer } from '@/lib/stewardship/gateway-policy-numbers'
 import { getCustomerEnrollmentEvents } from '@/lib/projects/customer-enrollments'
 import { resolveStewardshipCallContext } from '@/lib/projects/stewardship-call-context'
+import { loadEligiblePeople, type EligiblePerson } from '@/lib/appointments/eligibility'
 import {
   applyAction,
   deriveEmailRouting,
@@ -551,8 +552,23 @@ export async function GET(
       // feeds it to the CallMentorCap / TalkPathCard Legos. Built-in default
       // when the coordinate has no catalog row.
       call_context: callContext,
+      // Who a reached customer can be booked with when they want to discuss
+      // something else (the life review rule: active, life-licensed producers).
+      // A failed read is reported, never shown as an empty list.
+      ...(await loadAppointmentTeam(supabase)),
     },
   })
+}
+
+async function loadAppointmentTeam(
+  supabase: ReturnType<typeof createAdminClient>,
+): Promise<{ appointment_team: EligiblePerson[] | null; appointment_team_error: string | null }> {
+  try {
+    return { appointment_team: await loadEligiblePeople(supabase, 'life_review'), appointment_team_error: null }
+  } catch (err) {
+    console.error('stewardship appointment team read failed:', err)
+    return { appointment_team: null, appointment_team_error: 'Could not load who can take the appointment. Reload the page.' }
+  }
 }
 
 /**
@@ -846,7 +862,7 @@ export async function PATCH(
     const touchType = 'call'
     const outcomeLabel: Record<CallOutcome, string> = {
       reached: 'Spoke with customer.',
-      voicemail: 'Called customer. No answer. Next call scheduled.',
+      voicemail: 'Call attempt.',
       'bad-number': 'Called customer. Number is not working. Customer referred to Contact Research.',
       'not-interested': 'Spoke with customer. Customer declined servicing-agent authorization. Further outreach stopped unless deliberately reopened.',
       callback: `Spoke with customer. Customer requested a callback${action.callback_date ? ` on ${action.callback_date}` : ''}.`,
@@ -908,17 +924,33 @@ export async function PATCH(
     // signalled by the voicemail CHANNEL touch in this same attempt; the call
     // sentence must never claim a voicemail that was not left.
     const voicemailLeft = action.voicemail === 'touch'
+    // Reached, wants to discuss something else, booked with a producer.
+    const divertLabel =
+      typeof action.divert_label === 'string'
+        ? action.divert_label.replace(/[.\r\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160)
+        : ''
+    const callbackLabel =
+      typeof action.callback_label === 'string'
+        ? action.callback_label.replace(/[.\r\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)
+        : ''
     const callLabel: Record<CallOutcome, string> = {
       reached: 'Spoke with customer.',
       // A didn't-reach call leads with "Call attempt" — an attempted outbound
       // call — never "No answer". Whether a voicemail was left is carried by the
       // separate voicemail CHANNEL touch, not asserted in the call sentence.
       voicemail: voicemailLeft
-        ? 'Call attempt. Voicemail left. Next call scheduled.'
-        : 'Call attempt. Next call scheduled.',
+        ? 'Call attempt. Voicemail left.'
+        : 'Call attempt.',
       'bad-number': 'Call attempt. Number is not working. Customer referred to Contact Research.',
       'not-interested': 'Spoke with customer. Customer declined servicing-agent authorization. Further outreach stopped unless deliberately reopened.',
-      callback: `Spoke with customer. Customer requested a callback${action.callback_date ? ` on ${action.callback_date}` : ''}.`,
+      // The time as the customer gave it ("12/22/2026 · any time", "Any day ·
+      // 12–3") when the screen sent one; otherwise the due date. Periods are
+      // removed so the history reader can tell where the sentence ends.
+      callback: divertLabel
+        ? `Spoke with customer. Wants to discuss something else. Appointment set ${divertLabel}.`
+        : callbackLabel
+        ? `Spoke with customer. Customer requested a callback: ${callbackLabel}.`
+        : `Spoke with customer. Customer requested a callback${action.callback_date ? ` on ${action.callback_date}` : ''}.`,
     }
     // Map a non-call channel outcome to its stored note marker. An 'unusable'
     // outcome is VALUE-SCOPED: it records the specific failed value (the email
