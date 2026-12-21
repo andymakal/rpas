@@ -47,9 +47,10 @@ export const TOBACCO_OPTIONS: readonly Option<TobaccoStatus>[] = [
   { value: 'unsure', label: 'Not sure' },
 ]
 
-export const HEALTH_RATINGS = ['good', 'fair', 'poor', 'unsure'] as const
+export const HEALTH_RATINGS = ['excellent', 'good', 'fair', 'poor', 'unsure'] as const
 export type HealthRating = (typeof HEALTH_RATINGS)[number]
 export const HEALTH_OPTIONS: readonly Option<HealthRating>[] = [
+  { value: 'excellent', label: 'Excellent' },
   { value: 'good', label: 'Good' },
   { value: 'fair', label: 'Fair' },
   { value: 'poor', label: 'Not good' },

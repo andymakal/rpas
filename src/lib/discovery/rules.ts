@@ -356,7 +356,7 @@ export function validateHealthFacts(h: HealthFacts, today: string, prefix = 'hea
     e.push({ field: f('tobacco_status'), message: 'Choose smoker, non-smoker, quit or not sure.' })
   }
   if (h.health_rating != null && !inSet(HEALTH_RATINGS, h.health_rating)) {
-    e.push({ field: f('health_rating'), message: 'Choose good, fair, not good or not sure.' })
+    e.push({ field: f('health_rating'), message: 'Choose excellent, good, fair, not good or not sure.' })
   }
   if (h.tobacco_last_used != null) {
     if (h.tobacco_status == null) {
@@ -607,6 +607,8 @@ export function tobaccoText(status: TobaccoStatus | null, lastUsed: string | nul
 
 export function healthText(rating: HealthRating | null): string {
   switch (rating) {
+    case 'excellent':
+      return 'Excellent'
     case 'good':
       return 'Good'
     case 'fair':

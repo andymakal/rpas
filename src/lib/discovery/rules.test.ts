@@ -5,6 +5,7 @@ import {
   blankDraft,
   changeText,
   healthDraftIsEmpty,
+  healthText,
   parseDraft,
   splitHeight,
   tobaccoChange,
@@ -157,4 +158,13 @@ test('age is whole years as of the given date', () => {
   assert.equal(ageOn('1980-12-22', '2026-12-21'), 45)
   assert.equal(ageOn('1980-12-21', '2026-12-21'), 46)
   assert.equal(ageOn('nonsense', '2026-12-21'), null)
+})
+
+test('excellent is an accepted health answer and reads as Excellent', () => {
+  const d = draft()
+  d.health = { ...d.health, health_rating: 'excellent' }
+  const r = parseDraft(d, TODAY)
+  assert.equal(r.ok, true)
+  if (r.ok) assert.equal(r.payload.health?.health_rating, 'excellent')
+  assert.equal(healthText('excellent'), 'Excellent')
 })

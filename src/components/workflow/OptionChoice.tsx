@@ -43,7 +43,13 @@ export function OptionChoice<T extends string>({
     >
       {question && <span className="text-base font-semibold text-ink-heading sm:w-48">{question}</span>}
       {options.map((o) => (
-        <label key={o.value} className="inline-flex cursor-pointer items-center gap-1.5 text-base text-ink">
+        <label
+          key={o.value}
+          className={cn(
+            'inline-flex cursor-pointer items-center gap-1.5 text-base',
+            value === o.value ? 'font-semibold text-brand-hover' : 'text-ink',
+          )}
+        >
           <input
             type="radio"
             name={name}

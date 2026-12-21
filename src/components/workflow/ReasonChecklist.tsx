@@ -35,7 +35,13 @@ export function ReasonChecklist({
       <legend className="text-base font-semibold text-ink-heading">{question}</legend>
       <div className="grid grid-cols-2 gap-x-4 gap-y-1 md:grid-cols-3">
         {reasons.map((r) => (
-          <label key={r.code} className="inline-flex cursor-pointer items-center gap-1.5 text-base text-ink">
+          <label
+            key={r.code}
+            className={cn(
+              'inline-flex cursor-pointer items-center gap-1.5 text-base',
+              value.includes(r.code) ? 'font-semibold text-brand-hover' : 'text-ink',
+            )}
+          >
             <input
               type="checkbox"
               checked={value.includes(r.code)}

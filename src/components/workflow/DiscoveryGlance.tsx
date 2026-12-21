@@ -30,7 +30,7 @@ export function DiscoveryGlance({ items }: { items: GlanceItem[] }) {
           <dd
             className={cn(
               'text-base font-semibold leading-snug',
-              item.missing ? 'text-status-known-strong' : 'text-ink',
+              item.missing ? 'text-status-known-strong' : 'text-brand-hover',
             )}
           >
             {item.value}
