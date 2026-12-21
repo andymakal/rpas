@@ -53,14 +53,3 @@ export function isEverlakeCarrier(carrier: string | null | undefined): boolean {
   if (c === 'lincoln benefit life') return true
   return false
 }
-
-/**
- * The carrier we deal with for servicing-agent work. Lincoln Benefit Life and the
- * Allstate blocks have all moved to Everlake, so for these policies the carrier to
- * email and check with is Everlake, whatever the stored label says. Any other
- * carrier keeps its own name.
- */
-export function servicingCarrierName(carrier: string | null | undefined): string {
-  if (isEverlakeCarrier(carrier)) return 'Everlake'
-  return (carrier ?? '').trim()
-}

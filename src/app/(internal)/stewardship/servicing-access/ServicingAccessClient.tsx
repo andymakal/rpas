@@ -275,7 +275,7 @@ export function ServicingAccessClient({
         <WorkCompleteState
           done={handled > 0}
           title="All caught up"
-          body={stage === 'carrier' && waiting > 0 ? `${waiting} waiting on the carrier. Pick one above if the carrier confirms early.` : undefined}
+          body={stage === 'carrier' && waiting > 0 ? `${waiting} waiting on the carrier.` : undefined}
           onCheckAgain={reloadAndOpen}
           footerIcon={FileCheck2}
           footerLabel={stage === 'carrier' ? 'Confirm with the Carrier' : 'Receive Signed Forms'}
