@@ -53,13 +53,13 @@ const NOTE_GUIDE: Record<Choice, { required: boolean; line: string }> = {
 const REQUIRED_TITLE = 'Write what happened in the notes box before you save.'
 
 export function CustomerInteractionPanel({
-  detail, request, busy, note, act, reload, onSelectionChange, historyNote, onHistoryNoteChange,
+  detail, request, busy, note, act, reload, onSelectionChange, historyNote, onHistoryNoteChange, onSignedFormRecorded,
 }: {
   detail: Detail
   request: Holding[]
   busy: boolean
   note: string | null
-  act: (action: unknown, successNote?: string, opts?: { advanceToNext?: boolean }) => void
+  act: (action: unknown, successNote?: string, opts?: { advanceToNext?: boolean; onSuccess?: () => void }) => void
   reload: () => Promise<void>
   /** Accepted for parity with version A; a resolved outcome advances through `act`. */
   onAdvanceToNext?: () => void
@@ -67,6 +67,8 @@ export function CustomerInteractionPanel({
   /** The worker's history note, owned by the task and typed in the history column. */
   historyNote: string
   onHistoryNoteChange: (next: string) => void
+  /** The signed form was recorded: open its Servicing Access step on this customer. */
+  onSignedFormRecorded?: (itemId: string) => void
 }) {
   const name = fullName(detail.customer)
   const [choice, setChoice] = useState<Choice | null>(null)
@@ -321,7 +323,7 @@ export function CustomerInteractionPanel({
                 act(
                   { type: awaitingSignature ? 'form-received' : 'form-returned', note: notes || undefined },
                   'Signed authorization recorded. Moving to Servicing Access.',
-                  { advanceToNext: true },
+                  onSignedFormRecorded ? { onSuccess: () => onSignedFormRecorded(detail.id) } : { advanceToNext: true },
                 )
               }
             >
@@ -366,7 +368,7 @@ function FollowUpStep({
 }: {
   mode: 'follow-up' | 'chase'
   detail: Detail
-  act: (action: unknown, successNote?: string, opts?: { advanceToNext?: boolean }) => void
+  act: (action: unknown, successNote?: string, opts?: { advanceToNext?: boolean; onSuccess?: () => void }) => void
   busy: boolean
   notes: string
   noteOk: boolean

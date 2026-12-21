@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { Loader2, MessageSquare, RefreshCw } from 'lucide-react'
 import { WorkCompleteState, SearchSelect, type SearchSelectOption } from '@/components/workflow'
 import { useWorkReservation } from '@/lib/reservations/useWorkReservation'
@@ -81,6 +82,8 @@ export function CustomerInteractionClient({
   // Whether anything was handled this session (drives the finish state's look).
   const [handled, setHandled] = useState(false)
 
+  const router = useRouter()
+
   // Soft reservation so two employees never land on the same conversation.
   const { reserveNext, reserveOne, release } = useWorkReservation({
     activity: 'customer_interaction',
@@ -141,6 +144,16 @@ export function CustomerInteractionClient({
     const list = await load()
     if (list) await openOldest(list)
   }, [release, load, openOldest])
+
+  // The signed form was just recorded: carry straight on to this same customer's
+  // Servicing Access step instead of dropping them into a list.
+  const goToServicingAccess = useCallback(async (itemId: string) => {
+    setHandled(true)
+    await release()
+    const q = new URLSearchParams({ item_id: itemId })
+    if (projectId) q.set('project_id', projectId)
+    router.push(`/stewardship/servicing-access?${q.toString()}`)
+  }, [release, router, projectId])
 
   // Open a customer found by search, even one not on the list yet. The server
   // ensures a durable row exists (created only on this deliberate action).
@@ -261,6 +274,7 @@ export function CustomerInteractionClient({
           itemId={openId}
           forceCustomerInteraction
           interactionVersion={version}
+          onSignedFormRecorded={version === 'b' ? (id => { void goToServicingAccess(id) }) : undefined}
           hideBackHeader
           onAdvanceToNext={() => { void advance() }}
           onBack={() => { void advance() }}

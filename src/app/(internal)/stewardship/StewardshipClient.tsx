@@ -913,6 +913,7 @@ export function StewardshipTask({
   itemId, onBack, hasNextInActivity = false, onAdvanceToNext, onSkip, onComplete, hideBackHeader = false, forceCall = false,
   forceServicingAccess = false, forceCustomerInteraction = false, forceUnableToCall = false,
   interactionVersion = 'a',
+  onSignedFormRecorded,
   introHeader = null,
 }: {
   /** Send Introductory Emails: the count, mentoring cap and customer picker built
@@ -920,6 +921,9 @@ export function StewardshipTask({
   introHeader?: React.ReactNode
   /** Customer Interaction layout under comparison (see screen-versions). */
   interactionVersion?: 'a' | 'b'
+  /** Customer Interaction version B: the signed form was recorded for this item;
+   * open its Servicing Access step right away. */
+  onSignedFormRecorded?: (itemId: string) => void
   itemId: string
   onBack: () => void
   /** Whether another customer remains in this activity to advance to. */
@@ -1045,7 +1049,7 @@ export function StewardshipTask({
   const act = useCallback(async (
     action: unknown,
     successNote?: string,
-    opts?: { advanceToNext?: boolean },
+    opts?: { advanceToNext?: boolean; onSuccess?: () => void },
   ) => {
     setBusy(true); setNote(null)
     try {
@@ -1066,6 +1070,9 @@ export function StewardshipTask({
         setNote(json.error ?? 'The send could not be recorded. Please try again.')
         return
       }
+      // The server accepted the action: let the caller chain the next step (for
+      // example, open Servicing Access on this same customer).
+      opts?.onSuccess?.()
       if (json.completed_outreach) {
         // Every request policy is confirmed: the outreach row is gone and the
         // customer has advanced out of outreach. When a completion handler is
@@ -1159,6 +1166,7 @@ export function StewardshipTask({
               <CustomerInteractionPanel
                 detail={detail} request={request} busy={busy} note={note} act={act} reload={load}
                 historyNote={callNote} onHistoryNoteChange={setCallNote}
+                onSignedFormRecorded={onSignedFormRecorded}
                 onAdvanceToNext={onAdvanceToNext}
                 onSelectionChange={reportInteractionSelection}
               />
