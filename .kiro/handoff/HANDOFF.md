@@ -926,49 +926,57 @@ Added 2026-12-18. On `development` and the bobdev preview. NOT in production. Re
 - SHIPPED TO PRODUCTION 2026-12-19 09:42 CT: PR #45 (merge 8ae3d22), Vercel dpl right-path-agency-system-3trzpojxq. Migrations 20261218000001, 20261219000001, 20261219000002 applied to prod from this machine (CLI linked to prod, dry run first, Bob's explicit go; the GitHub production workflow has no SUPABASE_DB_URL_PRODUCTION secret and no reviewer gate). Verified prod roster, schedule_appointment routing, 4 schedule columns. main == development. CLI relinked to dev.
 
 ---
-# HANDOFF — Light-screen visual language rollout (follow-ups to keep an eye on)
-Added 2026-12-20. Status: all three prep screens are in production: Verify Servicing Agent
-(PR #47), Find Missing Contact Information (PR #48), Send Introductory Emails (PR #50).
-Screen visit log is live (PR #49). NEXT (Bob, 2026-12-20): continue the A/B review with the
-next workflow step after the prep stage (likely Make the Calls That Are Due); same pattern:
-VersionToggle + Version B on the color vocabulary, browser-test as Dulce (TEST), then ship.
-Reusable pieces: WorkPanelHeader, RemainingCount, DecisionArea, QuestionPrompt, CopyField,
-HistoryNotesField, WorkCompleteState (finish panel, panel width), SearchSelect picker.
-- Leftover data: ~19 open stewardship rows in PRODUCTION belong to customers already the
-  servicing agent (12 in ready-to-email). Screens now hide them; nobody has closed them.
-  Ask Bob whether to close them out.
-- Demo (dev only): Maria, Thomas, Dolores Demo-Sample have real ready-to-email outreach rows
-  and example.com emails; Bob may have sent one. Reset SQL notes in the demo script. Color vocabulary and the CopyField rule are in
-.kiro/steering/workflow-visual-rules.md. Delete this section when the items below are done
-or dropped. Bob's call on each; none are started.
-- BLUE INFO BOXES: the OperationalTag tone="info" renders a light-blue box with cramped
-  text (seen under the search boxes on Find Missing Phone Numbers). Bob dislikes blue.
-  Used in 6 places: my-work/MyWorkClient.tsx, projects/[id]/Review1035Client.tsx,
-  stewardship/StewardshipClient.tsx, panels/ReadyToEmailAction.tsx, panels/ResearchAction.tsx,
-  panels/UnableToCallAction.tsx. Fixing the one tone in the shared component changes all six.
-  Bob said: keep an eye on it, come back later.
-- HistoryNotesField stays AMBER on purpose (Bob likes that it draws the eye to history).
-- "Find Missing Phone Numbers" (/stewardship/unable-to-call): Bob is not sure anyone uses it.
-  Decide after usage data exists (see next item). No screen usage tracking exists yet.
-- SCREEN USAGE TRACKING: BUILT on development (migration 20261220000001_screen_visits.sql applied to dev;
-  ScreenVisitLogger in the internal layout; POST /api/screen-visits; Screen Usage page at
-  /admin/screen-usage with a sidebar link). NOT YET IN PRODUCTION: it needs the prod migration first
-  (see memory prod-migrations-actual-path), then the PR to main. Data only starts accumulating at release.
-- Possible flake: on a first local load, Find Missing Contact Information once showed "Contact
-  research complete" with customers waiting; a reload fixed it and it did not reproduce. The
-  component reads a ref during render (pre-existing eslint react-hooks/refs error in
-  ContactReviewClient.tsx). First suspect if it recurs.
-- Other light screens not yet moved to the new color vocabulary / DecisionArea / QuestionPrompt.
-- Demo data (dev database only): project "DEMO: Verify Servicing Agent" with five Demo-Sample
-  customers; reset/remove SQL in scripts/demo-data/verify-servicing-agent.sql. Dulce test login
-  password is "password" (Bob's choice).
+# HANDOFF — Light-screen workflow review (servicing-agent capture), updated 2026-12-21
+Bob is walking the servicing-agent capture workflow one screen at a time, A/B style, and shipping
+the winner. Re-verify live state before relying on anything here.
 
-## Make the Calls That Are Due: one-step call flow (2026-12-21, promoted to production)
-- Version B won and is the only layout (A, the toggle and CallLayout removed). OutreachCallPanel now always
-  runs one step at a time with the StepTrail Lego. Applies to every screen using the outreach call panel.
-- Outcomes, notes reminders, callback history wording and the "something else" producer appointment are
-  recorded in memory reached-call-four-outcomes-and-producer-booking (the standard for every call screen).
-- Run-through 2026-12-21 on dev as Dulce, all nine paths recorded for real and restored from a snapshot:
-  didn't reach (all touches), bad number, agreed (already has form), declined, later any time, later exact
-  time, later recurring bands, something else (Tyler, email to producer), skip.
-- No database migrations in this release.
+## Done and in production
+- Prep stage: Verify Servicing Agent (PR #47), Find Missing Contact Information (PR #48), Send
+  Introductory Emails (PR #50). Screen visit log (PR #49) is live in production: rows since
+  2026-12-20 (22 visits, 2 people on 2026-12-21), so usage data is now accumulating.
+- Make the Calls That Are Due (PR #51, merged 2026-12-21, production Ready, main == development):
+  OutreachCallPanel is now one step at a time with the StepTrail Lego (Version A, the toggle and
+  the CallLayout context were removed). Every screen using the outreach call panel gets it.
+  - Reached outcomes: "Yes, they agreed to let us be servicing agent" / "No, they decided not to
+    agree" / "Later: call them back at a time or date" / "They want to discuss something else".
+  - "Something else" books an appointment with anyone on the life review list, downloads the
+    invite, opens a prepared Outlook email to the producer (caller attaches the invite), and
+    records a callback the day after the appointment so calls pause until then.
+  - Amber AddNotesReminder above each finish button; no "To:" lines; short attach note; no
+    system-explanation text under buttons; history records callback time as given (with year),
+    never "Next call scheduled"; the preview matches what is saved.
+  - The whole standard is in memory reached-call-four-outcomes-and-producer-booking. Reuse it on
+    every call screen (follow-ups, referrals, scheduling).
+  - Run-through 2026-12-21 on dev as Dulce: all nine paths recorded for real, then restored from a
+    snapshot (method in memory screen-version-ab-toggle-and-demo-data).
+
+## NEXT (Bob to pick in the new chat)
+- Continue the walk-through with the step after the calls: the authorization form chase
+  (Waiting for Form follow-ups), then carrier submission/confirmation. Same pattern: VersionToggle
+  + Version B on the color vocabulary, browser-test as Dulce, ship the winner.
+- Bring other call screens to the new call standard. Schedule Appointments
+  (ScheduleAppointmentPanel, /schedule-appointments) still has its own three outcomes
+  (booked / later / declined) and no step trail.
+
+## Open decisions for Bob (none started)
+- Notes are a reminder only. Offered: make a note required on "decided not to agree" and on a Later
+  callback set to Any time.
+- The Divert step headline is "Make sure to add additional notes."; the others say "Please add any
+  additional notes before you move on." Offered to use one wording everywhere.
+- ~19 open stewardship rows in PRODUCTION belong to customers we already serve (12 in
+  ready-to-email). Screens hide them; nobody has closed them.
+- BLUE INFO BOXES: OperationalTag tone="info" (6 places: MyWorkClient, Review1035Client,
+  StewardshipClient, ReadyToEmailAction, ResearchAction, UnableToCallAction). Bob dislikes blue;
+  "keep an eye on it, come back later". One tone change fixes all six.
+- "Find Missing Phone Numbers" (/stewardship/unable-to-call): possibly unused. Decide once the
+  screen visit log has a few weeks of data (/admin/screen-usage).
+
+## Notes
+- HistoryNotesField stays amber on purpose. Color vocabulary and CopyField rule:
+  .kiro/steering/workflow-visual-rules.md.
+- Possible flake: Find Missing Contact Information once showed "complete" on a first local load
+  with customers waiting (ref read during render in ContactReviewClient.tsx). Did not reproduce.
+- Dev demo data: project "DEMO: Verify Servicing Agent" with five Demo-Sample customers
+  (scripts/demo-data/verify-servicing-agent.sql). Dulce test login password is "password".
+- Production migrations: none were needed for PR #51. When needed, follow memory
+  prod-migrations-actual-path (CLI linked to prod, dry run, push, relink to dev).
