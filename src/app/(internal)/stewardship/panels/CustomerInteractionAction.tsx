@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import {
-  Mail, Phone, MessageSquare, Inbox, ExternalLink, Clock, Check, FileText, Hand, ArrowLeft,
+  Mail, Phone, MessageSquare, Inbox, ExternalLink, Clock, Check, FileText, Hand,
 } from 'lucide-react'
 import { ActionPanel, WorkflowButton, Divider } from '@/components/workflow'
 import { ServicingFormDelivery } from './ServicingFormDelivery'
@@ -430,16 +430,6 @@ export function CustomerInteractionAction({
           </WorkflowButton>
         </div>
       </div>
-
-      {/* Return to the relationship list when the conversation is handled for
-          now. The customer stays in Customer Interaction until the signed
-          authorization arrives or they refuse; this never records anything and
-          never auto-opens another customer — it simply goes back to the list. */}
-      {onAdvanceToNext && (
-        <WorkflowButton icon={ArrowLeft} selected={false} disabled={busy || recBusy} onClick={onAdvanceToNext}>
-          Back to Conversations
-        </WorkflowButton>
-      )}
     </ActionPanel>
   )
 }

@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import {
-  Mail, Phone, MessageSquare, Inbox, Reply, Clock, Check, FileText, Hand, ArrowLeft, Send, CalendarClock,
+  Mail, Phone, MessageSquare, Inbox, Reply, Clock, Check, FileText, Hand, Send, CalendarClock,
 } from 'lucide-react'
 import {
   ActionPanel, WorkflowButton, WorkPanelHeader, QuestionPrompt, DecisionArea, StepTrail, type StepTrailItem,
@@ -30,7 +30,7 @@ const CHANNELS: { id: 'email' | 'call' | 'text'; label: string; icon: typeof Mai
 ]
 
 export function CustomerInteractionPanel({
-  detail, request, busy, note, act, reload, onAdvanceToNext, onSelectionChange,
+  detail, request, busy, note, act, reload, onSelectionChange,
 }: {
   detail: Detail
   request: Holding[]
@@ -38,6 +38,7 @@ export function CustomerInteractionPanel({
   note: string | null
   act: (action: unknown, successNote?: string, opts?: { advanceToNext?: boolean }) => void
   reload: () => Promise<void>
+  /** Accepted for parity with version A; a resolved outcome advances through ct. */
   onAdvanceToNext?: () => void
   onSelectionChange?: (selection: InteractionSelection | null) => void
 }) {
@@ -124,8 +125,8 @@ export function CustomerInteractionPanel({
     { id: 'outgoing', label: 'We replied to them', icon: Reply, show: true },
     { id: 'form', label: 'Send the authorization form', icon: Send, show: true },
     { id: 'follow-up', label: 'Set a follow-up date', icon: CalendarClock, show: true },
-    { id: 'chase', label: 'We followed up on the signature', icon: Clock, show: awaitingSignature },
-    { id: 'signed', label: 'Signed authorization came back', icon: FileText, show: true },
+    { id: 'chase', label: 'Followed up on the signature', icon: Clock, show: awaitingSignature },
+    { id: 'signed', label: 'Signed form came back', icon: FileText, show: true },
     { id: 'declined', label: 'They declined', icon: Hand, show: true },
   ]
   const chosen = choices.find(c => c.id === choice)
@@ -354,11 +355,6 @@ export function CustomerInteractionPanel({
         </DecisionArea>
       )}
 
-      {onAdvanceToNext && (
-        <WorkflowButton icon={ArrowLeft} selected={false} disabled={disabled} onClick={onAdvanceToNext}>
-          Back to Conversations
-        </WorkflowButton>
-      )}
     </ActionPanel>
   )
 }
