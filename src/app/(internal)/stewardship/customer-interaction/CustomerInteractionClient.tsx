@@ -63,9 +63,7 @@ function workOrder(items: PopulationItem[]): PopulationItem[] {
 export function CustomerInteractionClient({
   projectId = null,
   actorTimeZone = null,
-  version = 'a',
 }: {
-  version?: 'a' | 'b'
   /** When set, the session is scoped to this project's customer-interaction
    * population (carried to the server fetch exactly as the board does). */
   projectId?: string | null
@@ -273,8 +271,7 @@ export function CustomerInteractionClient({
           key={openId}
           itemId={openId}
           forceCustomerInteraction
-          interactionVersion={version}
-          onSignedFormRecorded={version === 'b' ? (id => { void goToServicingAccess(id) }) : undefined}
+          onSignedFormRecorded={id => { void goToServicingAccess(id) }}
           hideBackHeader
           onAdvanceToNext={() => { void advance() }}
           onBack={() => { void advance() }}

@@ -82,7 +82,7 @@ const OUTREACH_COLUMNS =
 /** Append the employee's optional history note (cleaned) to a system history sentence. */
 function withEmployeeNote(base: string, raw: unknown): string {
   const n = cleanEmployeeNote(raw)
-  return n ? ` ` : base
+  return n ? `${base} ${n}` : base
 }
 
 async function resolveEmployeeName(

@@ -980,3 +980,12 @@ the winner. Re-verify live state before relying on anything here.
   (scripts/demo-data/verify-servicing-agent.sql). Dulce test login password is "password".
 - Production migrations: none were needed for PR #51. When needed, follow memory
   prod-migrations-actual-path (CLI linked to prod, dry run, push, relink to dev).
+## Customer Interaction (2026-12-21): Version B won, shipping to production
+- One layout only (A deleted, toggle removed). Opens on the customer who has waited longest (due follow-ups first, longest-overdue leading), dropdown "Customer Interaction (N)" to pick another, Find a customer beside it. No list screen.
+- Panel is one step at a time: What do you need to record? -> They contacted us / We replied / Send the form / Set a follow-up date / Followed up on the signature (only when waiting on the form) / Signed form came back / They declined. 40/30/30 columns.
+- History note lives in the history column (HistoryNotesField) with the AddNotesReminder above each commit. Note REQUIRED for contacted, replied, follow-up, signature chase, declined; reminder only for form send and signed form (Bob's call, after I challenged "require everywhere").
+- Follow-up and signature chase use CallbackPrecisionFields (date or recurring days; exact time = calendar appointment + .ics; bands; any time). History says the time as given.
+- Signed form came back -> opens /stewardship/servicing-access?item_id=<id> on that same customer (Bob: never stop between steps).
+- "Mark follow-up done" removed (Bob: can't mark it without saying what we did).
+- One name everywhere: "Customer Interaction" (My Work class, step "Work customer interactions", screen, dropdown, panel).
+- Open: Servicing Access screen not yet given the light-screen treatment (even columns, old mentoring). Next screen to walk.

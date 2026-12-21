@@ -55,7 +55,6 @@ import { ResearchAction } from './panels/ResearchAction'
 import { FormAction } from './panels/FormAction'
 import { ServicingAccessAction } from './panels/ServicingAccessAction'
 import { CustomerInteractionAction } from './panels/CustomerInteractionAction'
-import { CustomerInteractionPanel } from './panels/CustomerInteractionPanel'
 import { UnableToCallAction } from './panels/UnableToCallAction'
 import { RecordAttemptPanel } from './panels/RecordAttemptPanel'
 import { HoldingsContext } from './panels/HoldingsContext'
@@ -912,16 +911,13 @@ function ProjectOnboardingNote({ project }: { project: { id: string; name: strin
 export function StewardshipTask({
   itemId, onBack, hasNextInActivity = false, onAdvanceToNext, onSkip, onComplete, hideBackHeader = false, forceCall = false,
   forceServicingAccess = false, forceCustomerInteraction = false, forceUnableToCall = false,
-  interactionVersion = 'a',
   onSignedFormRecorded,
   introHeader = null,
 }: {
   /** Send Introductory Emails: the count, mentoring cap and customer picker built
    * by the screen, shown at the top of the left panel. */
   introHeader?: React.ReactNode
-  /** Customer Interaction layout under comparison (see screen-versions). */
-  interactionVersion?: 'a' | 'b'
-  /** Customer Interaction version B: the signed form was recorded for this item;
+  /** Customer Interaction: the signed form was recorded for this item;
    * open its Servicing Access step right away. */
   onSignedFormRecorded?: (itemId: string) => void
   itemId: string
@@ -1162,21 +1158,12 @@ export function StewardshipTask({
               detail={detail} request={request} busy={busy} note={note} act={act}
             />
           ) : forceCustomerInteraction ? (
-            interactionVersion === 'b' ? (
-              <CustomerInteractionPanel
-                detail={detail} request={request} busy={busy} note={note} act={act} reload={load}
-                historyNote={callNote} onHistoryNoteChange={setCallNote}
-                onSignedFormRecorded={onSignedFormRecorded}
-                onAdvanceToNext={onAdvanceToNext}
-                onSelectionChange={reportInteractionSelection}
-              />
-            ) : (
-              <CustomerInteractionAction
-                detail={detail} request={request} busy={busy} note={note} act={act} reload={load}
-                onAdvanceToNext={onAdvanceToNext}
-                onSelectionChange={reportInteractionSelection}
-              />
-            )
+            <CustomerInteractionAction
+              detail={detail} request={request} busy={busy} note={note} act={act} reload={load}
+              historyNote={callNote} onHistoryNoteChange={setCallNote}
+              onSignedFormRecorded={onSignedFormRecorded}
+              onSelectionChange={reportInteractionSelection}
+            />
           ) : (
             <TaskAction
               detail={detail} request={request} busy={busy} note={note} act={act}
@@ -1212,7 +1199,6 @@ export function StewardshipTask({
           ? <StewardshipHistoryColumn
               detail={detail} forceCall={forceCall || unableToCallWithPhone} callSelection={callSelection}
               interactionSelection={interactionSelection}
-              interactionVersion={interactionVersion}
               forceServicingAccess={forceServicingAccess}
               forceCustomerInteraction={forceCustomerInteraction}
               contactPreview={contactPreview}
@@ -1310,7 +1296,7 @@ function withInteractionNote(
 }
 
 function StewardshipHistoryColumn({
-  detail, forceCall, callSelection, interactionSelection = null, interactionVersion = 'a', forceServicingAccess = false, forceCustomerInteraction = false,
+  detail, forceCall, callSelection, interactionSelection = null, forceServicingAccess = false, forceCustomerInteraction = false,
   contactPreview = null, callNote = '', onCallNoteChange,
 }: {
   detail: Detail
@@ -1328,8 +1314,6 @@ function StewardshipHistoryColumn({
    * refusal). Drives the dynamic Next History Entry preview; null before the
    * worker prepares anything. */
   interactionSelection?: InteractionSelection | null
-  /** Customer Interaction layout under comparison. Version B carries the history note here. */
-  interactionVersion?: 'a' | 'b'
   /** The servicing-access working screen, so the preview names the servicing
    * step this work will record (receipt / submission / confirmation). */
   forceServicingAccess?: boolean
@@ -1356,9 +1340,9 @@ function StewardshipHistoryColumn({
         {/* The contact card's live unified-edit preview wins while it is open;
             otherwise the prepared interaction preview. */}
         <NextHistoryEntry preview={contactPreview ?? withInteractionNote(describeInteractionSelection(interactionSelection), interactionSelection, callNote)} />
-        {/* Version B: the history note lives here once an action is chosen, and the
-            panel's amber reminder points at it. */}
-        {interactionVersion === 'b' && interactionSelection && onCallNoteChange && (
+        {/* The history note lives here once an action is chosen, and the panel's
+            amber reminder points at it. */}
+        {interactionSelection && onCallNoteChange && (
           <HistoryNotesField value={callNote} onChange={onCallNoteChange} idPrefix="interaction-note" />
         )}
         <CustomerHistoryCard events={detail.customer_history ?? []} />

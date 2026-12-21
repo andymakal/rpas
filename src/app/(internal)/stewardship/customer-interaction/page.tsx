@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { WorkflowPage } from '@/components/workflow'
-import { resolveScreenVersion, versionSwitchingEnabled } from '@/lib/screen-versions'
 import { getActorTimeZone } from '@/lib/time/actor-timezone-server'
 import { CustomerInteractionClient } from './CustomerInteractionClient'
 import { CustomerInteractionHeading } from './CustomerInteractionHeading'
@@ -31,10 +30,9 @@ export const dynamic = 'force-dynamic'
 export default async function CustomerInteractionPage({
   searchParams,
 }: {
-  searchParams: Promise<{ project_id?: string; v?: string }>
+  searchParams: Promise<{ project_id?: string }>
 }) {
-  const { project_id: projectId, v } = await searchParams
-  const version = resolveScreenVersion(v)
+  const { project_id: projectId } = await searchParams
   const supabase = createAdminClient()
 
   // Optional project scope: when present, scope the session to that project's
@@ -53,12 +51,11 @@ export default async function CustomerInteractionPage({
 
   return (
     <WorkflowPage
-      heading={<CustomerInteractionHeading version={version} showToggle={versionSwitchingEnabled()} projectId={projectId} />}
+      heading={<CustomerInteractionHeading />}
     >
       <CustomerInteractionClient
         projectId={project?.id ?? null}
         actorTimeZone={actorTimeZone}
-        version={version}
       />
     </WorkflowPage>
   )
