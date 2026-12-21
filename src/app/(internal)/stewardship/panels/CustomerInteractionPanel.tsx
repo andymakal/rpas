@@ -1,11 +1,13 @@
 'use client'
 
 /**
- * Customer Interaction, Version B: the same recording actions as
- * CustomerInteractionAction, one step at a time. Step 1 asks what happened;
- * the answer opens its own step (channel and notes, the form, a follow-up
- * date, or a one-click outcome). Recording a message returns to step 1 so the
- * next thing can be recorded. Nothing here changes what is saved.
+ * Customer Interaction, Version B: the recording actions one step at a time.
+ * Step 1 asks what happened; the answer opens its own step (channel, the form,
+ * a follow-up date, or a one-click outcome). The words that go into history are
+ * typed in the history column (the shared HistoryNotesField), and the amber
+ * reminder above each commit button points there. Where the note is the whole
+ * point of the entry (a message, a follow-up, a signature chase, a refusal) the
+ * commit button stays off until something is written.
  */
 
 import { useCallback, useEffect, useState } from 'react'
@@ -13,7 +15,8 @@ import {
   Mail, Phone, MessageSquare, Inbox, Reply, Clock, Check, FileText, Hand, Send, CalendarClock,
 } from 'lucide-react'
 import {
-  ActionPanel, WorkflowButton, WorkPanelHeader, QuestionPrompt, DecisionArea, StepTrail, type StepTrailItem,
+  ActionPanel, WorkflowButton, WorkPanelHeader, QuestionPrompt, DecisionArea, StepTrail, AddNotesReminder,
+  type StepTrailItem,
 } from '@/components/workflow'
 import { ServicingFormDelivery } from './ServicingFormDelivery'
 import { isCallbackDue } from '@/lib/daily-direction/business-calendar'
@@ -29,8 +32,23 @@ const CHANNELS: { id: 'email' | 'call' | 'text'; label: string; icon: typeof Mai
   { id: 'text', label: 'Text', icon: MessageSquare },
 ]
 
+/** What to write down for each step. `required` steps cannot be saved without a
+ * note, because the note is what the history entry is about. The form and the
+ * signed form describe themselves, so for those the note is a reminder only. */
+const NOTE_GUIDE: Record<Choice, { required: boolean; line: string }> = {
+  incoming: { required: true, line: 'What did the customer say?' },
+  outgoing: { required: true, line: 'What did you tell them?' },
+  'follow-up': { required: true, line: 'What is the follow-up for?' },
+  chase: { required: true, line: 'Who did you reach, or did you leave a message?' },
+  declined: { required: true, line: 'Why did they decline, and how did they tell us?' },
+  form: { required: false, line: 'Anything the customer said about the form is worth writing down.' },
+  signed: { required: false, line: 'Anything about how the form came back is worth writing down.' },
+}
+
+const REQUIRED_TITLE = 'Write what happened in the notes box before you save.'
+
 export function CustomerInteractionPanel({
-  detail, request, busy, note, act, reload, onSelectionChange,
+  detail, request, busy, note, act, reload, onSelectionChange, historyNote, onHistoryNoteChange,
 }: {
   detail: Detail
   request: Holding[]
@@ -38,15 +56,17 @@ export function CustomerInteractionPanel({
   note: string | null
   act: (action: unknown, successNote?: string, opts?: { advanceToNext?: boolean }) => void
   reload: () => Promise<void>
-  /** Accepted for parity with version A; a resolved outcome advances through ct. */
+  /** Accepted for parity with version A; a resolved outcome advances through `act`. */
   onAdvanceToNext?: () => void
   onSelectionChange?: (selection: InteractionSelection | null) => void
+  /** The worker's history note, owned by the task and typed in the history column. */
+  historyNote: string
+  onHistoryNoteChange: (next: string) => void
 }) {
   const name = fullName(detail.customer)
   const [choice, setChoice] = useState<Choice | null>(null)
   const [channel, setChannel] = useState<'email' | 'call' | 'text'>('email')
   const [automated, setAutomated] = useState(false)
-  const [notes, setNotes] = useState('')
   const [followUpDate, setFollowUpDate] = useState('')
   const [recBusy, setRecBusy] = useState(false)
   const [localNote, setLocalNote] = useState<string | null>(null)
@@ -55,6 +75,7 @@ export function CustomerInteractionPanel({
   const [formGenerated, setFormGenerated] = useState(false)
   const [formKey, setFormKey] = useState(0)
 
+  const notes = historyNote.trim()
   const awaitingSignature = detail.queue === 'waiting-for-form' && !detail.form_received_at
   const callbackDue = isCallbackDue(detail.callback_date, null)
   const signatureFollowUpDue =
@@ -65,6 +86,20 @@ export function CustomerInteractionPanel({
     : (detail.callback_date ?? null)
 
   const incoming = choice === 'incoming'
+  const guide = choice ? NOTE_GUIDE[choice] : null
+  // A commit that needs a note stays off until one is written.
+  const noteOk = !guide?.required || notes.length > 0
+  const disabled = busy || recBusy
+
+  const reminder = guide && (
+    <AddNotesReminder title={guide.required ? REQUIRED_TITLE : undefined}>{guide.line}</AddNotesReminder>
+  )
+
+  const done = (message: string) => {
+    onHistoryNoteChange('')
+    setChoice(null)
+    setLocalNote(message)
+  }
 
   const recordCommunication = useCallback(async () => {
     setRecBusy(true)
@@ -75,15 +110,15 @@ export function CustomerInteractionPanel({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           touch_type: channel,
-          notes: notes.trim() || undefined,
+          notes: notes || undefined,
           direction: incoming ? 'incoming' : 'outgoing',
           automated: incoming ? automated : false,
         }),
       })
       const json = await res.json().catch(() => null)
       if (!res.ok) { setLocalNote(json?.error ?? 'Could not record the communication.'); return }
-      setNotes('')
       setAutomated(false)
+      onHistoryNoteChange('')
       setChoice(null)
       setLocalNote(
         incoming
@@ -96,7 +131,7 @@ export function CustomerInteractionPanel({
     } finally {
       setRecBusy(false)
     }
-  }, [detail.id, channel, notes, incoming, automated, reload])
+  }, [detail.id, channel, notes, incoming, automated, reload, onHistoryNoteChange])
 
   // The Next History Entry preview follows the open step.
   useEffect(() => {
@@ -105,7 +140,7 @@ export function CustomerInteractionPanel({
       onSelectionChange({
         kind: 'communication',
         direction: choice === 'outgoing' ? 'outgoing' : automated ? 'automated' : 'incoming',
-        channel, note: notes.trim() || null,
+        channel, note: notes || null,
       })
     } else if (choice === 'follow-up') {
       onSelectionChange({ kind: 'follow-up', date: followUpDate || null })
@@ -135,7 +170,7 @@ export function CustomerInteractionPanel({
         { key: 'what', label: 'What happened', summary: chosen.label, state: 'done' },
         { key: 'details', label: 'Details', state: 'current' },
       ]
-    : [{ key: 'what', label: 'What happened', state: 'current' }]
+    : []
 
   const flash = (note || localNote) && (
     <div className="flex items-center gap-2 rounded-xl border border-status-confirmed-border bg-status-confirmed-soft p-4 text-base text-status-confirmed-strong">
@@ -143,18 +178,17 @@ export function CustomerInteractionPanel({
     </div>
   )
 
-  const disabled = busy || recBusy
-
   return (
-    <ActionPanel heading={null}>
+    <ActionPanel>
       <WorkPanelHeader
         direction="Work this conversation"
         mentoring={
           <>
             Record what the customer sent or what you sent back, and set the follow-up you promised.
-            Keep working toward the signed servicing-agent authorization: when it comes back, record
-            it to hand the customer to Servicing Access. A refusal stops outreach and can be reversed
-            if the customer re-engages. Leaving the conversation records nothing.
+            Write what happened in the notes box on the right; it is saved with the entry. Keep working
+            toward the signed servicing-agent authorization: when it comes back, record it to hand the
+            customer to Servicing Access. A refusal stops outreach and can be reversed if the customer
+            re-engages. Leaving the conversation records nothing.
           </>
         }
       />
@@ -162,22 +196,12 @@ export function CustomerInteractionPanel({
       {flash}
 
       {followUpDue && followUpDueDate && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-status-known-strong bg-status-known-soft p-4">
-          <p className="flex items-center gap-2 text-base font-semibold text-status-known-strong">
-            <Clock className="size-5 shrink-0" aria-hidden /> Follow-up due {followUpDueDate}
-          </p>
-          <WorkflowButton
-            icon={Check}
-            selected={false}
-            disabled={disabled}
-            onClick={() => act({ type: 'complete-follow-up' }, 'Follow-up completed. It will not show overdue unless you schedule another.')}
-          >
-            Mark follow-up done
-          </WorkflowButton>
-        </div>
+        <p className="flex items-center gap-2 rounded-xl border-2 border-status-known-strong bg-status-known-soft p-4 text-base font-semibold text-status-known-strong">
+          <Clock className="size-5 shrink-0" aria-hidden /> Follow-up due {followUpDueDate}
+        </p>
       )}
 
-      {chosen && <StepTrail steps={steps} onGoTo={() => setChoice(null)} />}
+      {chosen && <StepTrail steps={steps} onGoTo={() => { setChoice(null); onHistoryNoteChange('') }} />}
 
       {!chosen && (
         <DecisionArea>
@@ -209,13 +233,6 @@ export function CustomerInteractionPanel({
               </WorkflowButton>
             ))}
           </div>
-          <textarea
-            value={notes}
-            onChange={e => setNotes(e.target.value)}
-            placeholder={incoming ? 'What did the customer say?' : 'What did you reply?'}
-            rows={3}
-            className="w-full rounded-lg border border-surface-border-strong bg-surface-card px-3 py-2 text-base text-ink focus:border-brand-ring focus:outline-none focus:ring-2 focus:ring-brand-ring/40"
-          />
           {incoming && (
             <label className="flex items-center gap-2 text-sm text-ink-secondary">
               <input
@@ -228,10 +245,11 @@ export function CustomerInteractionPanel({
               Automated reply (out-of-office, delivery receipt), not a real response
             </label>
           )}
+          {reminder}
           <WorkflowButton
             icon={CHANNELS.find(c => c.id === channel)?.icon ?? Mail}
             selected
-            disabled={disabled}
+            disabled={disabled || !noteOk}
             onClick={() => void recordCommunication()}
           >
             {recBusy ? 'Recording…' : incoming ? 'Record incoming response' : 'Record outgoing reply'}
@@ -249,6 +267,7 @@ export function CustomerInteractionPanel({
           busy={disabled}
           act={act}
           compact
+          beforeConfirm={reminder}
           onMethodChange={setFormMethod}
           onAlreadyHeldChange={setFormAlreadyHeld}
           onGeneratedChange={setFormGenerated}
@@ -260,10 +279,10 @@ export function CustomerInteractionPanel({
           onConfirm={(_m, alreadyHeld) => {
             void Promise.resolve(
               act(
-                { type: 'form-sent', alreadyHeld },
+                { type: 'form-sent', alreadyHeld, note: notes || undefined },
                 alreadyHeld ? 'Customer already has the form. Recorded in history.' : 'Form sent. Recorded in history.',
               ),
-            ).then(() => { setFormKey(k => k + 1); setChoice(null) })
+            ).then(() => { setFormKey(k => k + 1); onHistoryNoteChange(''); setChoice(null) })
           }}
         />
       )}
@@ -279,15 +298,16 @@ export function CustomerInteractionPanel({
             onChange={e => setFollowUpDate(e.target.value)}
             className="rounded-lg border border-surface-border-strong bg-surface-card px-3 py-2 text-base text-ink focus:border-brand-ring focus:outline-none focus:ring-2 focus:ring-brand-ring/40"
           />
+          {reminder}
           <div>
             <WorkflowButton
               icon={Check}
               selected
-              disabled={disabled || !followUpDate}
+              disabled={disabled || !followUpDate || !noteOk}
               onClick={() => {
-                act({ type: 'set-follow-up', follow_up_date: followUpDate }, 'Follow-up recorded. It will surface when due.')
+                act({ type: 'set-follow-up', follow_up_date: followUpDate, note: notes || undefined }, 'Follow-up recorded. It will surface when due.')
                 setFollowUpDate('')
-                setChoice(null)
+                done('Follow-up recorded. It will surface when due.')
               }}
             >
               Set follow-up
@@ -299,14 +319,15 @@ export function CustomerInteractionPanel({
       {choice === 'chase' && (
         <DecisionArea>
           <QuestionPrompt>Did you follow up on the signature?</QuestionPrompt>
+          {reminder}
           <div>
             <WorkflowButton
               icon={Clock}
               selected
-              disabled={disabled}
+              disabled={disabled || !noteOk}
               onClick={() => {
-                act({ type: 'record-follow-up' }, 'Follow-up recorded. Next one scheduled.')
-                setChoice(null)
+                act({ type: 'record-follow-up', note: notes || undefined }, 'Follow-up recorded. Next one scheduled.')
+                done('Follow-up recorded. Next one scheduled.')
               }}
             >
               Yes, record the follow-up
@@ -318,6 +339,7 @@ export function CustomerInteractionPanel({
       {choice === 'signed' && (
         <DecisionArea>
           <QuestionPrompt>Did the signed authorization come back?</QuestionPrompt>
+          {reminder}
           <div>
             <WorkflowButton
               icon={FileText}
@@ -325,7 +347,7 @@ export function CustomerInteractionPanel({
               disabled={disabled}
               onClick={() =>
                 act(
-                  { type: awaitingSignature ? 'form-received' : 'form-returned' },
+                  { type: awaitingSignature ? 'form-received' : 'form-returned', note: notes || undefined },
                   'Signed authorization recorded. Moving to Servicing Access.',
                   { advanceToNext: true },
                 )
@@ -340,13 +362,14 @@ export function CustomerInteractionPanel({
       {choice === 'declined' && (
         <DecisionArea>
           <QuestionPrompt>Did the customer decline?</QuestionPrompt>
+          {reminder}
           <div>
             <WorkflowButton
               icon={Hand}
               selected
-              disabled={disabled}
+              disabled={disabled || !noteOk}
               onClick={() =>
-                act({ type: 'refuse' }, 'Customer refusal recorded. Outreach stopped.', { advanceToNext: true })
+                act({ type: 'refuse', note: notes || undefined }, 'Customer refusal recorded. Outreach stopped.', { advanceToNext: true })
               }
             >
               Yes, record the refusal
@@ -354,7 +377,6 @@ export function CustomerInteractionPanel({
           </div>
         </DecisionArea>
       )}
-
     </ActionPanel>
   )
 }

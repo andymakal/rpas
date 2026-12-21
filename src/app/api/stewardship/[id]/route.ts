@@ -79,6 +79,12 @@ const OUTREACH_COLUMNS =
  * cases touch route: prefer staff_profiles.display_name, fall back to the email
  * local-part. Attribution is best-effort and never blocks the workflow.
  */
+/** Append the employee's optional history note (cleaned) to a system history sentence. */
+function withEmployeeNote(base: string, raw: unknown): string {
+  const n = cleanEmployeeNote(raw)
+  return n ? ` ` : base
+}
+
 async function resolveEmployeeName(
   admin: ReturnType<typeof createAdminClient>,
 ): Promise<string | null> {
@@ -597,7 +603,7 @@ export async function PATCH(
 
   const { id } = await params
 
-  let body: { action?: OutreachAction & { email?: string; phone?: string } }
+  let body: { action?: OutreachAction & { email?: string; phone?: string; note?: string | null } }
   try {
     body = await request.json()
   } catch {
@@ -1203,7 +1209,7 @@ export async function PATCH(
         customer_id: customerId,
         case_id:     null,
         touch_type:  'email', // inbound return (a scan/email is the usual channel)
-        notes:       'Signed servicing-agent authorization received.',
+        notes:       withEmployeeNote('Signed servicing-agent authorization received.', action.note),
         touched_at:  new Date().toISOString(),
         touched_by:  touchedBy,
       })
@@ -1243,7 +1249,7 @@ export async function PATCH(
         customer_id: customerId,
         case_id:     null,
         touch_type:  'email', // inbound return (scan/email is the usual channel)
-        notes:       'Signed servicing-agent form returned by the customer (no re-send; the form went with the introductory email).',
+        notes:       withEmployeeNote('Signed servicing-agent form returned by the customer (no re-send; the form went with the introductory email).', action.note),
         touched_at:  new Date().toISOString(),
         touched_by:  touchedBy,
       })
@@ -1265,7 +1271,7 @@ export async function PATCH(
         customer_id: customerId,
         case_id:     null,
         touch_type:  'call',
-        notes:       `Servicing-agent onboarding follow-up: ${what}`,
+        notes:       withEmployeeNote(`Servicing-agent onboarding follow-up: ${what}`, action.note),
         touched_at:  new Date().toISOString(),
         touched_by:  touchedBy,
       })
@@ -1294,7 +1300,7 @@ export async function PATCH(
         // Recorded under the 'workflow' type so Customer History shows it as a
         // milestone rather than fabricating a phone call that did not happen.
         touch_type:  'workflow',
-        notes:       `Customer interaction follow-up: ${what}`,
+        notes:       withEmployeeNote(`Customer interaction follow-up: ${what}`, action.note),
         touched_at:  new Date().toISOString(),
         touched_by:  touchedBy,
       })
@@ -1338,7 +1344,7 @@ export async function PATCH(
         // refusal may have come by email or text. Recorded under 'workflow' so
         // Customer History does not misrepresent it as a phone call.
         touch_type:  'workflow',
-        notes:       'Customer declined. Outreach stopped until deliberately reopened.',
+        notes:       withEmployeeNote('Customer declined. Outreach stopped until deliberately reopened.', action.note),
         touched_at:  new Date().toISOString(),
         touched_by:  touchedBy,
       })

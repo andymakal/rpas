@@ -1147,7 +1147,7 @@ export function StewardshipTask({
         // Panel, so give the work column the weight (46/27/27); the customer
         // context and history each take a narrower track. Other working screens
         // keep equal thirds.
-        columns={(forceCall || unableToCallWithPhone) ? 'wide-work' : introEmail ? 'work-lead' : 'even'}
+        columns={(forceCall || unableToCallWithPhone) ? 'wide-work' : (introEmail || forceCustomerInteraction) ? 'work-lead' : 'even'}
         header={hideBackHeader ? null : <SlimTaskHeader onBack={onBack} backLabel="All queues" />}
         action={
           forceServicingAccess ? (
@@ -1158,6 +1158,7 @@ export function StewardshipTask({
             interactionVersion === 'b' ? (
               <CustomerInteractionPanel
                 detail={detail} request={request} busy={busy} note={note} act={act} reload={load}
+                historyNote={callNote} onHistoryNoteChange={setCallNote}
                 onAdvanceToNext={onAdvanceToNext}
                 onSelectionChange={reportInteractionSelection}
               />
@@ -1203,6 +1204,7 @@ export function StewardshipTask({
           ? <StewardshipHistoryColumn
               detail={detail} forceCall={forceCall || unableToCallWithPhone} callSelection={callSelection}
               interactionSelection={interactionSelection}
+              interactionVersion={interactionVersion}
               forceServicingAccess={forceServicingAccess}
               forceCustomerInteraction={forceCustomerInteraction}
               contactPreview={contactPreview}
@@ -1283,8 +1285,24 @@ function sameInteractionSelection(a: InteractionSelection | null, b: Interaction
   return true
 }
 
+/**
+ * Add the worker's history note to the interaction preview. A communication already
+ * carries its note inside the selection; every other action (form, follow-up,
+ * signed authorization, refusal) shows it on the description line, matching what
+ * the saved entry will read.
+ */
+function withInteractionNote(
+  preview: NextHistoryEntryPreview | null,
+  selection: InteractionSelection | null,
+  note: string,
+): NextHistoryEntryPreview | null {
+  const n = note.trim()
+  if (!preview || !selection || selection.kind === 'communication' || !n) return preview
+  return { ...preview, description: [preview.description, n].filter(Boolean).join(' ') }
+}
+
 function StewardshipHistoryColumn({
-  detail, forceCall, callSelection, interactionSelection = null, forceServicingAccess = false, forceCustomerInteraction = false,
+  detail, forceCall, callSelection, interactionSelection = null, interactionVersion = 'a', forceServicingAccess = false, forceCustomerInteraction = false,
   contactPreview = null, callNote = '', onCallNoteChange,
 }: {
   detail: Detail
@@ -1302,6 +1320,8 @@ function StewardshipHistoryColumn({
    * refusal). Drives the dynamic Next History Entry preview; null before the
    * worker prepares anything. */
   interactionSelection?: InteractionSelection | null
+  /** Customer Interaction layout under comparison. Version B carries the history note here. */
+  interactionVersion?: 'a' | 'b'
   /** The servicing-access working screen, so the preview names the servicing
    * step this work will record (receipt / submission / confirmation). */
   forceServicingAccess?: boolean
@@ -1327,7 +1347,12 @@ function StewardshipHistoryColumn({
       <>
         {/* The contact card's live unified-edit preview wins while it is open;
             otherwise the prepared interaction preview. */}
-        <NextHistoryEntry preview={contactPreview ?? describeInteractionSelection(interactionSelection)} />
+        <NextHistoryEntry preview={contactPreview ?? withInteractionNote(describeInteractionSelection(interactionSelection), interactionSelection, callNote)} />
+        {/* Version B: the history note lives here once an action is chosen, and the
+            panel's amber reminder points at it. */}
+        {interactionVersion === 'b' && interactionSelection && onCallNoteChange && (
+          <HistoryNotesField value={callNote} onChange={onCallNoteChange} idPrefix="interaction-note" />
+        )}
         <CustomerHistoryCard events={detail.customer_history ?? []} />
       </>
     )
