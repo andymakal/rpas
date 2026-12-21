@@ -162,7 +162,7 @@ export type Detail = BoardItem & {
   email_copies?: string[]
   /** Who a reached customer can be booked with (life review rule), or null with
    * appointment_team_error when the read failed. */
-  appointment_team?: { id: string; name: string }[] | null
+  appointment_team?: { id: string; name: string; email?: string | null }[] | null
   appointment_team_error?: string | null
   /** The active 1035 project whose consolidated Contact Research task owns this
    * customer. The Research Needed task links here instead of hosting its own

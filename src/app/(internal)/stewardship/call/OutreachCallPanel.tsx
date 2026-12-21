@@ -19,7 +19,7 @@
 import { useEffect, useState } from 'react'
 import {
   Clock, CircleAlert, PenLine,
-  PhoneCall, PhoneOff, Check, Shuffle, ArrowRight,
+  PhoneCall, PhoneOff, Check, Shuffle, ArrowRight, Mail, Paperclip,
 } from 'lucide-react'
 import {
   ActionPanel, WorkflowButton, CallButton, SkipForNowButton,
@@ -36,7 +36,7 @@ import { bookAppointment } from '@/lib/calendar/book-appointment'
 import { deriveCustomerZone } from '@/lib/calendar/customer-zone'
 import { zoneAbbreviation, createTimeContext } from '@/lib/time'
 import { SERVICING_CALL_SCRIPTS, interpolate } from '@/lib/templates'
-import { customerEmail } from '@/lib/email/prepared-email'
+import { customerEmail, openPreparedEmail } from '@/lib/email/prepared-email'
 import { formatPhoneDisplay } from '@/lib/contact-input'
 import { type CallSelection } from '@/lib/stewardship/customer-history'
 import type { Detail, Holding } from '../types'
@@ -510,6 +510,28 @@ export function OutreachCallPanel({
     })
     setApptSaving(false)
     if (!booked.ok) { setApptError(booked.error); return }
+    // Tell the producer: a prepared email opens in Outlook (Right Path never
+    // sends it). A mailto link cannot carry a file, so the invite that just
+    // downloaded is attached by hand before sending.
+    const producer = apptTeam.find(m => m.id === d.withId)
+    const when = `${apptDateLabel} at ${clockLabel(d.clock) ?? d.clock}${callbackCustomerZoneLabel ? ` ${callbackCustomerZoneLabel}` : ''}`
+    openPreparedEmail({
+      to: producer?.email ?? null,
+      cc: [],
+      subject: `Appointment: ${name}, ${when}`,
+      body: [
+        `Hi ${producer?.name.split(' ')[0] ?? 'there'},`,
+        '',
+        `I set an appointment for you with ${name}.`,
+        '',
+        `When: ${when} (customer's time)`,
+        `Length: ${d.durationMinutes} minutes`,
+        phone ? `Phone: ${formatPhoneDisplay(phone)}` : null,
+        `What they want to discuss: ${noteForAction ?? 'something other than the servicing-agent authorization'}`,
+        '',
+        'The calendar invite is attached.',
+      ].filter((l): l is string => l !== null).join('\n'),
+    })
     const after = new Date(`${d.date}T12:00:00Z`)
     after.setUTCDate(after.getUTCDate() + 1)
     act(
@@ -762,10 +784,18 @@ export function OutreachCallPanel({
               <AddNotesReminder title="Make sure to add additional notes.">
                 What they want to discuss. Investments are scheduled with Bob or Andy.
               </AddNotesReminder>
-              <WorkflowButton icon={Check} selected
+              <p className="flex items-start gap-2 text-sm text-ink-secondary">
+                <Paperclip className="mt-0.5 size-4 shrink-0 text-ink-supporting" aria-hidden />
+                Attach the downloaded calendar invite to the email before you send it.
+              </p>
+              <WorkflowButton icon={Mail} selected
                 disabled={busy || apptSaving || !apptDraft.ready || !!detail.appointment_team_error}
                 onClick={saveDivertAppointment}>
-                {apptSaving ? 'Saving\u2026' : 'Book appointment and download invite'}
+                {apptSaving
+                  ? 'Saving\u2026'
+                  : apptWithName
+                    ? `Book appointment and email ${apptWithName.split(' ')[0]}`
+                    : 'Book appointment and email the producer'}
               </WorkflowButton>
             </div>
           )}

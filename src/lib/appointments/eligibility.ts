@@ -17,6 +17,8 @@ export type AppointmentKind = 'life_review' | 'investment_review'
 export interface EligiblePerson {
   id: string
   name: string
+  /** For the prepared email that tells them about a booked appointment. */
+  email?: string | null
 }
 
 /** The facts the rule decides over, for one person. */
@@ -48,6 +50,7 @@ export async function isEligibleForAppointment(facts: AppointmentEligibilityFact
 type PersonRow = {
   id: string
   first_name: string | null
+  email: string | null
   last_name: string | null
   is_active: boolean | null
   company_role: string | null
@@ -63,7 +66,7 @@ export async function loadEligiblePeople(
 ): Promise<EligiblePerson[]> {
   const { data, error } = await supabase
     .from('producers')
-    .select('id, first_name, last_name, is_active, company_role, is_life_licensed, is_securities_licensed, is_money_manager_licensed')
+    .select('id, first_name, last_name, email, is_active, company_role, is_life_licensed, is_securities_licensed, is_money_manager_licensed')
   if (error) throw new Error(`Appointment team read failed: ${error.message}`)
   const out: EligiblePerson[] = []
   for (const p of (data ?? []) as PersonRow[]) {
@@ -76,7 +79,11 @@ export async function loadEligiblePeople(
       moneyManagerLicensed: p.is_money_manager_licensed,
     })
     if (ok) {
-      out.push({ id: p.id, name: [p.first_name, p.last_name].filter(Boolean).join(' ').trim() || 'Unnamed' })
+      out.push({
+        id: p.id,
+        name: [p.first_name, p.last_name].filter(Boolean).join(' ').trim() || 'Unnamed',
+        email: p.email?.trim() || null,
+      })
     }
   }
   return out.sort((a, b) => a.name.localeCompare(b.name))
