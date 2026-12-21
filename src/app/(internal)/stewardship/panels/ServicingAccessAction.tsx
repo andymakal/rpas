@@ -70,6 +70,11 @@ export function ServicingAccessAction({
   const [viewing, setViewing] = useState<StepKey | null>(null)
   const step: StepKey = viewing ?? (onFile && received ? 'email' : 'save')
   const [answer, setAnswer] = useState<CarrierAnswer | null>(null)
+  // Policies the worker has ticked as confirmed. Nothing is saved until the
+  // worker commits (all confirmed, or a follow-up / correction for the rest).
+  const [checked, setChecked] = useState<Set<string>>(new Set())
+  const [saving, setSaving] = useState(false)
+  const [saveErr, setSaveErr] = useState<string | null>(null)
 
   // The Next History Entry follows what saving will record.
   useEffect(() => {
@@ -96,11 +101,58 @@ export function ServicingAccessAction({
     const pending = request.filter(h => h.sa_status !== 'confirmed')
     const confirmed = request.filter(h => h.sa_status === 'confirmed')
     const followUpDue = !!detail.follow_up_due && new Date(detail.follow_up_due).getTime() <= Date.now()
+    const allChecked = pending.length > 0 && pending.every(h => checked.has(h.id))
+    const off = busy || saving
+    const toggle = (id: string) => setChecked(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id); else next.add(id)
+      return next
+    })
+    // Save the ticked confirmations, one request per policy.
+    const saveConfirmations = async (ids: string[]): Promise<boolean> => {
+      for (const policyId of ids) {
+        const res = await fetch(`/api/stewardship/${detail.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: { type: 'carrier-confirmed', policy_id: policyId } }),
+        })
+        if (!res.ok) {
+          const json = await res.json().catch(() => null)
+          setSaveErr(json?.error ?? 'Could not save a confirmation.')
+          return false
+        }
+      }
+      return true
+    }
+    // Every policy confirmed: save them and move to the next customer. The last
+    // one goes through the task so the screen moves on when it is saved.
+    const commitAll = async () => {
+      setSaveErr(null)
+      setSaving(true)
+      const ids = pending.map(h => h.id)
+      const ok = await saveConfirmations(ids.slice(0, -1))
+      setSaving(false)
+      if (!ok) return
+      act(
+        { type: 'carrier-confirmed', policy_id: ids[ids.length - 1], note: notes || undefined },
+        undefined,
+        { advanceToNext: true },
+      )
+    }
+    // Follow-up or correction for the rest: save any ticked confirmations first.
+    const thenRecord = async (action: Record<string, unknown>, opts: { advanceToNext?: boolean; onSuccess?: () => void }) => {
+      setSaveErr(null)
+      setSaving(true)
+      const ok = await saveConfirmations(pending.filter(h => checked.has(h.id)).map(h => h.id))
+      setSaving(false)
+      if (!ok) return
+      act(action, undefined, opts)
+    }
     return (
       <ActionPanel>
         <WorkPanelHeader
           direction="Check with the carrier"
-          mentoring="Check whether the carrier shows us as servicing agent. Confirm each policy they show, or record a follow-up or a correction. The last confirmation opens the customer in determination."
+          mentoring="Check whether the carrier shows us as servicing agent. Tick Confirmed on each policy they show. When every policy is ticked, save it and move on. If some are not there yet, record a follow-up or a correction."
         />
         {error}
         {detail.carrier_correction && (
@@ -121,21 +173,17 @@ export function ServicingAccessAction({
             <p className="text-base text-ink-secondary">Sent to the carrier {shortDate(detail.submitted_at)}</p>
           )}
           <QuestionPrompt>Does the carrier show we are the servicing agent?</QuestionPrompt>
-          {/* One line per policy. Confirm each one the carrier shows; the customer
-              stays here until every policy is confirmed, and the last one opens
-              determination. */}
+          {/* One line per policy. Tick each one the carrier shows; nothing is
+              saved until every policy is ticked (then "All confirmed") or the
+              worker records a follow-up or correction for the rest. */}
           <div className="space-y-2">
             {pending.map(h => (
               <PolicyRow key={h.id} h={h}>
                 <WorkflowButton
                   icon={Check}
-                  selected={false}
-                  disabled={busy}
-                  onClick={() => act(
-                    { type: 'carrier-confirmed', policy_id: h.id, note: notes || undefined },
-                    undefined,
-                    { onSuccess: () => onHistoryNoteChange('') },
-                  )}
+                  selected={checked.has(h.id)}
+                  disabled={off}
+                  onClick={() => toggle(h.id)}
                 >
                   Confirmed
                 </WorkflowButton>
@@ -149,6 +197,18 @@ export function ServicingAccessAction({
               </PolicyRow>
             ))}
           </div>
+          {saveErr && <p className="text-sm text-status-missing-strong">{saveErr}</p>}
+          {allChecked ? (
+            <>
+              <AddNotesReminder />
+              <div>
+                <WorkflowButton icon={Check} selected disabled={off} onClick={() => void commitAll()}>
+                  {saving ? 'Saving\u2026' : 'All confirmed. Next customer'}
+                </WorkflowButton>
+              </div>
+            </>
+          ) : (
+          <>
           <div className="flex flex-col gap-2">
             {([
               { id: 'follow-up', label: 'Not yet: I followed up', icon: Clock },
@@ -174,8 +234,8 @@ export function ServicingAccessAction({
                 <WorkflowButton
                   icon={Check}
                   selected
-                  disabled={busy || !notes}
-                  onClick={() => act({ type: 'record-follow-up', note: notes }, undefined, { advanceToNext: true })}
+                  disabled={off || !notes}
+                  onClick={() => void thenRecord({ type: 'record-follow-up', note: notes }, { advanceToNext: true })}
                 >
                   Record follow-up. Next customer
                 </WorkflowButton>
@@ -190,17 +250,18 @@ export function ServicingAccessAction({
                 <WorkflowButton
                   icon={Check}
                   selected
-                  disabled={busy || !notes}
-                  onClick={() => act(
+                  disabled={off || !notes}
+                  onClick={() => void thenRecord(
                     { type: 'carrier-correction', note: notes },
-                    undefined,
-                    { onSuccess: () => { setAnswer(null); onHistoryNoteChange('') } },
+                    { onSuccess: () => { setAnswer(null); setChecked(new Set()); onHistoryNoteChange('') } },
                   )}
                 >
                   Record correction
                 </WorkflowButton>
               </div>
             </>
+          )}
+          </>
           )}
         </DecisionArea>
       </ActionPanel>

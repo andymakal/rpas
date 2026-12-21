@@ -11,14 +11,13 @@
  * them can be opened (a carrier often confirms early). A signed form that just
  * arrived is recorded on Customer Interaction, which opens the customer here. A recorded step that finishes the customer's part for now (email sent,
  * carrier follow-up recorded) moves to the next customer; the last carrier
- * confirmation opens the customer's determination.
+ * confirmation moves on to the next customer (determination is someone else's job).
  *
  * The population and eligibility come from the server exactly as My Work
  * counts them.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Loader2, FileCheck2, RefreshCw } from 'lucide-react'
 import { WorkCompleteState, SearchSelect, type SearchSelectOption } from '@/components/workflow'
 import { useWorkReservation } from '@/lib/reservations/useWorkReservation'
@@ -98,7 +97,6 @@ export function ServicingAccessClient({
   initialItemId?: string | null
 }) {
   void actorTimeZone
-  const router = useRouter()
 
   const [items, setItems] = useState<PopulationItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -173,19 +171,12 @@ export function ServicingAccessClient({
     if (list) await openFirst(list, done ?? undefined)
   }, [openId, release, load, openFirst])
 
-  // The last carrier confirmation finished the request: open determination for
-  // this customer, or move on when no review project owns one.
-  const handleComplete = useCallback((info: { customerId: string | null; reviewProjectId: string | null }) => {
-    void release()
-    if (info.reviewProjectId) {
-      const url = info.customerId
-        ? `/projects/${info.reviewProjectId}/review?customer_id=${encodeURIComponent(info.customerId)}`
-        : `/projects/${info.reviewProjectId}/review`
-      router.push(url)
-      return
-    }
+  // Every policy is confirmed: the customer has moved on to determination,
+  // which a different person works. Stay on this screen and open the next
+  // customer here.
+  const handleComplete = useCallback(() => {
     void advance()
-  }, [release, router, advance])
+  }, [advance])
 
   const options: SearchSelectOption[] = useMemo(
     () => items.map(it => ({ value: it.id, label: fullName(it.customer), detail: standing(it).line })),
