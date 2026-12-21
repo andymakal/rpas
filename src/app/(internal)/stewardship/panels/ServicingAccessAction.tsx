@@ -31,6 +31,7 @@ import {
 } from '@/lib/stewardship/carrier-email'
 import { openPreparedEmail, type PreparedEmail } from '@/lib/email/prepared-email'
 import { isPermanent } from '@/lib/policies/product-type'
+import { servicingCarrierName } from '@/lib/policies/everlake-carrier'
 import type { NextHistoryEntryPreview } from '@/lib/stewardship/customer-history'
 import type { Detail, Holding } from '../types'
 import { fullName, shortDate } from '../shared'
@@ -93,7 +94,8 @@ export function ServicingAccessAction({
   const [answer, setAnswer] = useState<CarrierAnswer | null>(null)
   const [emailOpened, setEmailOpened] = useState(false)
 
-  const carriers = uniqueCarriers(request.map(h => h.carrier))
+  // Lincoln Benefit Life and Allstate policies are all handled by Everlake now.
+  const carriers = uniqueCarriers(request.map(h => servicingCarrierName(h.carrier)))
   const pending = request.filter(h => h.sa_status !== 'confirmed')
   const confirmedPolicies = request.filter(h => h.sa_status === 'confirmed')
   const followUpDue = submitted && !!detail.follow_up_due && new Date(detail.follow_up_due).getTime() <= Date.now()
