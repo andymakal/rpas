@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { WorkflowPageHeader, WorkflowBackLink } from '@/components/workflow'
+import { WorkflowPageHeader, WorkflowBackLink, VersionToggle } from '@/components/workflow'
+import type { ScreenVersion } from '@/lib/screen-versions'
 import {
   MentorCapButton, MentorCapPanel, useMentorDisclosure,
 } from '@/lib/mentoring/MentorUi'
@@ -19,7 +20,7 @@ import {
  * reopen it. This reuses WorkflowPage's existing scroll container (the sibling
  * `overflow-y-auto` work area) rather than adding any new scroll plumbing.
  */
-export function CustomerInteractionHeading() {
+export function CustomerInteractionHeading({ version, showToggle, projectId }: { version: ScreenVersion; showToggle: boolean; projectId?: string }) {
   const { open: mentorOpen, setOpen: setMentorOpen } = useMentorDisclosure()
   const headingRef = useRef<HTMLDivElement>(null)
 
@@ -54,12 +55,15 @@ export function CustomerInteractionHeading() {
         title="Customer Interaction"
         back={<WorkflowBackLink href="/my-work">Back to My Work</WorkflowBackLink>}
         actions={
-          !mentorOpen ? (
-            <MentorCapButton
-              onOpen={() => setMentorOpen(true)}
-              label="Show mentoring on customer interaction"
-            />
-          ) : undefined
+          <>
+            {showToggle && <VersionToggle current={version} keep={{ project_id: projectId }} />}
+            {!mentorOpen && (
+              <MentorCapButton
+                onOpen={() => setMentorOpen(true)}
+                label="Show mentoring on customer interaction"
+              />
+            )}
+          </>
         }
       />
       {mentorOpen && (

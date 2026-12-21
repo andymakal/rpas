@@ -55,6 +55,7 @@ import { ResearchAction } from './panels/ResearchAction'
 import { FormAction } from './panels/FormAction'
 import { ServicingAccessAction } from './panels/ServicingAccessAction'
 import { CustomerInteractionAction } from './panels/CustomerInteractionAction'
+import { CustomerInteractionPanel } from './panels/CustomerInteractionPanel'
 import { UnableToCallAction } from './panels/UnableToCallAction'
 import { RecordAttemptPanel } from './panels/RecordAttemptPanel'
 import { HoldingsContext } from './panels/HoldingsContext'
@@ -911,11 +912,14 @@ function ProjectOnboardingNote({ project }: { project: { id: string; name: strin
 export function StewardshipTask({
   itemId, onBack, hasNextInActivity = false, onAdvanceToNext, onSkip, onComplete, hideBackHeader = false, forceCall = false,
   forceServicingAccess = false, forceCustomerInteraction = false, forceUnableToCall = false,
+  interactionVersion = 'a',
   introHeader = null,
 }: {
   /** Send Introductory Emails: the count, mentoring cap and customer picker built
    * by the screen, shown at the top of the left panel. */
   introHeader?: React.ReactNode
+  /** Customer Interaction layout under comparison (see screen-versions). */
+  interactionVersion?: 'a' | 'b'
   itemId: string
   onBack: () => void
   /** Whether another customer remains in this activity to advance to. */
@@ -1151,11 +1155,19 @@ export function StewardshipTask({
               detail={detail} request={request} busy={busy} note={note} act={act}
             />
           ) : forceCustomerInteraction ? (
-            <CustomerInteractionAction
-              detail={detail} request={request} busy={busy} note={note} act={act} reload={load}
-              onAdvanceToNext={onAdvanceToNext}
-              onSelectionChange={reportInteractionSelection}
-            />
+            interactionVersion === 'b' ? (
+              <CustomerInteractionPanel
+                detail={detail} request={request} busy={busy} note={note} act={act} reload={load}
+                onAdvanceToNext={onAdvanceToNext}
+                onSelectionChange={reportInteractionSelection}
+              />
+            ) : (
+              <CustomerInteractionAction
+                detail={detail} request={request} busy={busy} note={note} act={act} reload={load}
+                onAdvanceToNext={onAdvanceToNext}
+                onSelectionChange={reportInteractionSelection}
+              />
+            )
           ) : (
             <TaskAction
               detail={detail} request={request} busy={busy} note={note} act={act}

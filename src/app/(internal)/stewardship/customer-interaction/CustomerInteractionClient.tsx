@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Loader2, MessageSquare, RefreshCw, Search, Clock, CalendarClock } from 'lucide-react'
-import { OperationalTag } from '@/components/workflow'
+import { OperationalTag, WorkCompleteState } from '@/components/workflow'
 import { useWorkReservation } from '@/lib/reservations/useWorkReservation'
 import { StewardshipTask } from '../StewardshipClient'
 import { CustomerSearch, type CustomerSearchHit } from '@/components/CustomerSearch'
@@ -56,7 +56,9 @@ function formatDateTime(value: string | null | undefined): string | null {
 export function CustomerInteractionClient({
   projectId = null,
   actorTimeZone = null,
+  version = 'a',
 }: {
+  version?: 'a' | 'b'
   /** When set, the session is scoped to this project's customer-interaction
    * population (carried to the server fetch exactly as the board does). */
   projectId?: string | null
@@ -199,6 +201,7 @@ export function CustomerInteractionClient({
           key={openId}
           itemId={openId}
           forceCustomerInteraction
+          interactionVersion={version}
           hideBackHeader
           // Both the left-column "Back to Conversations" control and a resolved
           // outcome (signed authorization received / refusal) return to the
@@ -270,10 +273,12 @@ export function CustomerInteractionClient({
       </div>
 
       {sortedItems.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-surface-border bg-surface-card p-10 text-center">
-          <MessageSquare className="size-10 text-ink-muted" aria-hidden />
-          <p className="text-lg font-semibold text-ink">No active conversations right now</p>
-        </div>
+        <WorkCompleteState
+          title="All caught up"
+          onCheckAgain={() => { setLoading(true); void load() }}
+          footerIcon={MessageSquare}
+          footerLabel="Customer Interaction"
+        />
       ) : (
         <ul className="space-y-3">
           {sortedItems.map(it => {
