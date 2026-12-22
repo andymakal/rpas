@@ -22,7 +22,8 @@ import {
   type HealthFacts,
   type ObservationCreate,
 } from './rules'
-import type { DiscoveryKind } from './options'
+import { OTHER_PERSON_RELATIONSHIPS, type DiscoveryKind } from './options'
+import { normalizeNameInput } from '../contact-input'
 
 export class DiscoveryError extends Error {
   constructor(message: string, public status: number) {
@@ -130,6 +131,16 @@ export interface PolicyChoice {
   insured_matches: boolean
 }
 
+/** Someone a discovery can be taken for: the referred person, or a member of their household. */
+export interface PersonChoice {
+  id: string
+  first_name: string
+  last_name: string
+  /** Null for the referred person, and for a household member nobody has taken a discovery for yet. */
+  relationship: string | null
+  is_referred: boolean
+}
+
 export interface DiscoveryContext {
   case: {
     id: string
@@ -138,7 +149,10 @@ export interface DiscoveryContext {
     referral_notes: string | null
     customer_id: string
   }
+  /** The person this context is about: the referred person unless another was asked for. */
   customer: { id: string; first_name: string; last_name: string; age: number | null }
+  /** The referred person first, then the rest of their household. */
+  people: PersonChoice[]
   reasons: ReasonType[]
   suggested_kind: DiscoveryKind
   suggested_reasons: string[]
@@ -155,7 +169,44 @@ function legacyTobacco(value: string | null): string | null {
   return value === 'none' ? 'never' : 'current'
 }
 
-export async function loadContext(db: Db, caseId: string, today: string): Promise<DiscoveryContext> {
+interface HouseholdMember {
+  id: string
+  first_name: string
+  last_name: string
+}
+
+/** The referred person and everyone linked to them in the same household group. */
+async function householdOf(db: Db, referredId: string): Promise<{ groupId: string | null; members: HouseholdMember[] }> {
+  const { data: me, error } = await db
+    .from('customers')
+    .select('id, first_name, last_name, customer_group_id')
+    .eq('id', referredId)
+    .maybeSingle()
+  if (error) fail('read household', error)
+  if (!me) throw new DiscoveryError('That customer was not found.', 404)
+  const groupId = (me.customer_group_id as string | null) ?? null
+  const members: HouseholdMember[] = [me as HouseholdMember]
+  if (groupId) {
+    const { data: others, error: oErr } = await db
+      .from('customers')
+      .select('id, first_name, last_name')
+      .eq('customer_group_id', groupId)
+      .eq('is_test', false)
+      .neq('id', referredId)
+      .order('created_at')
+      .limit(20)
+    if (oErr) fail('read household', oErr)
+    members.push(...((others ?? []) as HouseholdMember[]))
+  }
+  return { groupId, members }
+}
+
+export async function loadContext(
+  db: Db,
+  caseId: string,
+  today: string,
+  requestedCustomerId: string | null = null,
+): Promise<DiscoveryContext> {
   const { data: c, error: cErr } = await db
     .from('cases')
     .select('id, internal_status, lead_source, notes, customer_id')
@@ -165,7 +216,13 @@ export async function loadContext(db: Db, caseId: string, today: string): Promis
   if (cErr) fail('read case', cErr)
   if (!c || !c.customer_id) throw new DiscoveryError('That referral was not found.', 404)
 
-  const customerId = c.customer_id as string
+  const referredId = c.customer_id as string
+  const household = await householdOf(db, referredId)
+  // The discovery is about the referred person unless a member of the same household was asked for.
+  if (requestedCustomerId && !household.members.some((m) => m.id === requestedCustomerId)) {
+    throw new DiscoveryError('That person is not in this household.', 400)
+  }
+  const customerId = requestedCustomerId ?? referredId
 
   const [custRes, reasonsRes, discRes, obsRes, curRes, polRes] = await Promise.all([
     db
@@ -280,6 +337,25 @@ export async function loadContext(db: Db, caseId: string, today: string): Promis
     }
   })
 
+  // How each household member relates to the referred person, from the discoveries taken on this case.
+  const { data: relRows, error: relErr } = await db
+    .from('case_discovery')
+    .select('covered_customer_id, relationship_to_referred')
+    .eq('case_id', caseId)
+  if (relErr) fail('read household', relErr)
+  const relationshipOf = new Map<string, string>()
+  for (const r of relRows ?? []) {
+    const row = r as { covered_customer_id: string; relationship_to_referred: string }
+    relationshipOf.set(row.covered_customer_id, row.relationship_to_referred)
+  }
+  const people: PersonChoice[] = household.members.map((m) => ({
+    id: m.id,
+    first_name: m.first_name,
+    last_name: m.last_name,
+    relationship: m.id === referredId ? null : (relationshipOf.get(m.id) ?? null),
+    is_referred: m.id === referredId,
+  }))
+
   const heightIn =
     cust.height_ft == null && cust.height_in == null
       ? null
@@ -299,6 +375,7 @@ export async function loadContext(db: Db, caseId: string, today: string): Promis
       last_name: cust.last_name as string,
       age: cust.date_of_birth ? ageOn(cust.date_of_birth as string, today) : null,
     },
+    people,
     reasons: (reasonsRes.data ?? []) as ReasonType[],
     suggested_kind: suggestKind((c.lead_source as string | null) ?? null),
     suggested_reasons: suggestReasons((c.lead_source as string | null) ?? null),
@@ -426,7 +503,22 @@ export async function createDiscovery(db: Db, input: DiscoveryCreate, author: Au
     .maybeSingle()
   if (cErr) fail('read case', cErr)
   if (!c || !c.customer_id) throw new DiscoveryError('That referral was not found.', 404)
-  const customerId = c.customer_id as string
+  const referredId = c.customer_id as string
+
+  // About the referred person, or about someone in the same household.
+  let customerId = referredId
+  let relationship = 'self'
+  if (input.covered_customer_id && input.covered_customer_id !== referredId) {
+    if (!(OTHER_PERSON_RELATIONSHIPS as readonly string[]).includes(input.relationship_to_referred ?? '')) {
+      throw new DiscoveryError('Say how this person relates to the referred person.', 400)
+    }
+    const { members } = await householdOf(db, referredId)
+    if (!members.some((m) => m.id === input.covered_customer_id)) {
+      throw new DiscoveryError('That person is not in this household.', 400)
+    }
+    customerId = input.covered_customer_id
+    relationship = input.relationship_to_referred as string
+  }
 
   await assertReasonsAreActive(db, input.reasons)
   const snapshot = input.review_1035?.policy_id
@@ -441,7 +533,7 @@ export async function createDiscovery(db: Db, input: DiscoveryCreate, author: Au
       client_request_id: input.client_request_id,
       case_id: input.case_id,
       covered_customer_id: customerId,
-      relationship_to_referred: 'self',
+      relationship_to_referred: relationship,
       kind: input.kind,
       product_interest: input.product_interest,
       author_id: author.id,
@@ -699,4 +791,81 @@ export async function correctObservation(
     })
     .eq('id', observationId)
   if (uErr) fail('save correction', uErr)
+}
+
+// ─── Other people on the referral ────────────────────────────────────────────
+
+/** Adds someone to the referred person's household so a discovery can be taken
+ * for them (a spouse, a child). They become a light customer record: name and
+ * the household's address, no phone (it is usually the referred person's, and
+ * would be flagged as a duplicate). Safe to repeat: the same name in the same
+ * household returns the person who is already there. No case is opened. */
+export async function addHouseholdPerson(
+  db: Db,
+  input: { case_id: string; first_name: string; last_name: string; relationship: string },
+): Promise<PersonChoice> {
+  const first = normalizeNameInput(input.first_name)
+  const last = normalizeNameInput(input.last_name)
+  if (first.status !== 'valid' || last.status !== 'valid') {
+    throw new DiscoveryError('Enter a first and last name.', 400)
+  }
+  if (!(OTHER_PERSON_RELATIONSHIPS as readonly string[]).includes(input.relationship)) {
+    throw new DiscoveryError('Say how this person relates to the referred person.', 400)
+  }
+  const { data: c, error: cErr } = await db
+    .from('cases')
+    .select('id, customer_id')
+    .eq('id', input.case_id)
+    .eq('is_test', false)
+    .maybeSingle()
+  if (cErr) fail('read case', cErr)
+  if (!c || !c.customer_id) throw new DiscoveryError('That referral was not found.', 404)
+  const referredId = c.customer_id as string
+
+  const household = await householdOf(db, referredId)
+  const same = household.members.find(
+    (m) => m.first_name.trim().toLowerCase() === first.value.toLowerCase() && (m.last_name ?? '').trim().toLowerCase() === last.value.toLowerCase(),
+  )
+  if (same) {
+    return { id: same.id, first_name: same.first_name, last_name: same.last_name, relationship: input.relationship, is_referred: same.id === referredId }
+  }
+
+  const { data: ref, error: rErr } = await db
+    .from('customers')
+    .select('agency_id, street, city, state, zip')
+    .eq('id', referredId)
+    .single()
+  if (rErr || !ref) fail('read referred person', rErr)
+
+  const now = new Date().toISOString()
+  let groupId = household.groupId
+  if (!groupId) {
+    const { data: grp, error: gErr } = await db
+      .from('customer_groups')
+      .insert({ agency_id: ref.agency_id ?? null, updated_at: now })
+      .select('id')
+      .single()
+    if (gErr || !grp) fail('create household', gErr)
+    groupId = grp.id as string
+    const { error: lErr } = await db.from('customers').update({ customer_group_id: groupId, updated_at: now }).eq('id', referredId)
+    if (lErr) fail('link household', lErr)
+  }
+
+  const { data: made, error: mErr } = await db
+    .from('customers')
+    .insert({
+      first_name: first.value,
+      last_name: last.value,
+      agency_id: ref.agency_id ?? null,
+      street: ref.street ?? null,
+      city: ref.city ?? null,
+      state: ref.state ?? null,
+      zip: ref.zip ?? null,
+      customer_group_id: groupId,
+      is_test: false,
+    })
+    .select('id')
+    .single()
+  if (mErr || !made) fail('add person', mErr)
+  return { id: made.id as string, first_name: first.value, last_name: last.value, relationship: input.relationship, is_referred: false }
 }

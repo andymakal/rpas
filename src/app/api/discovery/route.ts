@@ -25,8 +25,10 @@ export async function GET(request: NextRequest) {
   if (!auth.ok) return auth.response
   const caseId = request.nextUrl.searchParams.get('case_id')
   if (!isUuid(caseId)) return Response.json({ error: 'A referral is required.' }, { status: 400 })
+  const customerId = request.nextUrl.searchParams.get('customer_id')
+  if (customerId && !isUuid(customerId)) return Response.json({ error: 'That person was not found.' }, { status: 400 })
   try {
-    return Response.json({ data: await loadContext(auth.db, caseId, todayUtc()) })
+    return Response.json({ data: await loadContext(auth.db, caseId, todayUtc(), customerId) })
   } catch (e) {
     return errorResponse(e)
   }
@@ -40,8 +42,11 @@ export async function POST(request: NextRequest) {
   if (!isUuid(body.case_id) || !isUuid(body.client_request_id) || !isUuid(body.health_request_id)) {
     return Response.json({ error: 'The request is missing its ids. Reload the screen and try again.' }, { status: 400 })
   }
-  // The author and the person covered come from the session and the case on the
-  // server. Anything the browser claims about them is ignored.
+  if (body.covered_customer_id != null && !isUuid(body.covered_customer_id)) {
+    return Response.json({ error: 'That person was not found.' }, { status: 400 })
+  }
+  // The author comes from the session. The person covered is the referred
+  // person unless a member of the same household is named; the server checks it.
   const input = body as unknown as DiscoveryCreate
   const errors = validateCreate(input, todayUtc())
   if (errors.length > 0) return problems(errors)

@@ -89,6 +89,11 @@ export interface DiscoveryCreate extends DiscoveryPayload {
   health_request_id: string
   case_id: string
   source: DiscoverySource
+  /** Who the discovery is about when it is not the referred person: a member of
+   * the same household. The server checks it; omitted means the referred person. */
+  covered_customer_id?: string | null
+  /** How that person relates to the referred person (spouse, child, other). */
+  relationship_to_referred?: string | null
 }
 
 export interface ObservationCreate {

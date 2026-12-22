@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Check, Plus } from 'lucide-react'
 import {
   ContextLabel,
+  CoveredPersonPicker,
   DiscoveryGlance,
   DiscoveryPanel,
   HealthObservationPanel,
@@ -22,6 +23,7 @@ import {
   PRODUCT_INTEREST_OPTIONS,
   YES_NO_UNSURE_OPTIONS,
   labelOf,
+  type OtherPersonRelationship,
   type TobaccoStatus,
 } from '@/lib/discovery/options'
 import {
@@ -140,17 +142,22 @@ export function DiscoveryClient({
   initialCaseId: string | null
 }) {
   const [caseId, setCaseId] = useState<string | null>(initialCaseId)
-  const [ctx, setCtx] = useState<DiscoveryContext | null>(null)
+  const [loadedCtx, setCtx] = useState<DiscoveryContext | null>(null)
+  // The person the discovery is about; null means the referred person.
+  const [personId, setPersonId] = useState<string | null>(null)
+  // A person just added has no discovery yet, so their relationship is remembered here until one is saved.
+  const [addedRelationship, setAddedRelationship] = useState<Record<string, OtherPersonRelationship>>({})
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [view, setView] = useState<View>({ kind: 'discovery', row: null, key: 0 })
   const [saved, setSaved] = useState(false)
 
-  const load = useCallback(async (id: string, focusDiscoveryId?: string | null) => {
+  const load = useCallback(async (id: string, focusDiscoveryId?: string | null, person?: string | null) => {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetch(`/api/discovery?case_id=${encodeURIComponent(id)}`, { cache: 'no-store' })
+      const who = person ? `&customer_id=${encodeURIComponent(person)}` : ''
+      const res = await fetch(`/api/discovery?case_id=${encodeURIComponent(id)}${who}`, { cache: 'no-store' })
       const json = await res.json().catch(() => null)
       if (!res.ok) {
         setError(json?.error ?? 'Could not load this referral.')
@@ -174,12 +181,31 @@ export function DiscoveryClient({
     if (caseId) void load(caseId)
   }, [caseId, load])
 
+  const ctx = useMemo<DiscoveryContext | null>(
+    () =>
+      loadedCtx && {
+        ...loadedCtx,
+        people: loadedCtx.people.map((p) => ({ ...p, relationship: p.relationship ?? addedRelationship[p.id] ?? null })),
+      },
+    [loadedCtx, addedRelationship],
+  )
+
   const reasonLabel = useMemo(() => new Map((ctx?.reasons ?? []).map((r) => [r.code, r.label])), [ctx])
 
   function pick(id: string) {
     setCtx(null)
     setSaved(false)
+    setPersonId(null)
+    setAddedRelationship({})
     setCaseId(id)
+  }
+
+  function pickPerson(id: string, relationship?: OtherPersonRelationship) {
+    if (!caseId || !ctx) return
+    if (relationship) setAddedRelationship((m) => ({ ...m, [id]: relationship }))
+    const next = id === ctx.case.customer_id ? null : id
+    setPersonId(next)
+    void load(caseId, null, next)
   }
 
   /** Back to the discovery form (the saved one if there is one). */
@@ -194,7 +220,7 @@ export function DiscoveryClient({
 
   async function afterSave(discoveryId?: string | null) {
     if (!caseId) return
-    await load(caseId, discoveryId ?? ctx?.discoveries[0]?.id ?? null)
+    await load(caseId, discoveryId ?? ctx?.discoveries[0]?.id ?? null, personId)
     setSaved(true)
     window.setTimeout(() => setSaved(false), 4000)
   }
@@ -236,6 +262,13 @@ export function DiscoveryClient({
       {ctx && (
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]">
           <div className="space-y-2">
+            <CoveredPersonPicker
+              caseId={ctx.case.id}
+              people={ctx.people}
+              selectedId={ctx.customer.id}
+              onSelect={pickPerson}
+              disabled={loading}
+            />
             {saved && (
               <p role="status" className="flex items-center gap-1.5 text-base font-semibold text-brand-hover">
                 <Check className="size-4" aria-hidden /> Saved

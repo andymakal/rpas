@@ -66,6 +66,15 @@ export const HEALTH_SINCE_ISSUE_OPTIONS: readonly Option<HealthSinceIssue>[] = [
   { value: 'unsure', label: 'Not sure' },
 ]
 
+/** How another person on the referral relates to the person who was referred.
+ * (The database also allows 'self' and 'business'; those are never chosen here.) */
+export const OTHER_PERSON_RELATIONSHIPS = ['spouse', 'child', 'other'] as const
+export type OtherPersonRelationship = (typeof OTHER_PERSON_RELATIONSHIPS)[number]
+export const OTHER_PERSON_OPTIONS: readonly Option<OtherPersonRelationship>[] = [
+  { value: 'spouse', label: 'Spouse' },
+  { value: 'child', label: 'Child' },
+  { value: 'other', label: 'Other' },
+]
 export const DISCOVERY_SOURCES = ['triage_call', 'producer_call', 'intake', 'other'] as const
 export type DiscoverySource = (typeof DISCOVERY_SOURCES)[number]
 

@@ -21,10 +21,12 @@ import {
   HEALTH_SINCE_ISSUE_OPTIONS,
   KIND_OPTIONS,
   MORTGAGE_REASON,
+  OTHER_PERSON_OPTIONS,
   PRODUCT_INTEREST_OPTIONS,
   YES_NO_UNSURE_OPTIONS,
   type DiscoveryKind,
   type DiscoverySource,
+  type OtherPersonRelationship,
 } from '@/lib/discovery/options'
 import { blankDraft, parseDraft, type DiscoveryDraft, type FieldError } from '@/lib/discovery/rules'
 import type { DiscoveryContext, DiscoveryRow, ObservationRow } from '@/lib/discovery/server'
@@ -137,6 +139,12 @@ export function DiscoveryPanel({
   const [errors, setErrors] = useState<FieldError[]>([])
   const [serverError, setServerError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // For someone other than the referred person: how they relate. Known once a discovery was taken for them.
+  const covered = context.people.find((p) => p.id === context.customer.id)
+  const needsRelationship = covered != null && !covered.is_referred
+  const [relationship, setRelationship] = useState<OtherPersonRelationship | null>(
+    (covered?.relationship as OtherPersonRelationship | null) ?? null,
+  )
   // One id per open panel: a double-click or a retry cannot save twice.
   const requestId = useRef<string>(crypto.randomUUID())
   const healthRequestId = useRef<string>(crypto.randomUUID())
@@ -162,6 +170,10 @@ export function DiscoveryPanel({
       setErrors(parsed.errors)
       return
     }
+    if (!correcting && needsRelationship && !relationship) {
+      setServerError('Pick how this person relates to the referred person.')
+      return
+    }
     setErrors([])
     setBusy(true)
     try {
@@ -180,6 +192,8 @@ export function DiscoveryPanel({
               health_request_id: healthRequestId.current,
               case_id: context.case.id,
               source,
+              covered_customer_id: needsRelationship ? context.customer.id : null,
+              relationship_to_referred: needsRelationship ? relationship : null,
             }),
           })
       const json = await res.json().catch(() => null)
@@ -210,6 +224,17 @@ export function DiscoveryPanel({
           />
         )}
       </div>
+
+      {!correcting && needsRelationship && !covered?.relationship && (
+        <OptionChoice
+          inline
+          question="Their relationship to the referred person"
+          options={OTHER_PERSON_OPTIONS}
+          value={relationship}
+          onChange={setRelationship}
+          disabled={busy}
+        />
+      )}
 
       <Divider />
       <FormSection title="Why">
