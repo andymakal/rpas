@@ -60,9 +60,9 @@
           },
           {
             "_id": "r4c",
-            "_description": "Triage: referrals that just arrived and wait to be routed. The first work of the day, ahead of the gate, because a new referral is warmest when it is fresh. It is phone work, so the after-hours rule above holds it back outside call hours.",
+            "_description": "Triage: referrals that just arrived and wait to be routed. The first work of the day, ranked ahead of the other calls and the gate, because a new referral is warmest when it is fresh. It is phone work, so the after-hours rule above holds it back outside call hours.",
             "i1": "\"triage\"", "i2": "", "i3": "", "i4": "", "i5": "",
-            "o1": "\"gate\"", "o2": "9", "o3": "\"gate\""
+            "o1": "\"calls\"", "o2": "9", "o3": "\"calls_open\""
           },
           {
             "_id": "r5",

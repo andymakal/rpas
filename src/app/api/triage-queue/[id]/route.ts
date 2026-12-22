@@ -194,6 +194,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const who = quoters.find((m) => m.id === body.producer_id)?.name
     lead = `Triage call: reached, wants a quote. ${who ?? 'A producer'} will reach out by ${dayLabel(body.follow_up_date)}`
   } else if (action === 'declined') {
+    if (!body.lost_reason_id) return Response.json({ error: 'Pick why they are not interested.' }, { status: 400 })
     const { data: reason, error: rErr } = await supabase
       .from('lost_reasons')
       .select('id, agency_label, internal_code')

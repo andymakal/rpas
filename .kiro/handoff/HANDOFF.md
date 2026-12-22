@@ -5,6 +5,24 @@ NOT permanent steering. Each section is a separate effort; delete a section when
 that effort is complete.
 
 ---
+# HANDOFF (newest) - Triage workbench BUILT (on development), producer side + production promotion open
+Added 2026-12-22 (Kiro, with Bob). Re-verify live state before relying on it. Supersedes the "Triage workbench: agreed plan" part of the Discovery section below.
+## What was built
+- Light screen "Triage" at /triage-queue (src/app/(internal)/triage-queue/*, src/lib/triage/*, api/triage-queue/*). Old dark /triage untouched.
+  Shared queue (work reservation), views "Due now" / "Trying again later" (follow_up_date), hot first then oldest.
+  Reached = Bob's four outcomes: yes (appointment via calendar_blocks source_type 'case', OR quote request), no (reasons from lost_reasons context 'triage'),
+  later (real date, stays in triage), something else (-> existing_service). Didn't reach = bad-number check + voicemail/text/email (+2 days) + human "send back to the LSP".
+  Discovery panel embedded in the middle column (TriageDiscovery) with the who-is-this-for picker (spouse/child added as a light household customer, no case).
+- Quote request: new stage quote_requested ("Producer preparing quote"), cases.producer_id + follow_up_date = reach-out-by. Producer's quote later moves it to quoted (existing referral page).
+  Added to Referrals list page and PRODUCER_STATUSES on the referral edit page (Andy's dark screens, two one-line edits; tell Andy).
+- My Work: work function 'triage' (migration 20261222160000_triage_workbench.sql, dev only so far), Priorities card "Referrals to triage", Assistant step (ZEN rule r4c, band calls rank 9).
+## Open
+- Production: apply 20261222160000 (and the six discovery migrations) via the local-CLI path before merging code to main. Nothing of Triage is in production.
+- Producer receiving side is minimal: the case shows in Referrals with the new stage and producer. No My Work card for producers yet ("Quote requests to prepare").
+- Triage call guide (talking points / script) not written; Bob supplies wording. Required-note rules: none (Bob dropped them).
+- Dev test data left: customer "Zztest Triage" (case 67f6fd17-80ad-47e2-bd9b-31429d8a610d, not_interested; a confirmed calendar block with Tyler on 2027-01-05), household "Zztest Ortiz" on Joan Marie Ortiz.
+- Gotcha: `npx tsc --noEmit` can print nothing and hide errors; use `node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json` and read the exit code.
+---
 # HANDOFF (newest) - Discovery panel (built, on preview) + Triage workbench (NEXT)
 Added 2026-12-22 (Kiro, with Bob). Re-verify live state before relying on any of it.
 Read DISCOVERY_DESIGN.md too (v2; it predates a few changes listed below).
