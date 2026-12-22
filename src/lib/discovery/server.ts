@@ -806,9 +806,11 @@ export async function addHouseholdPerson(
 ): Promise<PersonChoice> {
   const first = normalizeNameInput(input.first_name)
   const last = normalizeNameInput(input.last_name)
-  if (first.status !== 'valid' || last.status !== 'valid') {
+  if (first.status !== 'valid' || last.status !== 'valid' || !first.value || !last.value) {
     throw new DiscoveryError('Enter a first and last name.', 400)
   }
+  const firstName: string = first.value
+  const lastName: string = last.value
   if (!(OTHER_PERSON_RELATIONSHIPS as readonly string[]).includes(input.relationship)) {
     throw new DiscoveryError('Say how this person relates to the referred person.', 400)
   }
@@ -824,7 +826,7 @@ export async function addHouseholdPerson(
 
   const household = await householdOf(db, referredId)
   const same = household.members.find(
-    (m) => m.first_name.trim().toLowerCase() === first.value.toLowerCase() && (m.last_name ?? '').trim().toLowerCase() === last.value.toLowerCase(),
+    (m) => m.first_name.trim().toLowerCase() === firstName.toLowerCase() && (m.last_name ?? '').trim().toLowerCase() === lastName.toLowerCase(),
   )
   if (same) {
     return { id: same.id, first_name: same.first_name, last_name: same.last_name, relationship: input.relationship, is_referred: same.id === referredId }
@@ -854,8 +856,8 @@ export async function addHouseholdPerson(
   const { data: made, error: mErr } = await db
     .from('customers')
     .insert({
-      first_name: first.value,
-      last_name: last.value,
+      first_name: firstName,
+      last_name: lastName,
       agency_id: ref.agency_id ?? null,
       street: ref.street ?? null,
       city: ref.city ?? null,
@@ -867,5 +869,5 @@ export async function addHouseholdPerson(
     .select('id')
     .single()
   if (mErr || !made) fail('add person', mErr)
-  return { id: made.id as string, first_name: first.value, last_name: last.value, relationship: input.relationship, is_referred: false }
+  return { id: made.id as string, first_name: firstName, last_name: lastName, relationship: input.relationship, is_referred: false }
 }
