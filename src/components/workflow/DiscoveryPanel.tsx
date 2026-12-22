@@ -17,6 +17,7 @@
 import { useRef, useState } from 'react'
 import { Save } from 'lucide-react'
 import {
+  CHILDREN_REASON,
   HEALTH_SINCE_ISSUE_OPTIONS,
   KIND_OPTIONS,
   MORTGAGE_REASON,
@@ -28,12 +29,16 @@ import {
 import { blankDraft, parseDraft, type DiscoveryDraft, type FieldError } from '@/lib/discovery/rules'
 import type { DiscoveryContext, DiscoveryRow, ObservationRow } from '@/lib/discovery/server'
 import { Divider } from './Divider'
+import { FormSection } from './FormSection'
 import { CompactField, HealthFactsFields, compactFieldCls, compactTextCls } from './HealthFactsFields'
 import { draftFromEntry } from './HealthObservationPanel'
 import { OptionChoice } from './OptionChoice'
 import { WorkflowButton } from './primitives'
 import { ReasonChecklist } from './ReasonChecklist'
 import { SearchSelect } from './SearchSelect'
+
+/** Ages a child can be for the follow-up question. */
+const CHILD_AGES = Array.from({ length: 18 }, (_, i) => i)
 
 const YES_NO = [
   { value: 'yes', label: 'Yes' },
@@ -89,6 +94,7 @@ function draftFromRow(row: DiscoveryRow, today: string, linkedHealth: Observatio
           lender_required: row.mortgage.lender_required,
         }
       : d.mortgage,
+    children: row.children ? { youngest_child_age: str(row.children.youngest_child_age) } : d.children,
     review_1035: row.review_1035
       ? {
           policy_id: row.review_1035.policy_id,
@@ -139,6 +145,7 @@ export function DiscoveryPanel({
   const set = (patch: Partial<DiscoveryDraft>) => setDraft((d) => ({ ...d, ...patch }))
   const is1035 = draft.kind === 'policy_review_1035'
   const wantsMortgage = draft.reasons.includes(MORTGAGE_REASON)
+  const wantsChildren = draft.reasons.includes(CHILDREN_REASON)
 
   const myPolicies = context.policies.filter((p) => p.insured_matches)
   const policy = myPolicies.find((p) => p.id === draft.review_1035.policy_id) ?? null
@@ -191,7 +198,7 @@ export function DiscoveryPanel({
   }
 
   return (
-    <section className="space-y-2.5 rounded-2xl border border-brand-subtle bg-surface-card p-4">
+    <section className="space-y-3 rounded-2xl border border-brand-subtle bg-surface-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
         <h3 className="text-xl font-semibold leading-tight tracking-tight text-ink">Discovery</h3>
         {!correcting && (
@@ -204,231 +211,272 @@ export function DiscoveryPanel({
         )}
       </div>
 
-      <ReasonChecklist
-        question="What made them look into this?"
-        reasons={context.reasons}
-        value={draft.reasons}
-        onChange={(reasons) => set({ reasons })}
-        disabled={busy}
-      />
-      {err('reasons') && (
-        <p role="alert" className="text-base font-semibold text-status-missing-strong">
-          {err('reasons')}
-        </p>
-      )}
-      <CompactField inline label="In their words" htmlFor="disc-own-words" error={err('in_own_words')} className="flex-nowrap">
-        <textarea
-          id="disc-own-words"
-          rows={1}
-          value={draft.in_own_words}
-          disabled={busy}
-          onChange={(e) => set({ in_own_words: e.target.value })}
-          className={`${compactTextCls} flex-1`}
-        />
-      </CompactField>
-
-      {wantsMortgage && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <CompactField inline label="Mortgage $" htmlFor="disc-mtg-balance" error={err('mortgage_balance')}>
-            <input
-              id="disc-mtg-balance"
-              inputMode="decimal"
-              value={draft.mortgage.mortgage_balance}
-              disabled={busy}
-              onChange={(e) => set({ mortgage: { ...draft.mortgage, mortgage_balance: e.target.value } })}
-              className={`${compactFieldCls} w-28`}
-            />
-          </CompactField>
-          <CompactField inline label="Years left" htmlFor="disc-mtg-years" error={err('years_remaining')}>
-            <input
-              id="disc-mtg-years"
-              inputMode="numeric"
-              value={draft.mortgage.years_remaining}
-              disabled={busy}
-              onChange={(e) => set({ mortgage: { ...draft.mortgage, years_remaining: e.target.value } })}
-              className={`${compactFieldCls} w-16`}
-            />
-          </CompactField>
-          <CompactField inline label="Closing" htmlFor="disc-mtg-closing" error={err('closing_date')}>
-            <input
-              id="disc-mtg-closing"
-              type="date"
-              value={draft.mortgage.closing_date}
-              disabled={busy}
-              onChange={(e) => set({ mortgage: { ...draft.mortgage, closing_date: e.target.value } })}
-              className={`${compactFieldCls} w-40`}
-            />
-          </CompactField>
-          <OptionChoice
-            inline
-            question="Lender required"
-            options={YES_NO}
-            value={boolToYn(draft.mortgage.lender_required)}
-            onChange={(next) => set({ mortgage: { ...draft.mortgage, lender_required: ynToBool(next) } })}
-            disabled={busy}
-          />
-        </div>
-      )}
-
       <Divider />
-      <div className="flex flex-wrap items-start gap-x-4 gap-y-1">
-        <span className="text-base font-semibold text-ink-heading sm:w-36">Existing coverage</span>
-        <div className="space-y-1">
-          <OptionChoice
-            question="Employer"
-            options={YES_NO_UNSURE_OPTIONS}
-            value={draft.has_employer_coverage}
-            onChange={(v) => set({ has_employer_coverage: v })}
-            disabled={busy}
-          />
-          <OptionChoice
-            question="Policy they own"
-            options={YES_NO_UNSURE_OPTIONS}
-            value={draft.has_individual_coverage}
-            onChange={(v) => set({ has_individual_coverage: v })}
-            disabled={busy}
-          />
-        </div>
-      </div>
-
-      {is1035 && (
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-end gap-x-4 gap-y-1">
-            {myPolicies.length > 0 ? (
-              <div className="w-72">
-                <SearchSelect
-                  id="disc-policy"
-                  label="Policy"
-                  options={myPolicies.map((p) => ({
-                    value: p.id,
-                    label: p.label,
-                    detail: p.issue_date ? `Issued ${usDate(p.issue_date)}` : undefined,
-                  }))}
-                  value={draft.review_1035.policy_id}
-                  onSelect={(id) => set({ review_1035: { ...draft.review_1035, policy_id: id } })}
-                  placeholder="Pick the policy"
+      <FormSection title="Why">
+        <ReasonChecklist
+          question="What brings them to us?"
+          reasons={context.reasons.map((r) => ({ code: r.code, label: r.label, group: r.display_group }))}
+          value={draft.reasons}
+          onChange={(reasons) => set({ reasons })}
+          disabled={busy}
+        />
+        {err('reasons') && (
+          <p role="alert" className="text-base font-semibold text-status-missing-strong">
+            {err('reasons')}
+          </p>
+        )}
+        {(wantsMortgage || wantsChildren) && (
+          <div className="space-y-1.5 rounded-lg bg-brand-subtle p-2.5">
+            {wantsMortgage && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <span className="w-24 text-base font-semibold text-ink-heading">Mortgage</span>
+                <CompactField inline label="Balance $" htmlFor="disc-mtg-balance" error={err('mortgage_balance')}>
+                  <input
+                    id="disc-mtg-balance"
+                    inputMode="decimal"
+                    value={draft.mortgage.mortgage_balance}
+                    disabled={busy}
+                    onChange={(e) => set({ mortgage: { ...draft.mortgage, mortgage_balance: e.target.value } })}
+                    className={`${compactFieldCls} w-28`}
+                  />
+                </CompactField>
+                <CompactField inline label="Years left" htmlFor="disc-mtg-years" error={err('years_remaining')}>
+                  <input
+                    id="disc-mtg-years"
+                    inputMode="numeric"
+                    value={draft.mortgage.years_remaining}
+                    disabled={busy}
+                    onChange={(e) => set({ mortgage: { ...draft.mortgage, years_remaining: e.target.value } })}
+                    className={`${compactFieldCls} w-16`}
+                  />
+                </CompactField>
+                <CompactField inline label="Closing" htmlFor="disc-mtg-closing" error={err('closing_date')}>
+                  <input
+                    id="disc-mtg-closing"
+                    type="date"
+                    value={draft.mortgage.closing_date}
+                    disabled={busy}
+                    onChange={(e) => set({ mortgage: { ...draft.mortgage, closing_date: e.target.value } })}
+                    className={`${compactFieldCls} w-40`}
+                  />
+                </CompactField>
+                <OptionChoice
+                  inline
+                  question="Lender required"
+                  options={YES_NO}
+                  value={boolToYn(draft.mortgage.lender_required)}
+                  onChange={(next) => set({ mortgage: { ...draft.mortgage, lender_required: ynToBool(next) } })}
                   disabled={busy}
                 />
               </div>
-            ) : (
-              <p className="text-base text-ink-supporting">No policy on file for this person.</p>
             )}
-            {policy && (
-              <p className="pb-2 text-base font-semibold text-ink">
-                {[
-                  policy.issue_date ? `Issued ${usDate(policy.issue_date)}` : null,
-                  policy.cash_value_amount != null
-                    ? `Cash value ${money(policy.cash_value_amount)}${policy.cash_value_as_of ? ` as of ${usDate(policy.cash_value_as_of)}` : ''}`
-                    : null,
-                  context.customer.age != null ? `Age ${context.customer.age}` : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </p>
+            {wantsChildren && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <span className="w-24 text-base font-semibold text-ink-heading">Children</span>
+                <CompactField inline label="Youngest child's age" htmlFor="disc-child-age" error={err('youngest_child_age')}>
+                  <select
+                    id="disc-child-age"
+                    value={draft.children.youngest_child_age}
+                    disabled={busy}
+                    onChange={(e) => set({ children: { youngest_child_age: e.target.value } })}
+                    className={`${compactFieldCls} w-20`}
+                  >
+                    <option value="">-</option>
+                    {CHILD_AGES.map((n) => (
+                      <option key={n} value={String(n)}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </CompactField>
+              </div>
             )}
           </div>
-          <CompactField inline label="Why now" htmlFor="disc-why" error={err('why_reviewing')} className="flex-nowrap">
-            <input
-              id="disc-why"
-              value={draft.review_1035.why_reviewing}
-              disabled={busy}
-              onChange={(e) => set({ review_1035: { ...draft.review_1035, why_reviewing: e.target.value } })}
-              className={`${compactFieldCls} flex-1`}
-            />
-          </CompactField>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-            <OptionChoice
-              inline
-              question="Policy loans"
-              options={YES_NO_UNSURE_OPTIONS}
-              value={draft.review_1035.has_policy_loans}
-              onChange={(v) => set({ review_1035: { ...draft.review_1035, has_policy_loans: v } })}
-              disabled={busy}
-            />
-            <OptionChoice
-              inline
-              question="Tobacco changed"
-              options={YES_NO_UNSURE_OPTIONS}
-              value={draft.review_1035.tobacco_changed_since_issue}
-              onChange={(v) => set({ review_1035: { ...draft.review_1035, tobacco_changed_since_issue: v } })}
-              disabled={busy}
-            />
-          </div>
-          <OptionChoice
-            inline
-            question="Health since issue"
-            options={HEALTH_SINCE_ISSUE_OPTIONS}
-            value={draft.review_1035.health_since_issue}
-            onChange={(v) => set({ review_1035: { ...draft.review_1035, health_since_issue: v } })}
+        )}
+        <CompactField inline label="In their words" htmlFor="disc-own-words" error={err('in_own_words')} className="flex-nowrap">
+          <textarea
+            id="disc-own-words"
+            rows={1}
+            value={draft.in_own_words}
             disabled={busy}
+            onChange={(e) => set({ in_own_words: e.target.value })}
+            className={`${compactTextCls} flex-1`}
           />
-        </div>
-      )}
-
-      {!is1035 && (
-        <div className="space-y-1.5">
-          <OptionChoice
-            inline
-            question="Product of interest"
-            options={PRODUCT_INTEREST_OPTIONS}
-            value={draft.product_interest}
-            onChange={(v) => set({ product_interest: v })}
-            disabled={busy}
-          />
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <CompactField inline label="Coverage $" htmlFor="disc-amount" error={err('coverage_amount_requested')}>
-              <input
-                id="disc-amount"
-                inputMode="decimal"
-                value={draft.coverage_amount_requested}
-                disabled={busy}
-                onChange={(e) => set({ coverage_amount_requested: e.target.value })}
-                className={`${compactFieldCls} w-28`}
-              />
-            </CompactField>
-            <CompactField inline label="Years" htmlFor="disc-years" error={err('term_years_requested')}>
-              <input
-                id="disc-years"
-                inputMode="numeric"
-                value={draft.term_years_requested}
-                disabled={busy}
-                onChange={(e) => set({ term_years_requested: e.target.value })}
-                className={`${compactFieldCls} w-16`}
-              />
-            </CompactField>
-            <CompactField inline label="Budget $/mo" htmlFor="disc-budget" error={err('monthly_budget')}>
-              <input
-                id="disc-budget"
-                inputMode="decimal"
-                value={draft.monthly_budget}
-                disabled={busy}
-                onChange={(e) => set({ monthly_budget: e.target.value })}
-                className={`${compactFieldCls} w-24`}
-              />
-            </CompactField>
-          </div>
-        </div>
-      )}
+        </CompactField>
+      </FormSection>
 
       <Divider />
-      <HealthFactsFields
-        value={draft.health}
-        onChange={(patch) => setDraft((d) => ({ ...d, health: { ...d.health, ...patch } }))}
-        errors={errors}
-        idPrefix="disc-health"
-        disabled={busy}
-      />
+      <FormSection title="Coverage">
+        <div className="space-y-1 rounded-lg border border-surface-border p-2.5">
+          <p className="text-sm font-semibold uppercase tracking-wide text-ink-supporting">Coverage today</p>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+            <OptionChoice
+              inline
+              question="Employer"
+              options={YES_NO_UNSURE_OPTIONS}
+              value={draft.has_employer_coverage}
+              onChange={(v) => set({ has_employer_coverage: v })}
+              disabled={busy}
+            />
+            <OptionChoice
+              inline
+              question="Policy they own"
+              options={YES_NO_UNSURE_OPTIONS}
+              value={draft.has_individual_coverage}
+              onChange={(v) => set({ has_individual_coverage: v })}
+              disabled={busy}
+            />
+          </div>
+        </div>
+        {!is1035 && (
+          <div className="space-y-1.5 rounded-lg border border-surface-border p-2.5">
+            <p className="text-sm font-semibold uppercase tracking-wide text-ink-supporting">What they have in mind</p>
+            <OptionChoice
+              inline
+              question="Product"
+              options={PRODUCT_INTEREST_OPTIONS}
+              value={draft.product_interest}
+              onChange={(v) => set({ product_interest: v })}
+              disabled={busy}
+            />
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <CompactField inline label="Coverage $" htmlFor="disc-amount" error={err('coverage_amount_requested')}>
+                <input
+                  id="disc-amount"
+                  inputMode="decimal"
+                  value={draft.coverage_amount_requested}
+                  disabled={busy}
+                  onChange={(e) => set({ coverage_amount_requested: e.target.value })}
+                  className={`${compactFieldCls} w-28`}
+                />
+              </CompactField>
+              <CompactField inline label="Years" htmlFor="disc-years" error={err('term_years_requested')}>
+                <input
+                  id="disc-years"
+                  inputMode="numeric"
+                  value={draft.term_years_requested}
+                  disabled={busy}
+                  onChange={(e) => set({ term_years_requested: e.target.value })}
+                  className={`${compactFieldCls} w-16`}
+                />
+              </CompactField>
+              <CompactField inline label="Budget $/mo" htmlFor="disc-budget" error={err('monthly_budget')}>
+                <input
+                  id="disc-budget"
+                  inputMode="decimal"
+                  value={draft.monthly_budget}
+                  disabled={busy}
+                  onChange={(e) => set({ monthly_budget: e.target.value })}
+                  className={`${compactFieldCls} w-24`}
+                />
+              </CompactField>
+            </div>
+          </div>
+        )}
+        {is1035 && (
+          <div className="space-y-2 rounded-lg border border-surface-border p-2.5">
+            <p className="text-sm font-semibold uppercase tracking-wide text-ink-supporting">The policy</p>
+            <div className="flex flex-wrap items-end gap-x-4 gap-y-1">
+              {myPolicies.length > 0 ? (
+                <div className="w-72">
+                  <SearchSelect
+                    id="disc-policy"
+                    label="Policy"
+                    options={myPolicies.map((p) => ({
+                      value: p.id,
+                      label: p.label,
+                      detail: p.issue_date ? `Issued ${usDate(p.issue_date)}` : undefined,
+                    }))}
+                    value={draft.review_1035.policy_id}
+                    onSelect={(id) => set({ review_1035: { ...draft.review_1035, policy_id: id } })}
+                    placeholder="Pick the policy"
+                    disabled={busy}
+                  />
+                </div>
+              ) : (
+                <p className="text-base text-ink-supporting">No policy on file for this person.</p>
+              )}
+              {policy && (
+                <p className="pb-2 text-base font-semibold text-ink">
+                  {[
+                    policy.issue_date ? `Issued ${usDate(policy.issue_date)}` : null,
+                    policy.cash_value_amount != null
+                      ? `Cash value ${money(policy.cash_value_amount)}${policy.cash_value_as_of ? ` as of ${usDate(policy.cash_value_as_of)}` : ''}`
+                      : null,
+                    context.customer.age != null ? `Age ${context.customer.age}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              )}
+            </div>
+            <CompactField inline label="Why now" htmlFor="disc-why" error={err('why_reviewing')} className="flex-nowrap">
+              <input
+                id="disc-why"
+                value={draft.review_1035.why_reviewing}
+                disabled={busy}
+                onChange={(e) => set({ review_1035: { ...draft.review_1035, why_reviewing: e.target.value } })}
+                className={`${compactFieldCls} flex-1`}
+              />
+            </CompactField>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+              <OptionChoice
+                inline
+                question="Policy loans"
+                options={YES_NO_UNSURE_OPTIONS}
+                value={draft.review_1035.has_policy_loans}
+                onChange={(v) => set({ review_1035: { ...draft.review_1035, has_policy_loans: v } })}
+                disabled={busy}
+              />
+              <OptionChoice
+                inline
+                question="Tobacco changed"
+                options={YES_NO_UNSURE_OPTIONS}
+                value={draft.review_1035.tobacco_changed_since_issue}
+                onChange={(v) => set({ review_1035: { ...draft.review_1035, tobacco_changed_since_issue: v } })}
+                disabled={busy}
+              />
+            </div>
+            <OptionChoice
+              inline
+              question="Health since issue"
+              options={HEALTH_SINCE_ISSUE_OPTIONS}
+              value={draft.review_1035.health_since_issue}
+              onChange={(v) => set({ review_1035: { ...draft.review_1035, health_since_issue: v } })}
+              disabled={busy}
+            />
+          </div>
+        )}
+      </FormSection>
 
-      <CompactField inline label="Other notes" htmlFor="disc-notes" error={err('notes')} className="flex-nowrap">
+      <Divider />
+      <FormSection title="Health">
+        <HealthFactsFields
+          value={draft.health}
+          onChange={(patch) => setDraft((d) => ({ ...d, health: { ...d.health, ...patch } }))}
+          errors={errors}
+          idPrefix="disc-health"
+          disabled={busy}
+        />
+      </FormSection>
+
+      <Divider />
+      <FormSection title="Notes">
         <textarea
           id="disc-notes"
+          aria-label="Other notes"
           rows={1}
           value={draft.notes}
           disabled={busy}
           onChange={(e) => set({ notes: e.target.value })}
-          className={`${compactTextCls} flex-1`}
+          className={compactTextCls}
         />
-      </CompactField>
+        {err('notes') && (
+          <p role="alert" className="text-base font-semibold text-status-missing-strong">
+            {err('notes')}
+          </p>
+        )}
+      </FormSection>
 
       {serverError && (
         <p role="alert" className="text-base font-semibold text-status-missing-strong">

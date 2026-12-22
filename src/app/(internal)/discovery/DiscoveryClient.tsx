@@ -6,7 +6,7 @@
  * operator answers and the rules own what is valid.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ClipboardList, Plus } from 'lucide-react'
+import { Check, Plus } from 'lucide-react'
 import {
   ContextLabel,
   DiscoveryGlance,
@@ -40,11 +40,10 @@ export interface ReferralOption {
   detail: string
 }
 
+/** The form is open by default; the health panels replace it until they are saved or cancelled. */
 type View =
-  | { kind: 'none' }
-  | { kind: 'new-discovery' }
+  | { kind: 'discovery'; row: DiscoveryRow | null; key: number }
   | { kind: 'new-info' }
-  | { kind: 'correct-discovery'; row: DiscoveryRow }
   | { kind: 'correct-entry'; row: ObservationRow }
 
 function usDate(iso: string | null): string {
@@ -144,9 +143,10 @@ export function DiscoveryClient({
   const [ctx, setCtx] = useState<DiscoveryContext | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [view, setView] = useState<View>({ kind: 'none' })
+  const [view, setView] = useState<View>({ kind: 'discovery', row: null, key: 0 })
+  const [saved, setSaved] = useState(false)
 
-  const load = useCallback(async (id: string) => {
+  const load = useCallback(async (id: string, focusDiscoveryId?: string | null) => {
     setLoading(true)
     setError(null)
     try {
@@ -157,7 +157,11 @@ export function DiscoveryClient({
         setCtx(null)
         return
       }
-      setCtx(json.data as DiscoveryContext)
+      const data = json.data as DiscoveryContext
+      setCtx(data)
+      // The form opens by itself: the saved discovery if there is one, else a blank one.
+      const row = data.discoveries.find((d) => d.id === focusDiscoveryId) ?? data.discoveries[0] ?? null
+      setView((v) => ({ kind: 'discovery', row, key: (v.kind === 'discovery' ? v.key : 0) + 1 }))
     } catch {
       setError('Could not reach the server to load this referral.')
       setCtx(null)
@@ -173,18 +177,30 @@ export function DiscoveryClient({
   const reasonLabel = useMemo(() => new Map((ctx?.reasons ?? []).map((r) => [r.code, r.label])), [ctx])
 
   function pick(id: string) {
-    setView({ kind: 'none' })
     setCtx(null)
+    setSaved(false)
     setCaseId(id)
   }
 
-  async function saved() {
-    setView({ kind: 'none' })
-    if (caseId) await load(caseId)
+  /** Back to the discovery form (the saved one if there is one). */
+  function backToForm() {
+    if (!ctx) return
+    setView((v) => ({
+      kind: 'discovery',
+      row: ctx.discoveries[0] ?? null,
+      key: (v.kind === 'discovery' ? v.key : 0) + 1,
+    }))
+  }
+
+  async function afterSave(discoveryId?: string | null) {
+    if (!caseId) return
+    await load(caseId, discoveryId ?? ctx?.discoveries[0]?.id ?? null)
+    setSaved(true)
+    window.setTimeout(() => setSaved(false), 4000)
   }
 
   return (
-    <div className="space-y-4 font-workflow">
+    <div className="space-y-3 font-workflow">
       {loadError && <p className="text-base font-semibold text-status-missing-strong">{loadError}</p>}
 
       <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
@@ -214,57 +230,26 @@ export function DiscoveryClient({
         )}
       </div>
 
-      {loading && <p className="text-base text-ink-supporting">Loading…</p>}
+      {loading && !ctx && <p className="text-base text-ink-supporting">Loading…</p>}
       {error && <p className="text-base font-semibold text-status-missing-strong">{error}</p>}
 
       {ctx && (
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[3fr_2fr]">
-          <div className="space-y-3">
-            {view.kind === 'none' && (
-              <div className="flex flex-wrap gap-3">
-                {ctx.discoveries.length > 0 ? (
-                  <>
-                    <WorkflowButton
-                      size="sm"
-                      icon={ClipboardList}
-                      selected
-                      onClick={() => setView({ kind: 'correct-discovery', row: ctx.discoveries[0] })}
-                    >
-                      Open discovery
-                    </WorkflowButton>
-                    <WorkflowButton size="sm" onClick={() => setView({ kind: 'new-discovery' })}>
-                      New discovery
-                    </WorkflowButton>
-                  </>
-                ) : (
-                  <WorkflowButton size="sm" icon={ClipboardList} selected onClick={() => setView({ kind: 'new-discovery' })}>
-                    Record a discovery
-                  </WorkflowButton>
-                )}
-                <WorkflowButton size="sm" icon={Plus} onClick={() => setView({ kind: 'new-info' })}>
-                  Record new information
-                </WorkflowButton>
-              </div>
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]">
+          <div className="space-y-2">
+            {saved && (
+              <p role="status" className="flex items-center gap-1.5 text-base font-semibold text-brand-hover">
+                <Check className="size-4" aria-hidden /> Saved
+              </p>
             )}
-
-            {view.kind === 'new-discovery' && (
+            {view.kind === 'discovery' && (
               <DiscoveryPanel
+                key={`${view.row?.id ?? 'new'}-${view.key}`}
                 context={ctx}
-                mode="new"
+                mode={view.row ? 'correct' : 'new'}
+                existing={view.row ?? undefined}
+                linkedHealth={view.row ? linkedHealthFor(ctx, view.row.id) : null}
                 source="triage_call"
-                onSaved={() => void saved()}
-                onCancel={() => setView({ kind: 'none' })}
-              />
-            )}
-            {view.kind === 'correct-discovery' && (
-              <DiscoveryPanel
-                context={ctx}
-                mode="correct"
-                existing={view.row}
-                linkedHealth={linkedHealthFor(ctx, view.row.id)}
-                source="triage_call"
-                onSaved={() => void saved()}
-                onCancel={() => setView({ kind: 'none' })}
+                onSaved={(id) => void afterSave(id)}
               />
             )}
             {view.kind === 'new-info' && (
@@ -272,8 +257,8 @@ export function DiscoveryClient({
                 mode="new"
                 customerId={ctx.customer.id}
                 source="triage_call"
-                onSaved={() => void saved()}
-                onCancel={() => setView({ kind: 'none' })}
+                onSaved={() => void afterSave()}
+                onCancel={backToForm}
               />
             )}
             {view.kind === 'correct-entry' && (
@@ -282,35 +267,49 @@ export function DiscoveryClient({
                 customerId={ctx.customer.id}
                 source="triage_call"
                 entry={view.row}
-                onSaved={() => void saved()}
-                onCancel={() => setView({ kind: 'none' })}
+                onSaved={() => void afterSave()}
+                onCancel={backToForm}
               />
             )}
           </div>
 
-          <div className="space-y-6">
+          <div className="space-y-4">
             {ctx.case.referral_notes && (
-              <section className="space-y-2">
+              <section className="space-y-1.5">
                 <ContextLabel>What the referral says</ContextLabel>
-                <p className="whitespace-pre-line rounded-xl border border-surface-border bg-surface-card p-4 text-base text-ink-secondary">
+                <p className="whitespace-pre-line rounded-lg border border-surface-border bg-surface-card p-3 text-base text-ink-secondary">
                   {ctx.case.referral_notes}
                 </p>
               </section>
             )}
 
-            <section className="space-y-3">
-              <ContextLabel>Discoveries ({ctx.discoveries.length})</ContextLabel>
+            <section className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <ContextLabel>Discoveries ({ctx.discoveries.length})</ContextLabel>
+                {ctx.discoveries.length > 0 && (
+                  <WorkflowButton
+                    size="sm"
+                    icon={Plus}
+                    onClick={() => setView((v) => ({ kind: 'discovery', row: null, key: (v.kind === 'discovery' ? v.key : 0) + 1 }))}
+                  >
+                    Another
+                  </WorkflowButton>
+                )}
+              </div>
               {ctx.discoveries.map((d) => (
                 <article key={d.id} className="space-y-1 rounded-lg border border-surface-border bg-surface-card p-3">
                   <div className="flex items-start justify-between gap-3">
-                    <p className="text-lg font-semibold text-ink">
+                    <p className="text-base font-semibold text-ink">
                       {labelOf(KIND_OPTIONS, d.kind)} · {usDate(d.taken_at)}
                     </p>
-                    <WorkflowButton size="sm" onClick={() => setView({ kind: 'correct-discovery', row: d })}>
-                      Edit
+                    <WorkflowButton
+                      size="sm"
+                      onClick={() => setView((v) => ({ kind: 'discovery', row: d, key: (v.kind === 'discovery' ? v.key : 0) + 1 }))}
+                    >
+                      Open
                     </WorkflowButton>
                   </div>
-                  <p className="text-base text-ink-secondary">By {d.author_name}</p>
+                  <p className="text-base text-ink-supporting">By {d.author_name}</p>
                   {d.reasons.length > 0 && (
                     <p className="text-base font-semibold text-ink">
                       {d.reasons.map((r) => reasonLabel.get(r) ?? r).join(', ')}
@@ -319,7 +318,7 @@ export function DiscoveryClient({
                   {d.in_own_words && <p className="text-base text-ink-secondary">“{d.in_own_words}”</p>}
                   <p className="text-base text-ink-secondary">
                     {[
-                      d.has_employer_coverage ? `Employer coverage: ${labelOf(YES_NO_UNSURE_OPTIONS, d.has_employer_coverage as never)}` : null,
+                      d.has_employer_coverage ? `Employer: ${labelOf(YES_NO_UNSURE_OPTIONS, d.has_employer_coverage as never)}` : null,
                       d.has_individual_coverage ? `Own policy: ${labelOf(YES_NO_UNSURE_OPTIONS, d.has_individual_coverage as never)}` : null,
                       d.product_interest ? labelOf(PRODUCT_INTEREST_OPTIONS, d.product_interest as never) : null,
                       d.coverage_amount_requested != null ? `Asked about ${money(d.coverage_amount_requested)}` : null,
@@ -344,6 +343,9 @@ export function DiscoveryClient({
                         .filter(Boolean)
                         .join(' · ')}
                     </p>
+                  )}
+                  {d.children?.youngest_child_age != null && (
+                    <p className="text-base text-ink-secondary">Youngest child {d.children.youngest_child_age}</p>
                   )}
                   {d.review_1035 && (
                     <p className="text-base text-ink-secondary">
@@ -372,12 +374,17 @@ export function DiscoveryClient({
               ))}
             </section>
 
-            <section className="space-y-3">
-              <ContextLabel>Health entries ({ctx.observations.length})</ContextLabel>
+            <section className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <ContextLabel>Health entries ({ctx.observations.length})</ContextLabel>
+                <WorkflowButton size="sm" icon={Plus} onClick={() => setView({ kind: 'new-info' })}>
+                  Add
+                </WorkflowButton>
+              </div>
               {ctx.observations.map((o) => (
                 <article key={o.id} className="space-y-0.5 rounded-lg border border-surface-border bg-surface-card p-3">
                   <div className="flex items-start justify-between gap-3">
-                    <p className="text-lg font-semibold text-ink">True on {usDate(o.observed_on)}</p>
+                    <p className="text-base font-semibold text-ink">True on {usDate(o.observed_on)}</p>
                     <WorkflowButton size="sm" onClick={() => setView({ kind: 'correct-entry', row: o })}>
                       Correct
                     </WorkflowButton>

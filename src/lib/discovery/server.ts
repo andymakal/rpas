@@ -61,6 +61,7 @@ export async function resolveAuthorName(db: Db, userId: string, email: string | 
 export interface ReasonType {
   code: string
   label: string
+  display_group: string
 }
 
 export interface ObservationRow {
@@ -99,6 +100,7 @@ export interface DiscoveryRow {
   term_years_requested: number | null
   edited_at: string | null
   reasons: string[]
+  children: { youngest_child_age: number | null } | null
   mortgage: {
     mortgage_balance: number | null
     years_remaining: number | null
@@ -171,7 +173,11 @@ export async function loadContext(db: Db, caseId: string, today: string): Promis
       .select('id, first_name, last_name, date_of_birth, tobacco_use, height_ft, height_in, weight_lbs')
       .eq('id', customerId)
       .maybeSingle(),
-    db.from('discovery_reason_types').select('code, label').eq('is_active', true).order('sort_order'),
+    db
+      .from('discovery_reason_types')
+      .select('code, label, display_group')
+      .eq('is_active', true)
+      .order('sort_order'),
     db
       .from('case_discovery')
       .select(
@@ -212,7 +218,18 @@ export async function loadContext(db: Db, caseId: string, today: string): Promis
   // reasons table), not off the discovery itself, so they are read separately.
   const discoveryIds = (discRes.data ?? []).map((d) => (d as { id: string }).id)
   const mortgageById = new Map<string, DiscoveryRow['mortgage']>()
+  const childrenById = new Map<string, DiscoveryRow['children']>()
   if (discoveryIds.length > 0) {
+    const { data: kids, error: kErr } = await db
+      .from('case_discovery_children')
+      .select('discovery_id, youngest_child_age')
+      .in('discovery_id', discoveryIds)
+    if (kErr) fail('read children details', kErr)
+    for (const k of kids ?? []) {
+      childrenById.set((k as { discovery_id: string }).discovery_id, {
+        youngest_child_age: (k as { youngest_child_age: number | null }).youngest_child_age,
+      })
+    }
     const { data: mortgages, error: mErr } = await db
       .from('case_discovery_mortgage')
       .select('discovery_id, mortgage_balance, years_remaining, closing_date, lender_required')
@@ -237,6 +254,7 @@ export async function loadContext(db: Db, caseId: string, today: string): Promis
       ...(rest as unknown as Omit<DiscoveryRow, 'reasons' | 'mortgage' | 'review_1035'>),
       reasons: (case_discovery_reasons ?? []).map((r) => r.reason_code),
       mortgage: mortgageById.get(row.id) ?? null,
+      children: childrenById.get(row.id) ?? null,
       review_1035: one<DiscoveryRow['review_1035']>(case_discovery_1035),
     }
   })
@@ -465,6 +483,13 @@ export async function createDiscovery(db: Db, input: DiscoveryCreate, author: Au
     )
     if (error) fail('save mortgage details', error)
   }
+  if (input.children) {
+    const { error } = await db.from('case_discovery_children').upsert(
+      { discovery_id: discoveryId, ...input.children },
+      { onConflict: 'discovery_id', ignoreDuplicates: true },
+    )
+    if (error) fail('save children details', error)
+  }
   if (input.review_1035) {
     const { error } = await db.from('case_discovery_1035').upsert(
       { discovery_id: discoveryId, ...input.review_1035, ...(snapshot ?? { cash_value_seen: null, cash_value_as_of: null }) },
@@ -511,10 +536,14 @@ export async function correctDiscovery(
     ? await snapshotPolicy(db, payload.review_1035.policy_id, existing.covered_customer_id as string)
     : null
 
-  // Mortgage details must go before their reason can be removed.
+  // Details must go before their reason can be removed.
   if (!payload.mortgage) {
     const { error: e } = await db.from('case_discovery_mortgage').delete().eq('discovery_id', discoveryId)
     if (e) fail('clear mortgage details', e)
+  }
+  if (!payload.children) {
+    const { error: e } = await db.from('case_discovery_children').delete().eq('discovery_id', discoveryId)
+    if (e) fail('clear children details', e)
   }
 
   const { data: have, error: hErr } = await db
@@ -541,6 +570,12 @@ export async function correctDiscovery(
       .from('case_discovery_mortgage')
       .upsert({ discovery_id: discoveryId, ...payload.mortgage }, { onConflict: 'discovery_id' })
     if (e) fail('save mortgage details', e)
+  }
+  if (payload.children) {
+    const { error: e } = await db
+      .from('case_discovery_children')
+      .upsert({ discovery_id: discoveryId, ...payload.children }, { onConflict: 'discovery_id' })
+    if (e) fail('save children details', e)
   }
   if (payload.review_1035) {
     const { error: e } = await db.from('case_discovery_1035').upsert(

@@ -11,6 +11,7 @@ import {
   DISCOVERY_KINDS,
   DISCOVERY_SOURCES,
   HEALTH_RATINGS,
+  CHILDREN_REASON,
   HEALTH_SINCE_ISSUE,
   MORTGAGE_REASON,
   OBSERVATION_SOURCES,
@@ -47,6 +48,11 @@ export interface MortgageFacts {
   lender_required: boolean | null
 }
 
+export interface ChildrenFacts {
+  /** Whole years, 0 through 17. */
+  youngest_child_age: number | null
+}
+
 export interface Review1035Facts {
   policy_id: string | null
   why_reviewing: string | null
@@ -72,6 +78,7 @@ export interface DiscoveryPayload {
   notes: string | null
   health: HealthFacts | null
   mortgage: MortgageFacts | null
+  children: ChildrenFacts | null
   review_1035: Review1035Facts | null
 }
 
@@ -154,6 +161,7 @@ export interface DiscoveryDraft {
     closing_date: string
     lender_required: boolean | null
   }
+  children: { youngest_child_age: string }
   review_1035: {
     policy_id: string | null
     why_reviewing: string
@@ -193,6 +201,7 @@ export function blankDraft(kind: DiscoveryKind, today: string): DiscoveryDraft {
     notes: '',
     health: blankHealthDraft(today),
     mortgage: { mortgage_balance: '', years_remaining: '', closing_date: '', lender_required: null },
+    children: { youngest_child_age: '' },
     review_1035: {
       policy_id: null,
       why_reviewing: '',
@@ -302,6 +311,12 @@ export function parseDraft(
     }
   }
 
+  let children: ChildrenFacts | null = null
+  if (d.reasons.includes(CHILDREN_REASON)) {
+    const age = num('youngest_child_age', 'Youngest child\'s age', d.children.youngest_child_age)
+    if (age != null) children = { youngest_child_age: age }
+  }
+
   let review: Review1035Facts | null = null
   if (d.kind === 'policy_review_1035') {
     const r = d.review_1035
@@ -332,6 +347,7 @@ export function parseDraft(
     notes: clean(d.notes),
     health: health.ok ? health.value : null,
     mortgage,
+    children,
     review_1035: review,
   }
   const problems = validatePayload(payload, today)
@@ -403,7 +419,7 @@ function shapeErrors(p: DiscoveryPayload): FieldError[] {
     if (p[k] === undefined || !isNumOrNull(p[k])) return bad(k)
   }
   if (p.working_with_other_advisor === undefined || !isBoolOrNull(p.working_with_other_advisor)) return bad('working_with_other_advisor')
-  for (const k of ['health', 'mortgage', 'review_1035'] as const) {
+  for (const k of ['health', 'mortgage', 'children', 'review_1035'] as const) {
     const v = p[k]
     if (v !== null && (typeof v !== 'object' || Array.isArray(v))) return bad(k)
   }
@@ -415,6 +431,7 @@ function shapeErrors(p: DiscoveryPayload): FieldError[] {
     const m = p.mortgage
     if (!isNumOrNull(m.mortgage_balance) || !isNumOrNull(m.years_remaining) || !isStrOrNull(m.closing_date) || !isBoolOrNull(m.lender_required)) return bad('mortgage')
   }
+  if (p.children && !isNumOrNull(p.children.youngest_child_age)) return bad('children')
   if (p.review_1035) {
     const r = p.review_1035
     if (!isStrOrNull(r.policy_id) || !isStrOrNull(r.why_reviewing) || !isStrOrNull(r.has_policy_loans) || !isStrOrNull(r.health_since_issue) || !isStrOrNull(r.tobacco_changed_since_issue)) return bad('review_1035')
@@ -469,6 +486,15 @@ export function validatePayload(p: DiscoveryPayload, today: string): FieldError[
     }
     if (m.closing_date != null && !isIsoDate(m.closing_date)) {
       e.push({ field: 'closing_date', message: 'Enter the closing date as a date.' })
+    }
+  }
+  if (p.children) {
+    if (!p.reasons.includes(CHILDREN_REASON)) {
+      e.push({ field: 'children', message: 'The child\'s age needs the underage children reason.' })
+    }
+    const a = p.children.youngest_child_age
+    if (a != null && !(Number.isInteger(a) && a >= 0 && a <= 17)) {
+      e.push({ field: 'youngest_child_age', message: 'Age must be a whole number from 0 to 17.' })
     }
   }
   if (p.review_1035) {

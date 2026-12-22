@@ -168,3 +168,21 @@ test('excellent is an accepted health answer and reads as Excellent', () => {
   if (r.ok) assert.equal(r.payload.health?.health_rating, 'excellent')
   assert.equal(healthText('excellent'), 'Excellent')
 })
+
+test('the youngest child\'s age is only built when that reason is picked, and stays 0 to 17', () => {
+  const d = draft({ reasons: ['underage_children'] })
+  d.children.youngest_child_age = '7'
+  const r = parseDraft(d, TODAY)
+  assert.equal(r.ok, true)
+  if (r.ok) assert.equal(r.payload.children?.youngest_child_age, 7)
+
+  const other = draft({ reasons: ['income_replacement'] })
+  other.children.youngest_child_age = '7'
+  const r2 = parseDraft(other, TODAY)
+  assert.equal(r2.ok, true)
+  if (r2.ok) assert.equal(r2.payload.children, null)
+
+  const old = draft({ reasons: ['underage_children'] })
+  old.children.youngest_child_age = '25'
+  assert.equal(parseDraft(old, TODAY).ok, false)
+})

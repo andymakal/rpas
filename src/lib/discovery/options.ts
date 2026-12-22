@@ -81,6 +81,19 @@ export type ObservationSource = (typeof OBSERVATION_SOURCES)[number]
 /** The reason code that carries the mortgage detail questions. */
 export const MORTGAGE_REASON = 'mortgage_protection'
 
+/** The reason code that carries the youngest-child question. */
+export const CHILDREN_REASON = 'underage_children'
+
+/** How reasons are grouped on screen, left to right. The group of each reason is
+ * data (discovery_reason_types.display_group); these are only the headings. */
+export const REASON_GROUPS = ['family', 'value', 'business'] as const
+export type ReasonGroup = (typeof REASON_GROUPS)[number]
+export const REASON_GROUP_LABELS: Record<ReasonGroup, string> = {
+  family: 'Family',
+  value: 'Legacy and value',
+  business: 'Business and other',
+}
+
 export function labelOf<T extends string>(
   options: readonly Option<T>[],
   value: T | null | undefined,
