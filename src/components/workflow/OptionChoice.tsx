@@ -24,6 +24,7 @@ export function OptionChoice<T extends string>({
   value,
   onChange,
   disabled = false,
+  inline = false,
   className,
 }: {
   question?: string
@@ -32,6 +33,9 @@ export function OptionChoice<T extends string>({
   /** The chosen value, or null when the selected one was clicked again. */
   onChange: (next: T | null) => void
   disabled?: boolean
+  /** Put the options right beside the question (no aligned column), for a question
+   * that shares a row with other fields. */
+  inline?: boolean
   className?: string
 }) {
   const name = useId()
@@ -41,7 +45,9 @@ export function OptionChoice<T extends string>({
       aria-label={question}
       className={cn('flex flex-wrap items-center gap-x-3 gap-y-1', className)}
     >
-      {question && <span className="text-base font-semibold text-ink-heading sm:w-40">{question}</span>}
+      {question && (
+        <span className={cn('text-base font-semibold text-ink-heading', inline ? 'mr-1' : 'sm:w-40')}>{question}</span>
+      )}
       {options.map((o) => (
         <label
           key={o.value}

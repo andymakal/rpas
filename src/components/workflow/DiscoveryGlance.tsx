@@ -1,8 +1,8 @@
 /**
- * DiscoveryGlance: the "at a glance" strip: smoker or non-smoker, has that
- * changed, and overall health, each with when it was last reported. This is what
- * the next person reads first, so the values are large and dark; "Not asked yet"
- * is shown plainly so a gap is never mistaken for a "no".
+ * DiscoveryGlance: smoker or non-smoker, has that changed, overall health and
+ * build, as four small cards in one row, each with when it was last reported.
+ * It sits beside the customer's name, so it must stay short. An answered value is
+ * teal; "Not asked yet" is amber, so a gap is never mistaken for a "no".
  *
  * Display only. The host works out the values (src/lib/discovery/rules.ts) and
  * says where they came from (a recorded entry or an older customer record).
@@ -20,13 +20,13 @@ export interface GlanceItem {
 
 export function DiscoveryGlance({ items }: { items: GlanceItem[] }) {
   return (
-    <dl className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+    <dl className="flex flex-wrap gap-2" aria-label="At a glance">
       {items.map((item) => (
         <div
           key={item.label}
-          className="rounded-lg border border-surface-border bg-surface-card px-3 py-2"
+          className="min-w-32 rounded-lg border border-surface-border bg-surface-card px-3 py-1"
         >
-          <dt className="text-sm font-semibold uppercase tracking-wide text-ink-supporting">{item.label}</dt>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-ink-supporting">{item.label}</dt>
           <dd
             className={cn(
               'text-base font-semibold leading-snug',
@@ -34,8 +34,8 @@ export function DiscoveryGlance({ items }: { items: GlanceItem[] }) {
             )}
           >
             {item.value}
+            {item.detail && <span className="ml-1.5 text-sm font-normal text-ink-supporting">{item.detail}</span>}
           </dd>
-          {item.detail && <p className="text-sm text-ink-supporting">{item.detail}</p>}
         </div>
       ))}
     </dl>

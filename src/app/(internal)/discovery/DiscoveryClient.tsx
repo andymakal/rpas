@@ -74,12 +74,12 @@ function glanceItems(ctx: DiscoveryContext): GlanceItem[] {
       {
         label: 'Smoker?',
         value: tobaccoText((l.tobacco_status as TobaccoStatus | null) ?? null, null),
-        detail: l.tobacco_status ? 'From an older record' : null,
+        detail: l.tobacco_status ? 'older record' : null,
         missing: !l.tobacco_status,
       },
       { label: 'Changed?', value: 'No earlier answer', missing: true },
       { label: 'Health', value: 'Not asked yet', missing: true },
-      { label: 'Build', value: build || 'Not asked yet', detail: build ? 'From an older record' : null, missing: !build },
+      { label: 'Build', value: build || 'Not asked yet', detail: build ? 'older record' : null, missing: !build },
     ]
   }
 
@@ -90,7 +90,7 @@ function glanceItems(ctx: DiscoveryContext): GlanceItem[] {
     {
       label: 'Smoker?',
       value: tobaccoText(cur?.tobacco_status ?? null, cur?.tobacco_last_used ?? null),
-      detail: cur?.tobacco_reported_on ? `Reported ${usDate(cur.tobacco_reported_on)}` : null,
+      detail: cur?.tobacco_reported_on ? `${usDate(cur.tobacco_reported_on)}` : null,
       missing: !cur?.tobacco_status,
     },
     {
@@ -101,13 +101,13 @@ function glanceItems(ctx: DiscoveryContext): GlanceItem[] {
     {
       label: 'Health',
       value: healthText(cur?.health_rating ?? null),
-      detail: cur?.health_rating_reported_on ? `Reported ${usDate(cur.health_rating_reported_on)}` : null,
+      detail: cur?.health_rating_reported_on ? `${usDate(cur.health_rating_reported_on)}` : null,
       missing: !cur?.health_rating,
     },
     {
       label: 'Build',
       value: build || 'Not asked yet',
-      detail: cur?.weight_reported_on ? `Reported ${usDate(cur.weight_reported_on)}` : null,
+      detail: cur?.weight_reported_on ? `${usDate(cur.weight_reported_on)}` : null,
       missing: !build,
     },
   ]
@@ -187,16 +187,31 @@ export function DiscoveryClient({
     <div className="space-y-4 font-workflow">
       {loadError && <p className="text-base font-semibold text-status-missing-strong">{loadError}</p>}
 
-      <div className="max-w-xl">
-        <SearchSelect
-          id="discovery-referral"
-          label="Referral"
-          options={referrals}
-          value={caseId}
-          onSelect={pick}
-          placeholder="Search by customer name"
-          emptyText="No open referral matches."
-        />
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
+        <div className="w-64 shrink-0">
+          <SearchSelect
+            id="discovery-referral"
+            label="Referral"
+            options={referrals}
+            value={caseId}
+            onSelect={pick}
+            placeholder="Search by customer name"
+            emptyText="No open referral matches."
+          />
+        </div>
+        {ctx && (
+          <>
+            <div className="shrink-0 pb-0.5">
+              <h2 className="text-xl font-semibold leading-tight text-ink">
+                {ctx.customer.first_name} {ctx.customer.last_name}
+              </h2>
+              <p className="text-base text-ink-secondary">
+                {ctx.customer.age != null ? `Age ${ctx.customer.age}` : 'Age unknown'}
+              </p>
+            </div>
+            <DiscoveryGlance items={glanceItems(ctx)} />
+          </>
+        )}
       </div>
 
       {loading && <p className="text-base text-ink-supporting">Loading…</p>}
@@ -204,21 +219,7 @@ export function DiscoveryClient({
 
       {ctx && (
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-[3fr_2fr]">
-          <div className="space-y-6">
-            <header className="space-y-1">
-              <h2 className="text-2xl font-semibold text-ink">
-                {ctx.customer.first_name} {ctx.customer.last_name}
-              </h2>
-              <p className="text-lg text-ink-secondary">
-                {ctx.customer.age != null ? `Age ${ctx.customer.age}` : 'Age unknown'}
-              </p>
-            </header>
-
-            <section className="space-y-2">
-              <ContextLabel>At a glance</ContextLabel>
-              <DiscoveryGlance items={glanceItems(ctx)} />
-            </section>
-
+          <div className="space-y-3">
             {view.kind === 'none' && (
               <div className="flex flex-wrap gap-3">
                 {ctx.discoveries.length > 0 ? (
