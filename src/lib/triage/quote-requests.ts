@@ -16,7 +16,7 @@ export interface QuoteRequestCounts {
   overdue: number
   /** Requests handed to a teammate. */
   others: number
-  /** The case to open first: this producer's most overdue request, or null. */
+  /** The case the card opens: this producer's most overdue request, else a teammate's, else null. */
   firstCaseId: string | null
 }
 
@@ -29,13 +29,16 @@ export async function countQuoteRequests(supabase: SupabaseClient, producerId: s
   if (error) throw new Error(`Quote request count read failed: ${error.message}`)
   const rows = (data ?? []) as { id: string; producer_id: string | null; follow_up_date: string | null; created_at: string }[]
   const today = agencyToday()
-  const mine = rows
-    .filter((r) => r.producer_id === producerId)
-    .sort((a, b) => (a.follow_up_date ?? '9999').localeCompare(b.follow_up_date ?? '9999') || a.created_at.localeCompare(b.created_at))
+  const mostOverdueFirst = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
+    (a.follow_up_date ?? '9999').localeCompare(b.follow_up_date ?? '9999') || a.created_at.localeCompare(b.created_at)
+  const mine = rows.filter((r) => r.producer_id === producerId).sort(mostOverdueFirst)
+  // The card opens this producer's most overdue request; with none of their own, the most
+  // overdue one a teammate holds, so the link always lands on a request, never the full list.
+  const first = mine[0] ?? [...rows].sort(mostOverdueFirst)[0] ?? null
   return {
     mine: mine.length,
     overdue: mine.filter((r) => r.follow_up_date != null && r.follow_up_date <= today).length,
     others: rows.length - mine.length,
-    firstCaseId: mine[0]?.id ?? null,
+    firstCaseId: first?.id ?? null,
   }
 }
