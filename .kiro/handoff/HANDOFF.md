@@ -16,8 +16,11 @@ Added 2026-12-22 (Kiro, with Bob). Re-verify live state before relying on it. Su
 - Quote request: new stage quote_requested ("Producer preparing quote"), cases.producer_id + follow_up_date = reach-out-by. Producer's quote later moves it to quoted (existing referral page).
   Added to Referrals list page and PRODUCER_STATUSES on the referral edit page (Andy's dark screens, two one-line edits; tell Andy).
 - My Work: work function 'triage' (migration 20261222160000_triage_workbench.sql, dev only so far), Priorities card "Referrals to triage", Assistant step (ZEN rule r4c, band calls rank 9).
+## Production (done 2026-12-22)
+- PROMOTED: eight migrations applied to production with the local CLI (verified read-only), then PR #53 merged to main (7569d39); Vercel production deployment Ready. Discovery, Triage (/triage-queue), quote requests are live. Old /triage unchanged.
+- Production My Work now shows Triage to Gabe/Dulce (primary) and Angie/Nikki/Eunice/Bob (support); Quote requests to Ashley/Tyler/Lucas/Andy/Bob. Tell Andy about the edits to his dark referral screens and the merge routes.
+
 ## Open
-- Production: apply 20261222160000 (and the six discovery migrations) via the local-CLI path before merging code to main. Nothing of Triage is in production.
 - Producer receiving side is minimal: the case shows in Referrals with the new stage and producer. No My Work card for producers yet ("Quote requests to prepare").
 - Triage call guide (talking points / script) not written; Bob supplies wording. Required-note rules: none (Bob dropped them).
 - Dev test data left: customer "Zztest Triage" (case 67f6fd17-80ad-47e2-bd9b-31429d8a610d, not_interested; a confirmed calendar block with Tyler on 2027-01-05), household "Zztest Ortiz" on Joan Marie Ortiz.
