@@ -22,6 +22,7 @@ import { buildHouseholdName } from '@/lib/household'
 import { addRecentItem } from '@/lib/recent-items'
 import { TEMPLATES, SCRIPTS, APPT_TYPES, TOPIC_MAP, interpolate, buildMailto, fmtEmailDate, fmtTime12 } from '@/lib/templates'
 import { ScriptCard } from '@/components/ScriptCard'
+import { DiscoverySummary } from '@/components/DiscoverySummary'
 import { LEAD_SOURCE_OPTIONS } from '@/lib/constants/referral-options'
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -2484,6 +2485,8 @@ export function ReferralEditClient({
             </div>
           </div>
 
+          {/* What the customer said they want, taken in Triage (shows nothing if no discovery) */}
+          <DiscoverySummary caseId={referral.id} />
           {/* 3 — Quote Info */}
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
             <div className="flex items-center justify-between">

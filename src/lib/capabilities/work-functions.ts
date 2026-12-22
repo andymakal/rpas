@@ -41,6 +41,7 @@ export type WorkFunctionKey =
   | 'quote_follow_up'
   | 'schedule_appointment'
   | 'triage'
+  | 'quote_request'
   | 'outreach'
   | 'research'
   | 'operations_prep'

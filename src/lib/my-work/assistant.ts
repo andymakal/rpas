@@ -68,6 +68,7 @@ export function verdictCombo(callHoursOpen: boolean, researchLarge: boolean): Ve
 export const ASSISTANT_STEP_KEYS: readonly string[] = [
   'verify_servicing_agent',
   'triage',
+  'quote_request',
   'research',
   'research:retry',
   'outreach:intro',
@@ -97,6 +98,7 @@ const STEP_WORK_FUNCTION: Record<string, WorkFunctionKey> = {
   determination: 'determination',
   schedule_appointment: 'schedule_appointment',
   triage: 'triage',
+  quote_request: 'quote_request',
 }
 
 /** Live phone work: the only steps held back by call hours. */

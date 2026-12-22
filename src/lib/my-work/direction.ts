@@ -770,6 +770,22 @@ export function buildWorkingPlan(actionable: ActivityGroup[]): PlanStep[] {
         })
         break
       }
+      case 'quote_request': {
+        // Quotes a producer was asked to prepare. Also a card in Priorities &
+        // Commitments; a plan step too so the Assistant says when one is waiting.
+        if (actionableCountOf(a) <= 0) break
+        steps.push({
+          key: 'quote_request',
+          title: 'Prepare requested quotes',
+          reason:
+            'These customers asked for a quote. The discovery is on the referral. Reach out by the date shown, prepare the quote, and move the case to Quote provided.',
+          count: actionableCountOf(a),
+          actionLabel: 'Open the first request',
+          route: primaryRouteFor(a) ?? '/referrals',
+          emphasis,
+        })
+        break
+      }
       case 'triage': {
         // Referrals that arrived and wait to be routed. Also a card in Priorities
         // & Commitments; it is a plan step too so the Assistant says when there

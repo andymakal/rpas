@@ -33,6 +33,7 @@ import { isEverlakeCarrier } from '@/lib/policies/everlake-carrier'
 import { loadHandsOffCustomerIds } from '@/lib/customers/other-specialist'
 import { countQuotes } from '@/lib/quote-follow-up/worklist'
 import { countTriage } from '@/lib/triage/worklist'
+import { countQuoteRequests } from '@/lib/triage/quote-requests'
 import { countAppointmentRequests } from '@/lib/appointments/requests'
 import { buildContactReview, summarizeContactReview } from '@/lib/projects/contact-review'
 import { deriveOnboardingPopulation } from '@/lib/stewardship/derived-onboarding'
@@ -2103,6 +2104,41 @@ export async function getMyWork(options: MyWorkOptions): Promise<MyWorkState> {
         availableToMe: available,
         claimedByOthers: 0,
         notEligible: canPickUp ? 0 : due,
+        dueToMe: 0,
+      })
+    }
+  }
+
+  // 4f. QUOTE REQUESTS. Customers who asked for a quote in Triage and were handed
+  // to a producer (cases at the `quote_requested` stage). Each request belongs to
+  // the producer it was handed to, so ownedByMe is the producer's own requests
+  // and a teammate's are claimedByOthers. The source is STANDING so the card
+  // stays reachable at zero. The route opens the producer's most overdue request
+  // on its referral page, where the quote is prepared.
+  {
+    const a = acc.get('quote_request')
+    if (a) {
+      const counts = await countQuoteRequests(supabase, myProducerId)
+      const agencyWide = new Set<string>()
+      const eligible = isEligibleFor(profile, 'quote_request')
+      const owned = eligible ? counts.mine : 0
+      a.total += counts.mine + counts.others
+      a.owned += owned
+      a.claimedByOthers += counts.others
+      if (eligible) {
+        a.eligible += owned
+        if (itemFocusElevated('quote_request', agencyWide)) a.focusEligible += owned
+      }
+      a.sources.push({
+        kind: 'stewardship',
+        label: 'Quote requests to prepare',
+        count: counts.mine + counts.others,
+        route: counts.firstCaseId ? `/referrals/${counts.firstCaseId}` : '/referrals',
+        projectId: null,
+        ownedByMe: owned,
+        availableToMe: 0,
+        claimedByOthers: counts.others,
+        notEligible: 0,
         dueToMe: 0,
       })
     }

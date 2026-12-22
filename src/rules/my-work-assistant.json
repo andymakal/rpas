@@ -65,6 +65,12 @@
             "o1": "\"calls\"", "o2": "9", "o3": "\"calls_open\""
           },
           {
+            "_id": "r4d",
+            "_description": "Quote requests: a customer asked for a quote in Triage and a producer was handed the request. The customer is waiting on the producer, so it ranks with late-stage work that keeps customers moving.",
+            "i1": "\"quote_request\"", "i2": "", "i3": "", "i4": "", "i5": "",
+            "o1": "\"late_stage\"", "o2": "12", "o3": "\"late_stage\""
+          },
+          {
             "_id": "r5",
             "_description": "Receive signed forms: a signed form in hand goes to the carrier, which starts the carrier clock.",
             "i1": "\"outreach:servicing-access\"", "i2": "", "i3": "", "i4": "", "i5": "",

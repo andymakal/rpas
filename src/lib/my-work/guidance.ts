@@ -70,6 +70,12 @@ export const ACTIVITY_GUIDANCE: Record<WorkFunctionKey, ActivityGuidance> = {
     workMode: 'calls',
     note: WORK_MODE_NOTE.calls,
   },
+  quote_request: {
+    whatItIs:
+      'Customers who asked for a quote and were handed to you from triage, with what they want already recorded in the discovery. Reach out by the date shown, prepare the quote, and move the case to Quote provided. Quote follow-up takes over from there.',
+    workMode: 'calls',
+    note: WORK_MODE_NOTE.calls,
+  },
   triage: {
     whatItIs:
       'Calling the referrals that just arrived and are waiting to be routed. Find out what the customer wants and gather what a producer needs. If you reach them, set an appointment, hand a producer a quote request, note a call-back date, or close it out; if you do not, log the attempt with a voicemail, text and email.',

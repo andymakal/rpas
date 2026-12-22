@@ -331,6 +331,7 @@ export function MyWorkClient({
               quotes={state.activities.find((a) => a.workFunction === 'quote_follow_up') ?? null}
               scheduling={state.activities.find((a) => a.workFunction === 'schedule_appointment') ?? null}
               triage={state.activities.find((a) => a.workFunction === 'triage') ?? null}
+              quoteRequests={state.activities.find((a) => a.workFunction === 'quote_request') ?? null}
             />
             </div>
             <div className="lg:col-span-5">
@@ -498,6 +499,7 @@ function PrioritiesColumn({
   quotes,
   scheduling,
   triage,
+  quoteRequests,
 }: {
   state: MyWorkState
   /** The Quote Follow-Up activity from the UNFILTERED state: a standing
@@ -507,6 +509,8 @@ function PrioritiesColumn({
   scheduling: ActivityGroup | null
   /** The Triage activity, also from the UNFILTERED state. */
   triage: ActivityGroup | null
+  /** The Quote requests activity (producers who prepare quotes), UNFILTERED. */
+  quoteRequests: ActivityGroup | null
 }) {
   // The quotes this person can work: their own and the unassigned ones, plus
   // teammates' quotes for support staff (routed to help with anyone's).
@@ -561,6 +565,8 @@ function PrioritiesColumn({
 
       {/* New referrals waiting to be routed: the first work of the day. */}
       {triage && <TriageCard activity={triage} due={triageDue} waiting={triageWaiting} />}
+      {/* Quotes a producer was asked to prepare: shown only to the producers routed to them. */}
+      {quoteRequests && quoteRequests.routedAs && quoteRequests.totalCount > 0 && <QuoteRequestsCard activity={quoteRequests} />}
       {/* Focus-elevated work, when management has directed attention at work the
           employee can actually do. */}
       {focusActivities.map((a) => (
@@ -638,6 +644,22 @@ function ScheduleAppointmentsCard({
     />
   )
 }
+/** Quotes handed to this producer from Triage. Amber when any are theirs. */
+function QuoteRequestsCard({ activity }: { activity: ActivityGroup }) {
+  const mine = activity.ownedCount
+  const steer = `${mine} yours · ${activity.claimedByOthersCount} with teammates`
+  return (
+    <PriorityCard
+      tone={mine > 0 ? 'attention' : 'focus'}
+      icon={Phone}
+      label="Quote requests to prepare"
+      count={mine}
+      steer={steer}
+      route={primaryRoute(activity) ?? '/referrals'}
+    />
+  )
+}
+
 /** Referrals waiting to be routed, in Priorities & Commitments. Amber when
  * someone is due now; teal when everyone is waiting for a call-back date (still
  * one click away, to call early). */
