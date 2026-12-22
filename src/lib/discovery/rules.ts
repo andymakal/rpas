@@ -609,9 +609,11 @@ export function ageOn(dobIso: string, onIso: string): number | null {
   return age >= 0 ? age : null
 }
 
-/** Which question set a referral most likely needs, from how it came in. */
+/** Which question set a referral most likely needs, from how it came in. Only a referral about an
+ * existing LIFE policy gets the policy-review questions. 'policy_review' is NOT one: it is the agency's
+ * review of a home or auto policy, during which the customer asked about life insurance. */
 export function suggestKind(leadSource: string | null): DiscoveryKind {
-  return leadSource === 'policy_review' || leadSource === '1035_exchange' || leadSource === 'life_review'
+  return leadSource === '1035_exchange' || leadSource === 'life_review'
     ? 'policy_review_1035'
     : 'general_life'
 }

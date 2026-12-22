@@ -8,6 +8,7 @@ import {
   healthText,
   parseDraft,
   splitHeight,
+  suggestKind,
   tobaccoChange,
   validatePayload,
   type DiscoveryDraft,
@@ -185,4 +186,11 @@ test('the youngest child\'s age is only built when that reason is picked, and st
   const old = draft({ reasons: ['underage_children'] })
   old.children.youngest_child_age = '25'
   assert.equal(parseDraft(old, TODAY).ok, false)
+})
+
+test('a home or auto policy review referral is a general life discovery, not a life policy review', () => {
+  assert.equal(suggestKind('policy_review'), 'general_life')
+  assert.equal(suggestKind('agency_referral'), 'general_life')
+  assert.equal(suggestKind('life_review'), 'policy_review_1035')
+  assert.equal(suggestKind('1035_exchange'), 'policy_review_1035')
 })
