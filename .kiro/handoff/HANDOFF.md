@@ -5,6 +5,111 @@ NOT permanent steering. Each section is a separate effort; delete a section when
 that effort is complete.
 
 ---
+# HANDOFF (newest) - Discovery panel (built, on preview) + Triage workbench (NEXT)
+Added 2026-12-22 (Kiro, with Bob). Re-verify live state before relying on any of it.
+Read DISCOVERY_DESIGN.md too (v2; it predates a few changes listed below).
+
+## Where things stand
+- Discovery (light discovery for a referral) is BUILT and on the development preview
+  (https://bobdev.therightpathagency.com/discovery). Bob has tried it and is happy
+  with the direction. It is a host page for the panel; Triage will embed the same panel.
+- The Triage workbench is NOT built. Audit and plan are below.
+- Nothing from Discovery is on `main` or in production EXCEPT the security fix below.
+
+## Production vs development (verify with `supabase migration list` / read-only SQL)
+- IN PRODUCTION (applied 2026-12-21): 20261221200318_restrict_customers_select_columns.sql.
+  It revoked table-wide SELECT on `customers` from `anon` and `authenticated` and granted
+  back only id, agency_id, is_test, first_name, last_name, phone. Reason: agency logins could
+  read health columns and `customers.fact_finder` (66 of 68 hold an SSN) through the database
+  API. Our screens never did (the portal reads with the service role).
+- ON DEVELOPMENT ONLY, NOT YET IN PRODUCTION (apply in this order, with Bob's go):
+  20261221203352_discovery_schema, 20261221204416_discovery_merge_customer,
+  20261221204610_discovery_merge_flag_reset, 20261221212146_discovery_reason_labels,
+  20261221214247_discovery_health_excellent, 20261222132049_discovery_reason_groups_and_children.
+  Production path that works: see memory "prod-migrations-actual-path" (link prod, dry run,
+  `supabase db push --remote --yes`, verify, relink to dev `buoztddompdsuccfcixk`). The GitHub
+  production workflow does NOT work. The code is on `development` only (not merged to `main`).
+- Apply the discovery migrations BEFORE merging the code to main. The two merge routes (below)
+  call new database functions, so merging code first would break merges.
+
+## What exists (file map)
+- Data (all server-only: RLS on, no policies, grants revoked from browser roles): tables
+  discovery_reason_types (has display_group), case_discovery, case_discovery_reasons,
+  person_health_observations, case_discovery_1035, case_discovery_mortgage,
+  case_discovery_children; view person_current_health; functions discovery_merge_customer and
+  discovery_merge_case (they raise a transaction-local flag so the person/case lock trigger allows a merge).
+- Rules (pure, tested): src/lib/discovery/options.ts, rules.ts, rules.test.ts (`npm run test:dd`, 328 pass).
+  Browser and server run the same validatePayload. Server data access: server.ts. Routes: src/app/api/discovery/**
+  (GET context, POST create, PATCH [id], POST observations, PATCH observations/[id]); all use
+  requireInternalAdmin (route-helpers.ts); the author comes from the verified session.
+- UI Legos in src/components/workflow (exported from the barrel): DiscoveryPanel, HealthObservationPanel,
+  HealthFactsFields (+ CompactField), OptionChoice (radios), ReasonChecklist (themed columns),
+  FormSection, DiscoveryGlance. Host: src/app/(internal)/discovery/{layout,page,DiscoveryClient}.tsx;
+  registered in components/layout/workflow-routes.ts. No sidebar link yet.
+- Merge routes edited: api/cases/[id]/merge and api/customers/[id]/merge (Andy's) each got a step 0 that calls
+  the discovery merge function. Tell Andy.
+
+## Decisions Bob made (do not re-open)
+- A saved fact about a person is a dated row. TWO different actions: "Correct" edits that row in place
+  (stamps edited_at / edited_by); "new information" adds a new row and keeps the old. Reopening a discovery
+  edits it AND the health entry saved with it in place. "Add" on the Health entries card = new information.
+- Health is kept forever; no purge job. Compliance for unlicensed staff: not a concern (everyone will be licensed).
+- Health answers: Excellent, Good, Fair, Not good, Not sure. Tobacco: Non-smoker, Quit, Smoker, Not sure.
+- UI: compact; radios and checkboxes, not big buttons; no explanatory text on working screens (that is mentoring);
+  answered items in teal; height is a dropdown (ft 1-8, in 0-11), weight 3-800.
+- Deadline and "other advisor" were removed from the screen (columns still exist, unused; drop later if Bob agrees).
+- The form opens by itself (saved discovery, else blank). "Another" (Discoveries card) starts a second one.
+- Quotes: we are not a quoting machine. A quote request from triage is a REQUEST TO A PRODUCER like an appointment
+  but with no fixed time (reach-out-by date, required note on what problem they want solved), never sent from triage.
+
+## Triage workbench: agreed plan (build next)
+- New LIGHT screen called "Triage", opened from My Work. Keep the old dark /triage untouched in case it fails.
+  Use a different route (not decided; /triage is taken). Reads cases with internal_status = 'triage', is_test false.
+  Gabe works it first thing each day; order hot first, then oldest. Reuse the Quote Follow-Up pattern
+  (lib/quote-follow-up/*, api/quote-follow-up/*, three-column workbench, useWorkReservation).
+- Call flow = the shared call pieces (CallButton, BinaryChoice Reached?/Didn't reach, VoicemailAttempt/TextAttempt/
+  EmailAttempt with the existing SCRIPTS; Didn't reach logs a touch, follow-up +2 days via /api/cases/[id]/touch).
+- Reached = Bob's four outcomes (CallOutcomeChoice; memory "reached-call-four-outcomes-settled"):
+  yes = appointment (ScheduleAppointmentPanel, a calendar_blocks row) OR quote conversation (new request, below);
+  no = not interested with the triage lost reasons; later = callback with a real date; something else = existing service.
+- Embed the Discovery panel in the work area; prefill from the referral (suggestKind / suggestReasons exist).
+- Quote request needs: a new stage (proposed label "Producer preparing quote") = migration + stage_translations row,
+  producer + follow-up date on the case; then the producer's quote moves it to `quoted`, which Quote Follow-Up already works.
+  UNVERIFIED: how a producer sees and takes these (check My Work; reuse the Quote Follow-Up take/own pattern).
+- Re-warm: "Send back to the LSP" (lsp_contact_needed) as a human-decided button, like Quote Follow-Up. Never automatic.
+- New routes must NOT insert case_status_history: a DB trigger already records every status change (the old routes
+  write it twice, so history is double-counted).
+- Audit numbers (corrected, 60 days, exits from triage): appointment_set ~104 events, quoted 72, re-warm 50,
+  not interested 24, existing service 14, application submitted 6. Production had 11 triage cases at audit time.
+  Entries into triage come from: LSP referral form, staff log-case, lead import, household promote, missed appointment
+  (back from appointment_set, ~52 in 60 days), LSP re-engaged, "Return to Triage" buttons.
+
+## Known gaps / follow-ups
+- A covered person other than the referred customer (spouse, child) is NOT supported: v1 records the referred person only.
+  The first referral Bob opened said "life insurance for his wife". Plan: a person with facts is a `customers` row;
+  create a lightweight customer (like the household-contact promote route) when discovery is taken for them.
+- The referral page and customer card do not show discovery yet (no "At a glance" card there); the legacy customers
+  health columns (tobacco_use, height/weight, health_notes) and customers.fact_finder still exist and are read by ~10 files.
+- No sidebar link and no My Work card for Discovery.
+- Cash value "as of" falls back to the day we looked when the policy has no value date.
+- Clearing every health answer on a reopened discovery leaves the saved health entry in place.
+- Four old tables have 0 rows and 0 code refs: households, policies, reviews, life_events. Not touched; retire only with Bob's yes.
+- The Vercel CLI sign-in expires about every 8 hours: the first deploy fails "Not authorized" and renews; run it again.
+  scripts/deploy-preview.ps1 refuses to start under 20 minutes left; deploy by hand (vercel deploy --force --scope
+  makal-financial-services-llc, then vercel alias set <url> bobdev.therightpathagency.com --scope makal-financial-services-llc).
+
+## How to test and work (recipes that worked)
+- Local check: `npm run dev -- -p 3100` via control_pwsh_process; sign in as dulce.test@rpas-dev.local / "password"
+  (dev DB only; .env.local points at buoztddompdsuccfcixk). Drive it with the Playwright tools; the preview is behind a sign-in.
+- Use a tall viewport (e.g. 1440x1300) for full-form screenshots; delete the .shots folder afterward. Wait ~14 s after load.
+- Bob saved real-looking test data in dev: a discovery on Kranti Bandi (case 28ffc1b3-40f4-4052-8c71-0c79fb2ea165). Leave it.
+  Delete only rows you create (author_name 'dulce.test'): child tables first, then observations, then case_discovery.
+- PowerShell 5.1 quirks: a script that defines a function then errors can swallow all later output; a here-string or
+  `${...}` template literal inside a double-quoted string gets mangled (use str_replace for TSX with template literals);
+  files here are mixed CRLF/LF, so scripted multi-line replacements need CRLF-aware matching; `$args` is reserved.
+- Bob's working style: plain English, no option menus (decide, build, test, report), wants me to drive the browser,
+  hates filler text on screens, wants compact layouts. Do not build when he asks only for an explanation or a plan.
+---
 ---
 
 # HANDOFF (newest) — Quote Follow-Up + main/development reconciliation
