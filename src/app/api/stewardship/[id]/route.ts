@@ -1230,7 +1230,7 @@ export async function PATCH(
         customer_id: customerId,
         case_id:     null,
         touch_type:  'email', // the authorization is emailed to the carrier
-        notes:       'Signed servicing-agent authorization submitted to the carrier for processing.',
+        notes:       withEmployeeNote('Signed servicing-agent authorization submitted to the carrier for processing.', action.note),
         touched_at:  new Date().toISOString(),
         touched_by:  touchedBy,
       })
@@ -1336,6 +1336,27 @@ export async function PATCH(
     }
   }
 
+  // carrier-correction: the carrier asked for something before it will confirm.
+  // Log what they asked for so the request is in the customer's history, not
+  // only on the working row (which a confirmation clears). Best-effort.
+  if (action.type === 'carrier-correction') {
+    const touchedBy = await resolveEmployeeName(supabase)
+    const asked = cleanEmployeeNote(action.note)
+    const { error: touchErr } = await supabase
+      .from('case_touches')
+      .insert({
+        customer_id: customerId,
+        case_id:     null,
+        touch_type:  'workflow',
+        notes:       asked ? `Carrier requested a correction: ${asked}` : 'Carrier requested a correction.',
+        touched_at:  new Date().toISOString(),
+        touched_by:  touchedBy,
+      })
+    if (touchErr) {
+      console.error('stewardship carrier-correction touch log error:', touchErr)
+    }
+  }
+
   // refuse: an explicit, channel-agnostic customer refusal. Log it to Customer
   // History so the record shows outreach was stopped at the customer's request.
   // Best-effort; never blocks.
@@ -1430,9 +1451,12 @@ export async function PATCH(
           customer_id: customerId,
           case_id:     null,
           touch_type:  'call', // carrier confirmation is an inbound/attributed event
-          notes:       policyNumber
-            ? `Carrier confirmed servicing access on policy ${policyNumber}.`
-            : 'Carrier confirmed servicing access on a request policy.',
+          notes:       withEmployeeNote(
+            policyNumber
+              ? `Carrier confirmed servicing access on policy ${policyNumber}.`
+              : 'Carrier confirmed servicing access on a request policy.',
+            action.note,
+          ),
           touched_at:  new Date().toISOString(),
           touched_by:  touchedBy,
         })

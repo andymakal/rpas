@@ -55,7 +55,7 @@ import { useRealtimeRefresh } from '@/lib/realtime/useRealtimeRefresh'
 import {
   Sparkles, ArrowRight, Phone, Mail, Users, CheckCircle2, Lock,
   ChevronDown, SlidersHorizontal,
-  CalendarClock, Hourglass, Compass, PlayCircle, Clock,
+  CalendarClock, Hourglass, Inbox, Compass, PlayCircle, Clock,
 } from 'lucide-react'
 import {
   Select,
@@ -330,6 +330,8 @@ export function MyWorkClient({
               state={filteredState}
               quotes={state.activities.find((a) => a.workFunction === 'quote_follow_up') ?? null}
               scheduling={state.activities.find((a) => a.workFunction === 'schedule_appointment') ?? null}
+              triage={state.activities.find((a) => a.workFunction === 'triage') ?? null}
+              quoteRequests={state.activities.find((a) => a.workFunction === 'quote_request') ?? null}
             />
             </div>
             <div className="lg:col-span-5">
@@ -496,6 +498,8 @@ function PrioritiesColumn({
   state,
   quotes,
   scheduling,
+  triage,
+  quoteRequests,
 }: {
   state: MyWorkState
   /** The Quote Follow-Up activity from the UNFILTERED state: a standing
@@ -503,6 +507,10 @@ function PrioritiesColumn({
   quotes: ActivityGroup | null
   /** The Schedule Appointments activity, also from the UNFILTERED state. */
   scheduling: ActivityGroup | null
+  /** The Triage activity, also from the UNFILTERED state. */
+  triage: ActivityGroup | null
+  /** The Quote requests activity (producers who prepare quotes), UNFILTERED. */
+  quoteRequests: ActivityGroup | null
 }) {
   // The quotes this person can work: their own and the unassigned ones, plus
   // teammates' quotes for support staff (routed to help with anyone's).
@@ -513,6 +521,8 @@ function PrioritiesColumn({
   // due customer is available to anyone routed to the activity).
   const scheduleCount = scheduling ? scheduling.availableCount : 0
   const scheduleWaiting = scheduling ? Math.max(scheduling.totalCount - scheduling.availableCount, 0) : 0
+  const triageDue = triage ? triage.availableCount : 0
+  const triageWaiting = triage ? Math.max(triage.totalCount - triage.availableCount, 0) : 0
   // Genuine commitments the system DOES record today: date-only promised
   // callbacks that have come due. Keyed off dueCount, NOT off the band: a due
   // callback on a focus-elevated activity is classified by ZEN into the `focus`
@@ -553,6 +563,10 @@ function PrioritiesColumn({
         <ScheduleAppointmentsCard activity={scheduling} due={scheduleCount} waiting={scheduleWaiting} />
       )}
 
+      {/* New referrals waiting to be routed: the first work of the day. */}
+      {triage && <TriageCard activity={triage} due={triageDue} waiting={triageWaiting} />}
+      {/* Quotes a producer was asked to prepare: shown only to the producers routed to them. */}
+      {quoteRequests && quoteRequests.routedAs && quoteRequests.totalCount > 0 && <QuoteRequestsCard activity={quoteRequests} />}
       {/* Focus-elevated work, when management has directed attention at work the
           employee can actually do. */}
       {focusActivities.map((a) => (
@@ -630,6 +644,40 @@ function ScheduleAppointmentsCard({
     />
   )
 }
+/** Quotes handed to this producer from Triage. Amber when any are theirs. */
+function QuoteRequestsCard({ activity }: { activity: ActivityGroup }) {
+  const mine = activity.ownedCount
+  const steer = `${mine} yours · ${activity.claimedByOthersCount} with teammates`
+  return (
+    <PriorityCard
+      tone={mine > 0 ? 'attention' : 'focus'}
+      icon={Phone}
+      label="Quote requests to prepare"
+      count={mine}
+      steer={steer}
+      route={primaryRoute(activity) ?? '/referrals'}
+    />
+  )
+}
+
+/** Referrals waiting to be routed, in Priorities & Commitments. Amber when
+ * someone is due now; teal when everyone is waiting for a call-back date (still
+ * one click away, to call early). */
+function TriageCard({ activity, due, waiting }: { activity: ActivityGroup; due: number; waiting: number }) {
+  const steer =
+    waiting > 0 ? `${due} due now · ${waiting} waiting for a call-back date` : 'New referrals waiting to be routed'
+  return (
+    <PriorityCard
+      tone={due > 0 ? 'attention' : 'focus'}
+      icon={Inbox}
+      label="Referrals to triage"
+      count={due}
+      steer={steer}
+      route={primaryRoute(activity) ?? '/triage-queue'}
+    />
+  )
+}
+
 /** Today's Focus — the live management-direction panel. Earns the focus tone
  * only when a focus is actually set; otherwise a quiet neutral card stating the
  * ordinary ordering is in effect. Real focusNotes only; never invented. */

@@ -59,9 +59,27 @@
             "o1": "\"finish\"", "o2": "11", "o3": "\"finish\""
           },
           {
+            "_id": "r4c",
+            "_description": "Triage: referrals that just arrived and wait to be routed. The first work of the day, ranked ahead of the other calls and the gate, because a new referral is warmest when it is fresh. It is phone work, so the after-hours rule above holds it back outside call hours.",
+            "i1": "\"triage\"", "i2": "", "i3": "", "i4": "", "i5": "",
+            "o1": "\"calls\"", "o2": "9", "o3": "\"calls_open\""
+          },
+          {
+            "_id": "r4d",
+            "_description": "Quote requests: a customer asked for a quote in Triage and a producer was handed the request. The customer is waiting on the producer, so it ranks with late-stage work that keeps customers moving.",
+            "i1": "\"quote_request\"", "i2": "", "i3": "", "i4": "", "i5": "",
+            "o1": "\"late_stage\"", "o2": "12", "o3": "\"late_stage\""
+          },
+          {
             "_id": "r5",
-            "_description": "Process servicing access: a signed form in hand starts the carrier clock, and confirmation moves the customer on.",
+            "_description": "Receive signed forms: a signed form in hand goes to the carrier, which starts the carrier clock.",
             "i1": "\"outreach:servicing-access\"", "i2": "", "i3": "", "i4": "", "i5": "",
+            "o1": "\"late_stage\"", "o2": "12", "o3": "\"late_stage\""
+          },
+          {
+            "_id": "r5c",
+            "_description": "Confirm with the carrier: a correction or a carrier follow-up that has come due; the last confirmation moves the customer on to determination.",
+            "i1": "\"outreach:carrier-confirmation\"", "i2": "", "i3": "", "i4": "", "i5": "",
             "o1": "\"late_stage\"", "o2": "12", "o3": "\"late_stage\""
           },
           {

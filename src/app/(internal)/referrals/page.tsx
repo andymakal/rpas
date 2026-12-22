@@ -69,6 +69,7 @@ export default async function ReferralsPage() {
       'lsp_contact_needed',
       'appointment_set',
       'appointment_missed',
+      'quote_requested',
       'quoted',
       'quote_no_contact',
       'not_interested',

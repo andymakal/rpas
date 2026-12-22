@@ -51,6 +51,13 @@ export async function POST(
 
   const now = new Date().toISOString()
 
+  // 0. Move discovery records first, so a failure here leaves the merge untouched.
+  const { error: discoveryErr } = await supabase.rpc('discovery_merge_customer', { p_loser: loserId, p_winner: winnerId })
+  if (discoveryErr) {
+    console.error('Customer merge: discovery move failed', discoveryErr.code)
+    return Response.json({ error: 'Merge stopped: could not move the discovery records. Nothing was changed.' }, { status: 500 })
+  }
+
   // 1. Reassign cases from loser → winner
   await supabase
     .from('cases')

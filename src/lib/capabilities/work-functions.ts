@@ -40,6 +40,8 @@ export type WorkFunctionKey =
   | 'verify_servicing_agent'
   | 'quote_follow_up'
   | 'schedule_appointment'
+  | 'triage'
+  | 'quote_request'
   | 'outreach'
   | 'research'
   | 'operations_prep'

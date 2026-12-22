@@ -222,7 +222,9 @@ export async function POST(
       customer_id: customerId,
       case_id: null,
       touch_type: 'email', // inbound return (a scan/email is the usual channel)
-      notes: 'Signed servicing-agent authorization received and saved to documents.',
+      // Receipt itself is recorded by the receipt action (form-received /
+      // form-returned), so this entry says only that the form was saved.
+      notes: 'Signed servicing-agent authorization saved to the customer\u2019s documents.',
       touched_at: new Date().toISOString(),
       touched_by: touchedBy,
     })
@@ -234,7 +236,7 @@ export async function POST(
 }
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const auth = await requireInternalAdmin()
@@ -251,9 +253,13 @@ export async function GET(
     return Response.json({ error: 'No signed authorization on file for this request yet.' }, { status: 404 })
   }
 
+  // ?download=1 returns a link that saves the file (to attach it to the carrier
+  // email) instead of opening it in the browser.
+  const download = request.nextUrl.searchParams.get('download') === '1'
+  const ext = row.storage_location.includes('.') ? row.storage_location.slice(row.storage_location.lastIndexOf('.')) : ''
   const { data: signed, error } = await admin.storage
     .from(DOCUMENTS_BUCKET)
-    .createSignedUrl(row.storage_location, 300)
+    .createSignedUrl(row.storage_location, 300, download ? { download: `Servicing Agent Authorization${ext}` } : undefined)
   if (error || !signed) {
     console.error('servicing-authorization signed URL error:', error)
     return Response.json({ error: 'Could not create a download link' }, { status: 500 })
