@@ -34,7 +34,7 @@ const OUTCOME_STATUSES = [
   { value: 'lsp_contact_needed', label: 'LSP Re-Warm Needed',  desc: '7+ attempts with no contact — ask the LSP to re-engage' },
 ]
 
-const PRODUCER_STATUSES = new Set(['live_transfer', 'appointment_set'])
+const PRODUCER_STATUSES = new Set(['live_transfer', 'appointment_set', 'quote_requested'])
 const APPT_STATUSES     = new Set(['appointment_set', 'appointment_missed'])
 
 const CARRIERS = [

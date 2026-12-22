@@ -67,6 +67,7 @@ export function verdictCombo(callHoursOpen: boolean, researchLarge: boolean): Ve
  * outreach fallback, and the research retry split out of Contact Research. */
 export const ASSISTANT_STEP_KEYS: readonly string[] = [
   'verify_servicing_agent',
+  'triage',
   'research',
   'research:retry',
   'outreach:intro',
@@ -95,10 +96,11 @@ const STEP_WORK_FUNCTION: Record<string, WorkFunctionKey> = {
   operations_prep: 'operations_prep',
   determination: 'determination',
   schedule_appointment: 'schedule_appointment',
+  triage: 'triage',
 }
 
 /** Live phone work: the only steps held back by call hours. */
-const CALL_STEPS = new Set(['outreach:calls-due', 'schedule_appointment'])
+const CALL_STEPS = new Set(['outreach:calls-due', 'schedule_appointment', 'triage'])
 
 /** Normalize one step and the current conditions into the rule's facts. A retry
  * is never focus-elevated: Focus points at fresh work, not at retries. */

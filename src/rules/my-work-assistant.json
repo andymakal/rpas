@@ -59,6 +59,12 @@
             "o1": "\"finish\"", "o2": "11", "o3": "\"finish\""
           },
           {
+            "_id": "r4c",
+            "_description": "Triage: referrals that just arrived and wait to be routed. The first work of the day, ahead of the gate, because a new referral is warmest when it is fresh. It is phone work, so the after-hours rule above holds it back outside call hours.",
+            "i1": "\"triage\"", "i2": "", "i3": "", "i4": "", "i5": "",
+            "o1": "\"gate\"", "o2": "9", "o3": "\"gate\""
+          },
+          {
             "_id": "r5",
             "_description": "Receive signed forms: a signed form in hand goes to the carrier, which starts the carrier clock.",
             "i1": "\"outreach:servicing-access\"", "i2": "", "i3": "", "i4": "", "i5": "",

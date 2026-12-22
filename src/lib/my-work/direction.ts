@@ -527,6 +527,7 @@ const FIXED_WORKFLOW_ORDER: ActivityGroup['workFunction'][] = [
   // Verify Servicing Agent is the GATE and the first thing done: a policy must
   // have a definite servicing-agent answer before any capture/review work on it
   // can proceed, so it leads the fixed workflow order.
+  'triage',
   'verify_servicing_agent',
   'research',
   'outreach',
@@ -765,6 +766,23 @@ export function buildWorkingPlan(actionable: ActivityGroup[]): PlanStep[] {
           count: actionableCountOf(a),
           actionLabel: 'Open Schedule Appointments',
           route: primaryRouteFor(a) ?? '/schedule-appointments',
+          emphasis,
+        })
+        break
+      }
+      case 'triage': {
+        // Referrals that arrived and wait to be routed. Also a card in Priorities
+        // & Commitments; it is a plan step too so the Assistant says when there
+        // is someone to triage. Only shown when there is someone to call.
+        if (actionableCountOf(a) <= 0) break
+        steps.push({
+          key: 'triage',
+          title: 'Triage new referrals',
+          reason:
+            'These referrals arrived and are waiting. Call each one, find out what they want, and set an appointment or hand the producer a quote request.',
+          count: actionableCountOf(a),
+          actionLabel: 'Open Triage',
+          route: primaryRouteFor(a) ?? '/triage-queue',
           emphasis,
         })
         break

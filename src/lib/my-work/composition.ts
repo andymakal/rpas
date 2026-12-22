@@ -32,6 +32,7 @@ import { activeProjectsWithWorkflow, onboardingCompleteForPolicies, verifyBlocke
 import { isEverlakeCarrier } from '@/lib/policies/everlake-carrier'
 import { loadHandsOffCustomerIds } from '@/lib/customers/other-specialist'
 import { countQuotes } from '@/lib/quote-follow-up/worklist'
+import { countTriage } from '@/lib/triage/worklist'
 import { countAppointmentRequests } from '@/lib/appointments/requests'
 import { buildContactReview, summarizeContactReview } from '@/lib/projects/contact-review'
 import { deriveOnboardingPopulation } from '@/lib/stewardship/derived-onboarding'
@@ -2069,6 +2070,44 @@ export async function getMyWork(options: MyWorkOptions): Promise<MyWorkState> {
       })
     }
   }
+  // 4e. TRIAGE. Referrals that arrived and are waiting to be routed to a producer
+  // (cases at the `triage` stage). A shared queue with no per-person owner, so
+  // every due referral is "available" to anyone routed to the activity; nobody
+  // is forced onto one. The source is STANDING (always emitted) so the step stays
+  // reachable at zero and its screen can show the all-caught-up state. Counts
+  // mirror /api/triage-queue.
+  {
+    const a = acc.get('triage')
+    if (a) {
+      const { due, waiting } = await countTriage(supabase)
+      const agencyWide = new Set<string>()
+      const eligible = isEligibleFor(profile, 'triage')
+      const status = activityCapabilityStatus('triage', agencyWide)
+      const canPickUp = eligible || status === 'assist'
+      const available = canPickUp ? due : 0
+      // Total includes referrals waiting for a call-back date, so the card stays
+      // visible; only the due ones are available work right now.
+      a.total += due + waiting
+      a.availableToMe += available
+      if (eligible) {
+        a.eligible += available
+        if (itemFocusElevated('triage', agencyWide)) a.focusEligible += available
+      }
+      a.sources.push({
+        kind: 'stewardship',
+        label: 'Referrals to triage',
+        count: due + waiting,
+        route: '/triage-queue',
+        projectId: null,
+        ownedByMe: 0,
+        availableToMe: available,
+        claimedByOthers: 0,
+        notEligible: canPickUp ? 0 : due,
+        dueToMe: 0,
+      })
+    }
+  }
+
   // 5. Decide each activity's priority band via ZEN. An activity is included
   // when it has work OR when it is focus-elevated for an eligible employee
   // (so a management focus on empty work still surfaces as a directed, quiet
